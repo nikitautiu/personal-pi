@@ -16,5 +16,12 @@
     "npm:@tmustier/pi-raw-paste",
     "npm:pi-btw",
     "npm:pi-interactive-shell"
-  ]
+  ],
+  "compaction": {
+    "modelOverrides": {
+      "local-256k/qwen3.8-27b": {
+        "reserveTokens": 62144
+      }
+    }
+  }
 }

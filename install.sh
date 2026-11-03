@@ -97,5 +97,5 @@ cat <<EOF
 
 Done. Start pi with:
   pi                                   # default model
-  pi --model local-100k/qwen3.8-27b    # or local-200k/qwen3.8-27b - must match the tier the desktop is serving
+  pi --model local-256k/qwen3.8-27b    # Swift 1.5 or heretic-ara, whichever tier the desktop serves
 EOF

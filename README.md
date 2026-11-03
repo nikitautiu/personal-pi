@@ -1,13 +1,14 @@
 # pi setup for the local Qwen3.8-27B server
 
 Config for the [pi](https://pi.dev) coding agent: a trimmed set of lazypi packages, a patched
-plan mode, and model entries pointing at the TabbyAPI server on the desktop (Qwen3.8-27B,
-100k and 200k context tiers).
+plan mode, and a model entry pointing at the TabbyAPI server on the desktop: one 256k tier (262,144 tokens),
+serving Swift 1.5 (Qwen3.8-27B fine-tune) by default, or uncensored heretic-ara when the desktop runs
+`llm-serve@heretic-256k`. Same model id either way.
 
 ## Install on another machine
 
 ```
-git clone <this repo> && cd pi-laptop-bundle
+git clone nikita@192.168.10.238:Documents/local_llm/pi-laptop-bundle && cd pi-laptop-bundle
 ./install.sh                     # --host <desktop-ip> (default 192.168.10.238), --port 8183, --yes
 ```
 
@@ -16,8 +17,17 @@ The script installs pi if it's missing, asks for the TabbyAPI `api_key` (from th
 backs up any existing config, installs everything, downloads the packages and tests the connection.
 No key is stored in this repo.
 
-The desktop server must listen on the LAN (`-p 0.0.0.0:8183:5000` in `~/bin/llm-serve.sh`), and
-`--model local-100k/...` vs `local-200k/...` must match the tier the desktop is serving.
+The desktop server must listen on the LAN (`-p 0.0.0.0:8183:5000` in `~/bin/llm-serve.sh`).
+
+Compaction: `settings.json` sets `compaction.modelOverrides["local-256k/qwen3.8-27b"].reserveTokens = 62144`,
+so pi compacts at ~200K and keeps ~60K free for one large tool result (decode is ~50 tok/s up to ~128K,
+~34 tok/s near 256K).
+
+## Update on another machine
+
+```
+cd pi-laptop-bundle && git pull && ./install.sh   # backs up the current ~/.pi/agent config first
+```
 
 ## Update this repo from the desktop
 
