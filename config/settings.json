@@ -1,0 +1,20 @@
+{
+  "defaultThinkingLevel": "medium",
+  "enableInstallTelemetry": false,
+  "hideThinkingBlock": true,
+  "packages": [
+    "npm:@juanibiapina/pi-extension-settings",
+    "npm:pi-ask-user",
+    "npm:pi-web-access",
+    "git:github.com/VandeeFeng/pi-memory-md",
+    "npm:pi-simplify",
+    "npm:pi-add-dir",
+    "npm:pi-prompt-template-model",
+    "npm:@plannotator/pi-extension",
+    "npm:pi-slopchop",
+    "npm:@tmustier/pi-usage-extension",
+    "npm:@tmustier/pi-raw-paste",
+    "npm:pi-btw",
+    "npm:pi-interactive-shell"
+  ]
+}
