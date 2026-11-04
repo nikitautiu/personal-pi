@@ -22,4 +22,6 @@ PY
 rm -rf "$HERE/config/extensions"; mkdir -p "$HERE/config/extensions"
 cp -r "$AGENT/extensions/." "$HERE/config/extensions/"
 find "$HERE/config/extensions" -name '*.orig' -delete
+# global pi instructions (on the desktop a symlink to ~/.config/llm-serve/local-agent-rules.md): copy the content
+cp -L "$AGENT/AGENTS.md" "$HERE/config/AGENTS.md"
 echo "synced from $AGENT"; git -C "$HERE" status --short 2>/dev/null || true

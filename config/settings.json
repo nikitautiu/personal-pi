@@ -12,25 +12,34 @@
       },
       "researcher": {
         "model": "",
-        "thinking": "low"
+        "thinking": "low",
+        "inheritGlobalContext": true
       },
       "reviewer": {
         "model": "",
-        "thinking": "medium"
+        "thinking": "medium",
+        "inheritGlobalContext": true
       },
       "scout": {
         "model": "",
-        "thinking": "low"
+        "thinking": "low",
+        "inheritGlobalContext": true
       },
       "worker": {
         "model": "",
-        "thinking": "low"
+        "thinking": "low",
+        "inheritGlobalContext": true
       },
       "oracle": {
-        "thinking": "medium"
+        "thinking": "medium",
+        "inheritGlobalContext": true
       },
       "evidence-auditor": {
-        "thinking": "medium"
+        "thinking": "medium",
+        "inheritGlobalContext": true
+      },
+      "delegate": {
+        "inheritGlobalContext": true
       }
     },
     "defaultThinking": "low"

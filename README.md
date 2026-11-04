@@ -46,6 +46,8 @@ cd pi-laptop-bundle && git pull && ./install.sh   # backs up the current ~/.pi/a
 | `config/settings.json` | Package list + settings |
 | `config/models.json.template` | Both server tiers; `__BASE_URL__` / `__KEY_FILE__` filled in by `install.sh` |
 | `config/extensions/pi-plan/` | @devkade/pi-plan 0.2.2 with a fix for pi 1.5 (see its `LOCAL-PATCH.md`) |
+| `config/extensions/subagent/config.json` | pi-subagents: max 2 parallel children, fresh context by default (one GPU) |
+| `config/AGENTS.md` | Local-model working rules (scope/stop, small images, cheap subagents). pi loads `~/.pi/agent/AGENTS.md` for every session; subagents get it via `inheritGlobalContext` in settings. Source on the desktop: `~/.config/llm-serve/local-agent-rules.md` |
 
 ## Packages
 

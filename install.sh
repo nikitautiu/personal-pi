@@ -7,7 +7,7 @@
 #   1. installs pi (curl https://pi.dev/install.sh | sh) if it is not on PATH (asks first unless --yes)
 #   2. asks for the TabbyAPI api_key (or reads $LLM_API_KEY) and stores it in
 #      ~/.config/pi-local-llm/api_key (mode 600) - the key is never part of this bundle
-#   3. backs up any existing ~/.pi/agent/{settings.json,models.json,extensions/pi-plan}
+#   3. backs up any existing ~/.pi/agent/{settings.json,models.json,AGENTS.md,extensions/pi-plan,extensions/subagent}
 #   4. installs settings.json (package list), models.json (pointing at the desktop) and the
 #      patched pi-plan extension (extensions/pi-plan, see its LOCAL-PATCH.md)
 #   5. installs the packages (pi update --extensions) and tests the connection to the server
@@ -62,7 +62,7 @@ fi
 
 # 3. backups
 mkdir -p "$AGENT/extensions"
-for f in settings.json models.json extensions/pi-plan; do
+for f in settings.json models.json AGENTS.md extensions/pi-plan extensions/subagent; do
   if [ -e "$AGENT/$f" ]; then
     mv "$AGENT/$f" "$AGENT/$f.bak-$STAMP"
     echo "backed up $AGENT/$f -> $f.bak-$STAMP"
@@ -75,6 +75,8 @@ sed -e "s|__BASE_URL__|$BASE_URL|g" -e "s|__KEY_FILE__|$KEYFILE|g" \
   "$HERE/config/models.json.template" > "$AGENT/models.json"
 chmod 600 "$AGENT/settings.json" "$AGENT/models.json"
 cp -r "$HERE/config/extensions/pi-plan" "$AGENT/extensions/pi-plan"
+cp -r "$HERE/config/extensions/subagent" "$AGENT/extensions/subagent"   # pi-subagents: max 2 parallel, fresh context
+cp "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"                          # local-model rules, loaded by every pi session
 echo "installed config into $AGENT (server: $BASE_URL)"
 
 # 5. packages + connection test
