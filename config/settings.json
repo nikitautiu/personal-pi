@@ -15,7 +15,8 @@
     "npm:@tmustier/pi-usage-extension",
     "npm:@tmustier/pi-raw-paste",
     "npm:pi-btw",
-    "npm:pi-interactive-shell"
+    "npm:pi-interactive-shell",
+    "npm:pi-subagents"
   ],
   "compaction": {
     "modelOverrides": {
