@@ -1,7 +1,40 @@
 {
   "defaultThinkingLevel": "medium",
   "enableInstallTelemetry": false,
-  "hideThinkingBlock": true,
+  "hideThinkingBlock": false,
+  "subagents": {
+    "agentOverrides": {
+      "context-builder": {
+        "model": ""
+      },
+      "planner": {
+        "model": ""
+      },
+      "researcher": {
+        "model": "",
+        "thinking": "low"
+      },
+      "reviewer": {
+        "model": "",
+        "thinking": "medium"
+      },
+      "scout": {
+        "model": "",
+        "thinking": "low"
+      },
+      "worker": {
+        "model": "",
+        "thinking": "low"
+      },
+      "oracle": {
+        "thinking": "medium"
+      },
+      "evidence-auditor": {
+        "thinking": "medium"
+      }
+    },
+    "defaultThinking": "low"
+  },
   "packages": [
     "npm:@juanibiapina/pi-extension-settings",
     "npm:pi-ask-user",

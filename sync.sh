@@ -9,7 +9,7 @@ python3 -I - "$AGENT" "$HERE/config" <<'PY'
 import json, sys
 agent, out = sys.argv[1], sys.argv[2]
 s = json.load(open(f"{agent}/settings.json"))
-for k in ("subagents", "extensionChangelogVersions", "lastChangelogVersion"):
+for k in ("extensionChangelogVersions", "lastChangelogVersion"):
     s.pop(k, None)
 with open(f"{out}/settings.json", "w") as f:
     json.dump(s, f, indent=2); f.write("\n")
