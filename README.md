@@ -7,7 +7,7 @@ tier the desktop runs (same model id `qwen3.8-27b` in both):
 | Provider | Desktop tier | Context | Compacts at |
 |---|---|---|---|
 | `local-192k` | `llm-serve@192k` (daily: Swift 1.5 + DFlash2 drafter, ~20% faster decode) | 196,608 | ~150K |
-| `local-256k` | `llm-serve@256k` (Swift, MTP) or `llm-serve@heretic-256k` (uncensored) | 262,144 | ~160K |
+| `local-256k` | `llm-serve@256k` (Swift, MTP) or `llm-serve@heretic-256k` (uncensored) | 262,144 | ~200K |
 
 ## Install on another machine
 
@@ -23,11 +23,9 @@ No key is stored in this repo.
 
 The desktop server must listen on the LAN (`-p 0.0.0.0:8183:5000` in `~/bin/llm-serve.sh`).
 
-Compaction: `settings.json` sets `compaction.modelOverrides` `reserveTokens` to 46608 (local-192k) and 102144
-(local-256k), so pi compacts at ~150K / ~160K (pi compacts when the context exceeds the window minus the reserve).
-Reason for 160K on the 256k tiers: re-reading a context from scratch runs at ~550 tok/s, so anything above ~160K
-would exceed pi's 5-minute HTTP timeout; decode is also faster at smaller contexts (~50 tok/s up to ~128K, ~34 near 256K).
-The 256k tiers keep the extra window for forks and spawned agents.
+Compaction: `settings.json` sets `compaction.modelOverrides` `reserveTokens` to 46608 (local-192k) and 62144
+(local-256k), so pi compacts at ~150K / ~200K and keeps room for one large tool result (decode is ~50 tok/s up to ~128K,
+~34 tok/s near 256K).
 
 ## Update on another machine
 
