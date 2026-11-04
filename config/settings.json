@@ -20,7 +20,7 @@
   "compaction": {
     "modelOverrides": {
       "local-256k/qwen3.8-27b": {
-        "reserveTokens": 62144
+        "reserveTokens": 102144
       },
       "local-192k/qwen3.8-27b": {
         "reserveTokens": 46608
