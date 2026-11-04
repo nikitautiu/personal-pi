@@ -1,9 +1,13 @@
 # pi setup for the local Qwen3.8-27B server
 
 Config for the [pi](https://pi.dev) coding agent: a trimmed set of lazypi packages, a patched
-plan mode, and a model entry pointing at the TabbyAPI server on the desktop: one 256k tier (262,144 tokens),
-serving Swift 1.5 (Qwen3.8-27B fine-tune) by default, or uncensored heretic-ara when the desktop runs
-`llm-serve@heretic-256k`. Same model id either way.
+plan mode, and model entries pointing at the TabbyAPI server on the desktop. Pick the provider that matches the
+tier the desktop runs (same model id `qwen3.8-27b` in both):
+
+| Provider | Desktop tier | Context | Compacts at |
+|---|---|---|---|
+| `local-192k` | `llm-serve@192k` (daily: Swift 1.5 + DFlash2 drafter, ~20% faster decode) | 196,608 | ~150K |
+| `local-256k` | `llm-serve@256k` (Swift, MTP) or `llm-serve@heretic-256k` (uncensored) | 262,144 | ~200K |
 
 ## Install on another machine
 
@@ -19,8 +23,8 @@ No key is stored in this repo.
 
 The desktop server must listen on the LAN (`-p 0.0.0.0:8183:5000` in `~/bin/llm-serve.sh`).
 
-Compaction: `settings.json` sets `compaction.modelOverrides["local-256k/qwen3.8-27b"].reserveTokens = 62144`,
-so pi compacts at ~200K and keeps ~60K free for one large tool result (decode is ~50 tok/s up to ~128K,
+Compaction: `settings.json` sets `compaction.modelOverrides` `reserveTokens` to 46608 (local-192k) and 62144
+(local-256k), so pi compacts at ~150K / ~200K and keeps room for one large tool result (decode is ~50 tok/s up to ~128K,
 ~34 tok/s near 256K).
 
 ## Update on another machine

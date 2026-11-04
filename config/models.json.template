@@ -1,6 +1,56 @@
 {
   "$schema": "https://pi.dev/schemas/models.schema.json",
   "providers": {
+    "local-192k": {
+      "name": "Local TabbyAPI 192k (fast, DFlash2)",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "!cat __KEY_FILE__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 192k fast (Swift 1.5 + DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 196608,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
     "local-256k": {
       "name": "Local TabbyAPI 256k",
       "baseUrl": "__BASE_URL__",
