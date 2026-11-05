@@ -1,0 +1,28 @@
+diff --color -ruN a/src/core.ts b/src/core.ts
+--- a/src/core.ts	2026-11-05 11:42:23.927397209 +0100
++++ b/src/core.ts	2026-11-05 11:42:23.927951837 +0100
+@@ -366,8 +366,10 @@
+  * previousSummary (incremental mode, Pi >= 0.99): the prior compaction's summary, appended
+  * as a <previous-summary> message ahead of the update instruction.
+  */
+-export function buildSummaryBody(captured: Record<string, any>, maxTokens: number, api: WireApi = "anthropic-messages", previousSummary?: string): Record<string, any> {
+-	const appended = previousSummary ? incrementalMessages(previousSummary, api) : [api === "openai-completions" ? { role: "user", content: SUMMARY_PROMPT } : { role: "user", content: [{ type: "text", text: SUMMARY_PROMPT }] }];
++export function buildSummaryBody(captured: Record<string, any>, maxTokens: number, api: WireApi = "anthropic-messages", previousSummary?: string, customInstructions?: string): Record<string, any> {
++	// LOCAL PATCH 2026-11-05 (~/models/pi-ext/README.md): append /compact focus or ctx.compact customInstructions (upstream ignores them)
++	const prompt = customInstructions?.trim() ? `${SUMMARY_PROMPT}\n\nAdditional instructions (these take precedence over the format above):\n${customInstructions.trim()}` : SUMMARY_PROMPT;
++	const appended = previousSummary ? incrementalMessages(previousSummary, api) : [api === "openai-completions" ? { role: "user", content: prompt } : { role: "user", content: [{ type: "text", text: prompt }] }];
+ 	const body: Record<string, any> = { ...captured, messages: [...captured.messages, ...appended], stream: true };
+ 	setMaxTokens(body, captured, maxTokens);
+ 	assertPrefixPreserved(captured, body, appended.length);
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 11:42:23.927415592 +0100
++++ b/src/index.ts	2026-11-05 11:42:23.927968536 +0100
+@@ -613,7 +613,7 @@
+ 			const { text, usage } = await streamMessages(
+ 				endpointUrl(auth?.baseUrl ?? ctx.model?.baseUrl, api),
+ 				requestHeaders(api, cap.headers, auth, { "x-session-id": id }, ctx.model?.headers),
+-				JSON.stringify(buildSummaryBody(cap.payload, budget, api, incremental)),
++				JSON.stringify(buildSummaryBody(cap.payload, budget, api, incremental, event.customInstructions)),
+ 				collector,
+ 				signal,
+ 			);

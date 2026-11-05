@@ -57,6 +57,9 @@ for l in "$A"/extensions/*; do [ -L "$l" ] && case "$(readlink "$l")" in "$X"/*)
 ln -sfn "$X" "$A/extensions/pi-ext"
 [ -s "$A/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$A/harness-tag"
 
+# 3b. local patches of npm packages (pi reinstalls them from npm without our changes)
+for d in "$X"/npm-patches/*/; do "$d/apply.sh" --apply || echo "WARN: $(basename "$d") patches not applied"; done
+
 # 4. rules (AGENTS.md is a symlink to this file; claude-local appends it too)
 cp "$X/local-agent-rules.final.md" "$C/local-agent-rules.md"
 

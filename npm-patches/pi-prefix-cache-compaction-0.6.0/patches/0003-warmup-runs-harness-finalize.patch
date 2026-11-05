@@ -1,0 +1,28 @@
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 11:42:23.936949474 +0100
++++ b/src/index.ts	2026-11-05 11:42:23.937482485 +0100
+@@ -242,7 +242,11 @@
+ 	const context = { systemPrompt: "", messages, tools: [] };
+ 	const payload = cap.payload;
+ 	const onPayload = (built: unknown) => {
+-		const body = buildWarmupBody(payload, built as Record<string, any>);
++		let body = buildWarmupBody(payload, built as Record<string, any>);
++		// LOCAL PATCH 0003 (~/models/pi-ext/npm-patches): this request bypasses before_provider_request, so run the
++		// harness's final payload step (stubs, tags) to make it byte-identical to the next real request's prefix.
++		const fin = { payload: body, ctx };
++		try { harnessBus?.emit("harness:finalize", fin); body = fin.payload; } catch {}
+ 		dump(leafId === "pi-prefix-cache-compaction-prewarm" ? "prewarm" : "warmup", body);
+ 		return body;
+ 	};
+@@ -269,7 +273,11 @@
+ 	}
+ }
+ 
++/** LOCAL PATCH 0003: pi's event bus, for the harness:finalize step in sendWarm. */
++let harnessBus: { emit(channel: string, data: unknown): void } | undefined;
++
+ export default function prefixCacheCompaction(pi: ExtensionAPI) {
++	harnessBus = (pi as any).events;
+ 	const captures = new Map<string, Capture>(); // Pi session id -> last real request
+ 	let config: Config | undefined;
+ 	const cfg = (ctx: ExtensionContext) => (config ??= loadConfig(ctx.cwd).config);
