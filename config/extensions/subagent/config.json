@@ -1,4 +1,0 @@
-{
-  "parallel": { "concurrency": 2 },
-  "defaultSubagentContext": "fresh"
-}

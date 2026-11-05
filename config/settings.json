@@ -1,72 +1,233 @@
 {
   "defaultThinkingLevel": "medium",
   "enableInstallTelemetry": false,
-  "hideThinkingBlock": false,
-  "subagents": {
-    "agentOverrides": {
-      "context-builder": {
-        "model": ""
-      },
-      "planner": {
-        "model": ""
-      },
-      "researcher": {
-        "model": "",
-        "thinking": "low",
-        "inheritGlobalContext": true
-      },
-      "reviewer": {
-        "model": "",
-        "thinking": "medium",
-        "inheritGlobalContext": true
-      },
-      "scout": {
-        "model": "",
-        "thinking": "low",
-        "inheritGlobalContext": true
-      },
-      "worker": {
-        "model": "",
-        "thinking": "low",
-        "inheritGlobalContext": true
-      },
-      "oracle": {
-        "thinking": "medium",
-        "inheritGlobalContext": true
-      },
-      "evidence-auditor": {
-        "thinking": "medium",
-        "inheritGlobalContext": true
-      },
-      "delegate": {
-        "inheritGlobalContext": true
-      }
-    },
-    "defaultThinking": "low"
-  },
+  "hideThinkingBlock": true,
   "packages": [
-    "npm:@juanibiapina/pi-extension-settings",
-    "npm:pi-ask-user",
     "npm:pi-web-access",
-    "git:github.com/VandeeFeng/pi-memory-md",
-    "npm:pi-simplify",
     "npm:pi-add-dir",
-    "npm:pi-prompt-template-model",
-    "npm:@plannotator/pi-extension",
-    "npm:pi-slopchop",
     "npm:@tmustier/pi-usage-extension",
     "npm:@tmustier/pi-raw-paste",
     "npm:pi-btw",
     "npm:pi-interactive-shell",
-    "npm:pi-subagents"
+    "npm:pi-death-loop-guard@0.1.2",
+    "npm:pi-prefix-cache-compaction@0.6.0",
+    "npm:pi-handoff@1.1.9"
   ],
   "compaction": {
     "modelOverrides": {
-      "local-256k/qwen3.8-27b": {
-        "reserveTokens": 62144
-      },
       "local-192k/qwen3.8-27b": {
         "reserveTokens": 46608
+      },
+      "local-128k/qwen3.8-27b": {
+        "reserveTokens": 31072
+      },
+      "local-child/qwen3.8-27b": {
+        "reserveTokens": 16384
+      },
+      "local-128k-nothink/qwen3.8-27b": {
+        "reserveTokens": 31072
+      },
+      "local-224k/qwen3.8-27b": {
+        "reserveTokens": 65536
+      }
+    }
+  },
+  "shellCommandPrefix": "export NO_COLOR=1 TQDM_DISABLE=1 PIP_PROGRESS_BAR=off PAGER=cat GIT_PAGER=cat",
+  "showCacheMissNotices": true,
+  "guard": {
+    "enabled": true,
+    "matchers": {
+      "bash": {
+        "param": "command",
+        "type": "bash"
+      },
+      "read": {
+        "param": "path",
+        "type": "glob"
+      },
+      "write": {
+        "param": "path",
+        "type": "glob"
+      },
+      "edit": {
+        "param": "path",
+        "type": "glob"
+      },
+      "grep": {
+        "param": "path",
+        "type": "glob"
+      },
+      "find": {
+        "param": "path",
+        "type": "glob"
+      },
+      "ls": {
+        "param": "path",
+        "type": "glob"
+      },
+      "interactive_shell": {
+        "param": "command",
+        "type": "bash"
+      }
+    },
+    "denyText": [
+      "api_tokens.yml",
+      "pi-local-llm/api_key",
+      ".pi/agent/auth.json",
+      ".ssh",
+      ".gnupg",
+      ".git-credentials",
+      ".netrc",
+      "gh/hosts.yml",
+      ".aws/credentials",
+      ".claude/.credentials.json",
+      ".config/anthropic",
+      "kwalletd"
+    ],
+    "rules": {
+      "*": "allow",
+      "bash": {
+        "*": "ask",
+        "python": "allow",
+        "python3": "allow",
+        "pytest": "allow",
+        "uv run": "allow",
+        "node": "allow",
+        "npm test": "allow",
+        "npm run": "allow",
+        "npx tsc": "allow",
+        "make": "allow",
+        "cargo build": "allow",
+        "cargo test": "allow",
+        "cargo check": "allow",
+        "cargo clippy": "allow",
+        "cargo run": "allow",
+        "cargo fmt": "allow",
+        "go build": "allow",
+        "go test": "allow",
+        "go vet": "allow",
+        "go run": "allow",
+        "mkdir": "allow",
+        "touch": "allow",
+        "diff": "allow",
+        "cmp": "allow",
+        "tree": "allow",
+        "du": "allow",
+        "df": "allow",
+        "free": "allow",
+        "ps": "allow",
+        "pgrep": "allow",
+        "nvidia-smi": "allow",
+        "awk": "allow",
+        "printf": "allow",
+        "sleep": "allow",
+        "git add": "allow",
+        "git stash": "allow",
+        "git switch": "allow",
+        "git branch": "allow",
+        "git checkout -b": "allow",
+        "git remote -v": "allow",
+        "git config --get": "allow",
+        "systemctl --user status": "allow",
+        "journalctl --user": "allow",
+        "pi-child": "allow",
+        "python -m pip": "ask",
+        "python3 -m pip": "ask",
+        "uv pip": "ask",
+        "uv add": "ask",
+        "git -c": "ask",
+        "git --config-env*": "ask",
+        "git clean": "ask",
+        "git branch -D": "ask",
+        "git branch -d": "ask",
+        "git branch -m": "ask",
+        "git branch -M": "ask",
+        "git diff --output*": "ask",
+        "git stash drop": "ask",
+        "git stash clear": "ask",
+        "rg --pre*": "ask",
+        "find -delete": "ask",
+        "find -fprint*": "ask",
+        "find -fls": "ask",
+        "sort -o*": "ask",
+        "sort --output*": "ask",
+        "shuf -o*": "ask",
+        "yq -i*": "ask",
+        "sed -*i*": "ask",
+        "env -S*": "ask",
+        "env --split-string*": "ask",
+        "gh pr close": "ask",
+        "gh pr merge": "ask",
+        "gh issue close": "ask",
+        "ruff": "allow",
+        "mypy": "allow",
+        "tsc": "allow",
+        "npx vitest": "allow",
+        "npx jest": "allow",
+        "pnpm test": "allow",
+        "pnpm run": "allow",
+        "yarn test": "allow",
+        "yarn run": "allow",
+        "bun test": "allow",
+        "bun run": "allow",
+        ".venv/bin/python": "allow",
+        ".venv/bin/python3": "allow",
+        ".venv/bin/pytest": "allow",
+        "chmod +x": "allow",
+        "git switch -f": "ask",
+        "git switch --force": "ask",
+        "git switch --discard-changes": "ask",
+        "git branch -f": "ask",
+        "git branch --force": "ask",
+        "git branch --delete": "ask"
+      },
+      "read": {
+        "*": "allow",
+        "**/.env": "deny",
+        "**/.env.local": "deny",
+        "**/.env.*.local": "deny",
+        "**/.env.production": "deny",
+        "**/*.pem": "deny",
+        "**/id_rsa*": "deny",
+        "**/id_ed25519*": "deny",
+        "**/id_ecdsa*": "deny"
+      },
+      "write": {
+        "*": "ask",
+        "./**": "allow",
+        "/tmp/**": "allow",
+        "/dev/null": "allow",
+        "**/.git/**": "ask",
+        "**/.pi/**": "ask",
+        "~/.pi/**": "ask",
+        "~/.config/**": "ask",
+        "~/bin/**": "ask",
+        "**/.bashrc": "ask",
+        "**/.zshrc": "ask",
+        "**/.profile": "ask",
+        "~/.config/fish/**": "ask",
+        "./.git/info/exclude": "allow",
+        "~/.pi/agent/memory.md": "allow"
+      },
+      "edit": {
+        "*": "ask",
+        "./**": "allow",
+        "/tmp/**": "allow",
+        "**/.git/**": "ask",
+        "**/.pi/**": "ask",
+        "~/.pi/**": "ask",
+        "~/.config/**": "ask",
+        "~/bin/**": "ask",
+        "**/.bashrc": "ask",
+        "**/.zshrc": "ask",
+        "**/.profile": "ask",
+        "~/.config/fish/**": "ask",
+        "./.git/info/exclude": "allow",
+        "~/.pi/agent/memory.md": "allow"
+      },
+      "interactive_shell": {
+        "*": "ask",
+        "pi-child": "allow"
       }
     }
   }

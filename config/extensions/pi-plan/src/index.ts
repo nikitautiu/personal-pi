@@ -350,13 +350,11 @@ export default function planExtension(pi: ExtensionAPI): void {
 		}
 
 		if (executionMode && todoItems.length > 0) {
-			const remaining = todoItems
-				.filter((item) => !item.completed)
-				.map((item) => `${item.step}. ${item.text}`)
-				.join("\n");
-			const executionPrompt = remaining
-				? `[APPROVED PLAN EXECUTION]\nComplete the remaining steps in order:\n${remaining}\n\nAfter each completed step, include a [DONE:n] marker.`
-				: "[APPROVED PLAN EXECUTION]\nFinish implementation and verify results.";
+			// LOCAL PATCH 2026-11-05: constant text. The remaining steps used to be listed here, which changed the
+			// system prompt after every completed step -> full prompt re-read (no prefix cache) on a local GPU.
+			// The approved plan is already in the conversation; progress goes through [DONE:n] markers.
+			const executionPrompt =
+				"[APPROVED PLAN EXECUTION]\nComplete the remaining steps of the approved plan (in the conversation above) in order. After each completed step, include a [DONE:n] marker.";
 
 			return {
 				systemPrompt: `${event.systemPrompt}\n\n${YOLO_MODE_SYSTEM_PROMPT}\n\n${executionPrompt}`,

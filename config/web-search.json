@@ -1,0 +1,12 @@
+{
+  "maxInlineContentChars": 6000,
+  "image": {
+    "enabled": false
+  },
+  "tools": {
+    "sourceCheck": {
+      "enabled": false
+    }
+  },
+  "searxngBaseUrl": "http://127.0.0.1:8888"
+}

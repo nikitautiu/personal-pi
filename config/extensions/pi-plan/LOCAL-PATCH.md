@@ -11,3 +11,7 @@ message then without a delivery mode throws
 "Agent is already processing. Specify streamingBehavior ('steer' or 'followUp')".
 
 To go back to upstream: delete this directory and `pi install npm:@devkade/pi-plan`.
+
+Patch 2 (2026-11-05): execution-mode system prompt text is now constant (it listed the remaining steps, so the
+system prompt changed after every step -> full re-read of the whole conversation on the local GPU each time).
+Backup: ~/.config/llm-serve/old-2026-11-04/pi-plan-index.ts.before-overnight2.bak

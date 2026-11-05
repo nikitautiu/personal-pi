@@ -33,7 +33,7 @@
             "image"
           ],
           "contextWindow": 196608,
-          "maxTokens": 16384,
+          "maxTokens": 32768,
           "thinkingLevelMap": {
             "minimal": "low",
             "low": "low",
@@ -51,8 +51,8 @@
         }
       ]
     },
-    "local-256k": {
-      "name": "Local TabbyAPI 256k",
+    "local-128k": {
+      "name": "Local TabbyAPI 128k (heretic-ara, 8-bit KV)",
       "baseUrl": "__BASE_URL__",
       "api": "openai-completions",
       "apiKey": "!cat __KEY_FILE__",
@@ -76,14 +76,165 @@
       "models": [
         {
           "id": "qwen3.8-27b",
-          "name": "Local Qwen3.8 256k (Swift 1.5, or heretic-ara when llm-serve@heretic-256k runs)",
+          "name": "Local Qwen3.8 128k heretic-ara (8-bit KV, DFlash2)",
           "reasoning": true,
           "input": [
             "text",
             "image"
           ],
-          "contextWindow": 262144,
+          "contextWindow": 131072,
           "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-child": {
+      "name": "Local TabbyAPI, small window for spawned agents",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "!cat __KEY_FILE__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 child (64K window, compacts ~49K)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 65536,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-128k-nothink": {
+      "name": "Local TabbyAPI 128k, preserve_thinking off (A/B)",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "!cat __KEY_FILE__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          },
+          "preserve_thinking": false
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 128k (preserve_thinking false, trial)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 131072,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-224k": {
+      "name": "Local TabbyAPI 224k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "!cat __KEY_FILE__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 224k (Swift 1.5, or Swift-heretic when llm-serve@swiftheretic-224k runs)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 229376,
+          "maxTokens": 32768,
           "thinkingLevelMap": {
             "minimal": "low",
             "low": "low",
