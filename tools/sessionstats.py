@@ -9,14 +9,21 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
   - pi-guard approvals (pi-guard:decision-<answer>) and blocks; --details pi-guard lists the commands
   - prefix-cache breaks (prefix-audit:cache-break-expected / -UNEXPECTED; --details prefix-audit for index/system/tools)
   - per session: turns, tool calls, peak context (input + cacheRead of the largest request)
-usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [dir ...]
+  --tokens: first-request prefix breakdown (system sections + each tool schema, from the newest session's system
+    message), token share of tool results per tool and of harness notes, and manifest extensions that never fired
+  --propose-allow: pi-guard approvals grouped by their first 1-2 words, approved >= 3 times, never interpreters or
+    write/upload forms: candidate rows for guard-config.json (you edit it; nothing is written)
+  tool-error:other is broken down by the last output line (usually the error).
+usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [dir ...]
 """
-import argparse, collections, json, re, sys
+import argparse, collections, json, re, shlex, sys
 from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--since", default="")
 ap.add_argument("--details", default="", help="print each entry of this ext (or ext:kind), e.g. image-zoom:zoom")
+ap.add_argument("--tokens", action="store_true")
+ap.add_argument("--propose-allow", action="store_true")
 ap.add_argument("dirs", nargs="*", default=[str(Path.home() / ".pi/agent/sessions")])
 a = ap.parse_args()
 
@@ -31,6 +38,14 @@ ERRORS = [(re.compile(r'Tool \\?"?[\w.:-]+\\?"? not found'), "unknown-tool"),
 kinds = collections.Counter()
 per_session = []
 details = []
+EST = 3.3                                            # chars per token (Qwen, mixed code/prose)
+tool_chars = collections.Counter()                   # tool result chars per tool
+note_chars = collections.Counter()                   # harness-note chars per note start
+other_errors = collections.Counter()                 # tool-error:other by first line
+approvals = []                                       # pi-guard one-time/session allows: the command
+newest_system = (None, "")                           # (system message, session start)
+fired_ext = set()
+NOTE = re.compile(r"\[harness:[0-9a-z]{4}\][^\n]*")
 for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
         s = {"file": str(f), "cwd": "", "start": "", "turns": 0, "tools": 0, "peak": 0, "fired": collections.Counter()}
@@ -55,6 +70,9 @@ for d in a.dirs:
                 if dd.get("ext") == "prefix-audit":                                 # cache breaks: expected (stub/compaction) or not
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
+                fired_ext.add(str(dd.get("ext")))
+                if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
+                    approvals.append(str(dd.get("what", "")))
                 if a.details and (k == a.details or dd.get("ext") == a.details):
                     details.append((s["start"][:16], Path(s["cwd"]).name, dd))
             elif t == "custom" and e.get("customType") == "compaction-manager":
@@ -67,6 +85,13 @@ for d in a.dirs:
                 m = e.get("message") or {}
                 role = m.get("role")
                 text = json.dumps(m.get("content", ""))
+                if role == "system" and m.get("sections") and s["start"] >= newest_system[1]:
+                    newest_system = (m, s["start"])
+                if role == "toolResult":
+                    raw = "".join(c.get("text", "") for c in m.get("content") or [] if isinstance(c, dict))
+                    tool_chars[m.get("toolName", "?")] += len(raw)
+                    for n in NOTE.findall(raw):
+                        note_chars[re.sub(r"\d+", "N", n[15:55])] += len(n)
                 if role == "assistant":
                     s["turns"] += 1
                     s["tools"] += sum(1 for c in m.get("content") or [] if isinstance(c, dict) and c.get("type") == "toolCall")
@@ -77,6 +102,11 @@ for d in a.dirs:
                 if role == "toolResult" and m.get("isError"):
                     k = "tool-error:" + next((c for pat, c in ERRORS if pat.search(text)), "other")
                     s["fired"][k] += 1
+                    if k == "tool-error:other":
+                        lines = [l for l in "".join(c.get("text", "") for c in m.get("content") or [] if isinstance(c, dict)).split("\n")
+                                 if l.strip() and not l.startswith("Command exited with code")]
+                        last = lines[-1].strip() if lines else "(no output)"    # the error is usually the last line
+                        other_errors[f'{m.get("toolName")}: {re.sub(r"[0-9]+", "N", last)[:90]}'] += 1
                     if a.details and (k == a.details or a.details == "tool-error"):
                         details.append((s["start"][:16], Path(s["cwd"]).name, {"tool": m.get("toolName"), "error": text[:240]}))
                 if "loop-guard: " in text and role != "assistant":
@@ -103,3 +133,59 @@ if details:
     print(f"\n{a.details} entries:")
     for row in details[-50:]:
         print(" ", *row)
+
+if other_errors:
+    print("\ntool-error:other by last output line (numbers -> N):")
+    for k, n in other_errors.most_common(12):
+        print(f"  {n:4}  {k}")
+
+if a.tokens:
+    t = lambda chars: round(chars / EST)
+    m = newest_system[0]
+    if m:
+        print(f"\n## First-request prefix (newest session, {newest_system[1][:16]}; ~{EST} chars/token)\n| part | tokens |\n|---|---|")
+        rows = [(f"section <{k}>", len(v)) for k, v in m["sections"].items()]
+        rows += [(f"tool {x.get('name')}", len(json.dumps({k: x.get(k) for k in ("name", "description", "parameters")})))
+                 for x in m.get("toolsAdded") or []]
+        for name, chars in sorted(rows, key=lambda r: -r[1]):
+            print(f"| {name} | {t(chars)} |")
+        print(f"| **total** | **{t(sum(c for _, c in rows))}** (sections {t(sum(c for n, c in rows if n.startswith('section')))}, "
+              f"tools {t(sum(c for n, c in rows if n.startswith('tool')))}) |")
+    total = sum(tool_chars.values()) or 1
+    print("\n## Tool results by tool\n| tool | tokens | share |\n|---|---|---|")
+    for k, c in tool_chars.most_common():
+        print(f"| {k} | {t(c)} | {100 * c / total:.0f}% |")
+    if note_chars:
+        print(f"\n## Harness notes in tool results: {t(sum(note_chars.values()))} tokens ({100 * sum(note_chars.values()) / total:.1f}% of tool results)")
+        for k, c in note_chars.most_common(10):
+            print(f"  {t(c):6}  {k}...")
+    try:
+        manifest = json.loads((Path(__file__).resolve().parents[1] / "package.json").read_text())["pi"]["extensions"]
+        names = [e.split("/")[2] for e in manifest if e.split("/")[2] != "pi-plan"]
+        never = [n for n in names if n not in fired_ext]
+        print(f"\nNever fired in these sessions: {', '.join(never) or '(none)'}")
+    except (OSError, KeyError, ValueError):
+        pass
+
+if a.propose_allow:
+    NEVER = {"python", "python3", "node", "sh", "bash", "zsh", "eval", "env", "sudo", "xargs", "perl", "ruby", "npx", "deno",
+             "rm", "rmdir", "mv", "cp", "dd", "chmod", "chown", "ln", "kill", "pkill", "killall", "truncate", "shred", "tee"}
+    WRITE = re.compile(r"(^|\s)(-o|-O|--output|-T|--upload-file|-F|--form|-d|--data\S*|-X|--request|-i|--in-place|>)(\s|=|$)")
+    groups = collections.Counter()
+    for cmd in approvals:
+        try:
+            w = shlex.split(cmd, posix=True)
+        except ValueError:
+            continue
+        if not w or w[0] in NEVER or WRITE.search(cmd):
+            continue
+        key = w[0] if len(w) < 2 or w[1].startswith("-") or "/" in w[1] else f"{w[0]} {w[1]}"
+        groups[key] += 1
+    print("\n## Candidate allow rows (approved >= 3 times; you edit guard-config.json)")
+    rows = [(k, n) for k, n in groups.most_common() if n >= 3]
+    for k, n in rows:
+        print(f'  "{k}": "allow",   # approved {n}x')
+    if not rows:
+        print("  (none)")
+    print("Never proposed: interpreters/wrappers, file-changing commands (rm, mv, cp, chmod, ...), kill, and commands with\n"
+          "write/upload/request-method flags or redirects.")

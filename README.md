@@ -39,7 +39,7 @@ After changing settings through pi on the desktop: `./sync.sh && git diff`, then
 | `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
-| `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors), `secret-scan.sh` |
+| `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors by last line, `--tokens`, `--propose-allow`), `secret-scan.sh` |
 | `install.sh` / `sync.sh` | repo -> machine / desktop settings -> repo |
 
 ## Every active tweak
@@ -121,6 +121,8 @@ npm test                              # unit tests (also the pre-commit hook: gi
 python3 test/integration/exttest.py   # live model, ~2 min (server must run); slow ones by name: ... background_monitor
 python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions
 python3 tools/sessionstats.py --details prefix-audit            # cache breaks; also pi-guard, tool-error, <ext>
+python3 tools/sessionstats.py --tokens                          # prefix per section/tool, tool-result + note share, never-fired
+python3 tools/sessionstats.py --propose-allow                   # candidate pi-guard allow rows from your approvals
 extensions/pi-guard/local/rebuild.sh  # vendored pi-guard == pristine + patches?
 npm-patches/pi-prefix-cache-compaction-0.6.0/apply.sh           # installed package == pristine + patches?
 ```
