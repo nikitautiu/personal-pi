@@ -1,0 +1,28 @@
+{
+  "name": "pi-ext",
+  "private": true,
+  "description": "Local pi harness extensions for the Qwen3.8-27B server. Load order = the list below (pi loads a manifest in order; directory order is not sorted).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/unit/"
+  },
+  "pi": {
+    "extensions": [
+      "./thinking-budget/index.ts",
+      "./compaction-manager/index.ts",
+      "./loop-breaker/index.ts",
+      "./dropped-call/index.ts",
+      "./spawn-guard/index.ts",
+      "./path-guard/index.ts",
+      "./write-guard/index.ts",
+      "./context-guard/index.ts",
+      "./bash-cap/index.ts",
+      "./edit-hint/index.ts",
+      "./syntax-check/index.ts",
+      "./image-zoom/index.ts",
+      "./nudges/index.ts",
+      "./pi-guard/src/index.ts",
+      "./harness-guard/index.ts"
+    ]
+  }
+}

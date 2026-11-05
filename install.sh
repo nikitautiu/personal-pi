@@ -51,11 +51,14 @@ P["local-128k-nothink"] = nt
 (A/"models.json").write_text(json.dumps(m, indent=2) + "\n")
 EOF
 
-# 3. extensions (symlinks, so ~/models/pi-ext stays the source of truth)
-for d in "$X"/*/; do n=$(basename "$d"); ln -sfn "$d" "$A/extensions/$n"; done
+# 3. extensions: ONE link to this package; package.json "pi.extensions" sets the load order (pi doesn't sort dirs).
+#    Old per-extension links (pre-2026-11-05 layout) are removed. harness-tag: install-wide note tag, created once.
+for l in "$A"/extensions/*; do [ -L "$l" ] && case "$(readlink "$l")" in "$X"/*) rm "$l";; esac; done
+ln -sfn "$X" "$A/extensions/pi-ext"
+[ -s "$A/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$A/harness-tag"
 
 # 4. rules (AGENTS.md is a symlink to this file; claude-local appends it too)
 cp "$X/local-agent-rules.final.md" "$C/local-agent-rules.md"
 
 touch "$BK/.installed"
-echo "installed; extensions: $(ls "$X" | grep -v '\.' | tr '\n' ' ')"
+echo "installed; extensions (load order): $(python3 -I -c "import json;print(' '.join(e.split('/')[1] for e in json.load(open('$X/package.json'))['pi']['extensions']))")"
