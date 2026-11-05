@@ -99,6 +99,10 @@ Background jobs and spawns
   >= 3 sessions.
 - Formatter/linter allow rows for spawned children (they turn asks into blocks). Trigger: a child blocked on one.
 Your decisions (parked)
+- **Investigate `pi-anywhere`** (npm 0.3.2, user 2026-11-05): "native remote mobile web chat for pi via Cloudflare
+  Tunnel" - pi from the phone. Before installing: read the source; it exposes an agent with shell access through a
+  public tunnel, so check the auth (Cloudflare Access? token?), what the web UI can do (approve pi-guard asks?),
+  where it runs, and whether a LAN-only / Tailscale route would do instead of a public tunnel.
 - K-E3 newer TabbyAPI image (changes the pinned digest). K-A4 add-dir tools: kept (2026-11-05).
 - `swiftheretic-192k` tier (heretic + DFlash2 at 192K): kept the current lineup (2026-11-05).
 - B58 strip a leading `cd <cwd> &&` in pi-guard, B40 git rule pack: vendored/guard config, your call.
