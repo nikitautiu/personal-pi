@@ -116,6 +116,10 @@ Cross-cutting, `test/unit/invariants.test.mjs`: the stack loads together; payloa
 append-only; every extension logs; every extension has a row above.
 
 ### Conventions (how new tweaks are added)
+- **Prior art first**: before building a mechanism, check how Claude Code (prompt clone in
+  `~/models/downloads/2026-11-05-claude-code-system-prompts`), Qwen Code / Gemini CLI (Qwen is trained on their
+  conventions) and existing pi packages (`npm search pi-coding-agent <topic>`) do it; borrow, and say from where.
+  Third-party code is reviewed before it is installed.
 - **Pick the cheapest form that works**, in this order: a harness mechanism (tool shape, limit, guard) > a note at
   the moment it matters > a user command (0 tokens until typed) > a model-invoked skill (description <= ~35 tokens;
   the body loads on demand) > a rule line in AGENTS.md (always on, every request).
