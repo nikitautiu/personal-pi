@@ -34,6 +34,7 @@ details = []
 for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
         s = {"file": str(f), "cwd": "", "start": "", "turns": 0, "tools": 0, "peak": 0, "fired": collections.Counter()}
+        legacy = collections.Counter()   # compaction-manager's own entries: counted only for sessions before its harness-log
         try:
             lines = f.read_text(errors="replace").splitlines()
         except OSError:
@@ -59,7 +60,7 @@ for d in a.dirs:
             elif t == "custom" and e.get("customType") == "compaction-manager":
                 dd = e.get("data") or {}
                 k = "compaction-manager:" + ("stub" if "stubbed" in dd else "idle-summary" if dd.get("idleCompact") else "prewarm" if dd.get("prewarm") else "other")
-                s["fired"][k] += 1
+                legacy[k] += 1
             elif t == "compaction":
                 s["fired"]["pi:compaction"] += 1
             elif t == "message":
@@ -80,6 +81,8 @@ for d in a.dirs:
                         details.append((s["start"][:16], Path(s["cwd"]).name, {"tool": m.get("toolName"), "error": text[:240]}))
                 if "loop-guard: " in text and role != "assistant":
                     s["fired"]["loop-guard:" + ("blocked" if "blocked" in text else "warning")] += 1
+        if not any(k.startswith("compaction-manager:") for k in s["fired"]):
+            s["fired"].update(legacy)
         if a.since and s["start"][:10] < a.since:
             continue
         if not s["turns"]:
