@@ -35,6 +35,10 @@
   never rewrite a file > 200 lines.
 - After each edit, run the narrowest relevant test/lint/typecheck before editing another file. Keep verification
   commands quick (under ~30 s); if one hangs, stop it and move on.
+- Waiting for something (build, server, log line, file change): don't re-run the same check. Up to ~30 s: one
+  blocking command, e.g. `timeout 30 bash -c 'until grep -q READY app.log; do sleep 1; done'`. Longer: run it in
+  the background so the session stays free (wait-and-watch skill). Never `tail -f` / `watch` in bash.
+- A re-read of unchanged lines is refused once (they're still in context); repeat the call if you really need it.
 - One task per session. When a task is done, or a harness note says the context is getting long, write a 5-line
   handoff to `.agent/handoff.md` (goal, state, next step, key files) and suggest a fresh session.
 ## Memory, scratch, web, images
