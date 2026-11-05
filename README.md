@@ -69,8 +69,11 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 
 ### Rules (`config/AGENTS.md`, linked as `~/.pi/agent/AGENTS.md`; `claude-local` appends the same file)
-Scope/stop rules, read/edit habits, memory files, web answer mode, images, and a **Harness notes** section that lists
-every `[harness:` note kind so the model treats them as hints, not errors to debug.
+Scope/stop rules, read/edit habits (plan in `.agent/plan.md`), memory (`<memory>` is loaded by the harness; one dated
+line per fact, detail in `.agent/notes/`), web answer mode, images, and a **Harness notes** section that lists every
+`[harness:` note kind so the model treats them as hints, not errors to debug (it may ignore one that clearly doesn't
+fit; block, loop and permission notes always apply). Spawned children get a constant preamble from `pi-child`
+(`--append-system-prompt`: only the brief, no /spawn, <= 15-line reply).
 
 ### Skills (`skills/`)
 | Skill | What / why | Off |
