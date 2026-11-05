@@ -105,3 +105,36 @@ test("regression: the idle summary tells the summarizer to leave out harness not
     assert.match(h.compacted.customInstructions, /Leave out \[harness:/);
   } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
 });
+
+test("regression: one-time tagged handoff note at 0.6 S on the newest tool result (logged, survives restart)", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  h.usage = 3000;
+  assert.equal((await h.toolResult("read", { path: "a" }, "x")).content.length, 1);
+  h.usage = 6100;                                     // >= 0.6 * 9961
+  const r = await h.toolResult("read", { path: "b" }, "x");
+  assert.match(r.content.at(-1).text, new RegExp(`^\\${TAG} context is ~6K of ~10K`));
+  assert.match(r.content.at(-1).text, /handoff/);
+  assert.equal((await h.toolResult("read", { path: "c" }, "x")).content.length, 1, "once");
+  assert.equal(h.logsOf("compaction-manager", "handoff-note").length, 1);
+  const h2 = await load(["compaction-manager"], { env: ENV });
+  h2.entries.push(...h.entries); await h2.emit("session_start", {}, h2.ctx()); h2.usage = 7000;
+  assert.equal((await h2.toolResult("read", { path: "d" }, "x")).content.length, 1, "not repeated after resume");
+});
+
+test("regression: stubs, idle skips and pre-warms are harness-log entries", async () => {
+  const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  let busy = true;
+  globalThis.fetch = async (url) => String(url).endsWith("/v1/status") ? { json: async () => ({ jobs: busy ? [{}] : [] }) } : { text: async () => "{}" };
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));
+  try {
+    h.usage = 8000;
+    const ctx = h.ctx();
+    await h.payload(payload(), ctx);
+    assert.equal(h.logsOf("compaction-manager", "stub")[0].count, 5);
+    await h.emit("agent_settled", {}, ctx);
+    for (let i = 0; i < 50 && !h.logsOf("compaction-manager", "idle-skip").length; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.logsOf("compaction-manager", "idle-skip")[0].reason, "busy");
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
