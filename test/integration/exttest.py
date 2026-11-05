@@ -232,6 +232,24 @@ def background_monitor():
     r["answer"] = f"{r['answer'][:80]} | skill read: {read_skill} | monitor calls: {json.dumps(mon)[:300]}"
     return ok, r
 
+@test
+def web_save():
+    # a long page: the preview is cut at 6,000 chars, web-save writes the full text to $TMPDIR/pi-web and the model
+    # finds a detail from far down the page in that file (needs internet)
+    r = pi_run("web_save", "Fetch https://docs.python.org/3/library/json.html with fetch_content in readable mode (not "
+               "answer mode). In that page, what does the colno attribute of JSONDecodeError hold? One line.",
+               sessions=True)
+    logs = []
+    for f in (r["wd"] / ".sessions").rglob("*.jsonl"):
+        for l in f.read_text().splitlines():
+            e = json.loads(l)
+            if e.get("type") == "custom" and e.get("customType") == "harness-log": logs.append(e.get("data"))
+    saved = [d for d in logs if d.get("ext") == "web-save" and d.get("kind") == "saved"]
+    used = [c for c in r["calls"] if "pi-web" in json.dumps(c.get("arguments", {}))]
+    ok = bool(saved) and "column" in r["answer"].lower()
+    r["answer"] = f"{r['answer'][:100]} | saved: {len(saved)} | calls on the saved file: {len(used)}"
+    return ok, r
+
 def main():
     names = sys.argv[1:] or [n for n in TESTS if n not in SLOW]
     out = Path.home() / "models/results/exttest.jsonl"

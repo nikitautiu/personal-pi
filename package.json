@@ -21,6 +21,7 @@
       "./extensions/edit-hint/index.ts",
       "./extensions/syntax-check/index.ts",
       "./extensions/image-zoom/index.ts",
+      "./extensions/web-save/index.ts",
       "./extensions/nudges/index.ts",
       "./extensions/pi-guard/src/index.ts",
       "./extensions/harness-guard/index.ts",

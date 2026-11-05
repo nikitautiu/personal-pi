@@ -59,7 +59,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 |---|---|---|
 | providers `local-128k`, `local-224k`, `local-child` (64K, spawned agents) | compaction reserve per window (~76%) | `models.json` |
 | `shellCommandPrefix` | NO_COLOR, no pagers, no progress bars: less junk in tool output | `settings.json` |
-| `web-search.json` | 6K inline cap, no images, no source_check tool | delete keys |
+| `web-search.json` | 6K-char page preview (full page saved by web-save), no images, no source_check tool, fetch modes readable + answer (no raw) | delete keys |
 | `defaultThinkingLevel: medium` | per-request budget via thinking-budget (below) | - |
 | `pi-prefix-cache-compaction@0.6.0` (+ 3 patches) | summary served from the prefix cache; our patches: custom instructions, omit harness notes, warm-up runs harness:finalize | packages list |
 | `pi-handoff@1.1.9` | `/handoff <task>`: summary into a fresh session | packages list |
@@ -96,6 +96,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `edit-hint` | failed edit: closest lines with numbers | `EDIT_HINT_DISABLE` | edit-hint |
 | `syntax-check` | after edit/write: Python/JS/sh/JSON parse errors (not JSONC), max 3x | `SYNTAX_CHECK_DISABLE` | syntax-check |
 | `image-zoom` | read images downscaled to 768 (tiny ones padded to 64), `zoom_image` with a reason for detail | `IMAGE_ZOOM_DISABLE` | image-zoom |
+| `web-save` | a fetched page longer than the 6,000 chars shown: full text saved to `$TMPDIR/pi-web/`, note with sizes, path and how to search it (from pi-web-access's cache, no tokens) | `WEB_SAVE_DISABLE` | web-save |
 | `nudges` | checkpoint after 6 read-only turns, "already verified, report now", git-inspection streak | `NUDGES_DISABLE` | nudges |
 | `pi-guard` | permission prompts: allow / session / this project / everywhere; denies for secrets; children never ask | `/guard disable` | pi-guard |
 | `harness-guard` | foreign `[harness:..]` tokens -> `[quoted-harness:..]`; tags pi-guard / loop-guard blocks with a hint | `HARNESS_GUARD_DISABLE` | harness-guard |

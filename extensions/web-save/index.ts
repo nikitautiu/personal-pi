@@ -1,0 +1,62 @@
+// web-save: a fetched page longer than what fetch_content showed (web-search.json maxInlineContentChars) is saved
+// in full to a file, with one tagged note: how much was shown, the path, and the tools to use if more is needed.
+// Same pattern as bash-cap ("capped -> full version in a file -> search it if needed"). The full text comes from
+// pi-web-access's own cache (<PI_WEB_ACCESS_CACHE_ROOT or agent dir>/web-search-cache/<responseId>.json), so
+// saving costs no tokens. Files go to $TMPDIR/pi-web/ (never into the repo, where git add could pick them up).
+// Not for answer/extract mode (only the answer enters the context) or failed fetches.
+// Env: WEB_SAVE_SHOWN_CHARS (default: maxInlineContentChars from web-search.json, else 30000), WEB_SAVE_DISABLE=1.
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { HT, LOG } from "../_lib/harness.ts";
+
+const agentDir = () => process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi/agent");
+function shownChars(): number {
+  if (process.env.WEB_SAVE_SHOWN_CHARS) return Number(process.env.WEB_SAVE_SHOWN_CHARS);
+  try { return Number(JSON.parse(readFileSync(join(agentDir(), "web-search.json"), "utf8")).maxInlineContentChars) || 30000; }
+  catch { return 30000; }
+}
+function fileName(url: string): string {
+  let host = "page", rest = "";
+  try { const u = new URL(url); host = u.hostname; rest = u.pathname; } catch {}
+  const slug = `${host}-${rest}`.replace(/[^A-Za-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return `${slug}-${createHash("sha1").update(url).digest("hex").slice(0, 8)}.md`;
+}
+const n = (x: number) => x.toLocaleString("en-US");
+
+export default function (pi: ExtensionAPI) {
+  if (process.env.WEB_SAVE_DISABLE === "1") return;
+  const limit = shownChars();                                                     // read once, at load
+  const cacheDir = join(process.env.PI_WEB_ACCESS_CACHE_ROOT || agentDir(), "web-search-cache");
+  pi.on("tool_result", async (event: any, ctx: any) => {
+    if (event.toolName !== "fetch_content" || event.isError) return;
+    const mode = String(event.input?.mode ?? "readable");
+    if (mode === "answer" || mode === "extract" || event.input?.prompt) return;
+    const id = event.details?.responseId;
+    if (!id || !/^[A-Za-z0-9_-]+$/.test(String(id))) return;
+    let entry: any;
+    try {
+      entry = JSON.parse(await readFile(join(cacheDir, `${id}.json`), "utf8"));
+    } catch {
+      if (event.details?.truncated) LOG(pi, "web-save", "cache-miss", { responseId: id });
+      return;
+    }
+    const long = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string" && u.content.length > limit);
+    if (!long.length) return;
+    const dir = join(tmpdir(), "pi-web");
+    await mkdir(dir, { recursive: true });
+    const saved: string[] = [];
+    for (const u of long) {
+      const file = join(dir, fileName(String(u.url ?? "page")));
+      await writeFile(file, `# ${u.title ?? u.url}\nSource: ${u.url}\n\n${u.content}`);
+      saved.push(`page shown up to ${n(limit)} of ${n(u.content.length)} chars. Full text: ${file}.`);
+      LOG(pi, "web-save", "saved", { url: String(u.url).slice(0, 200), chars: u.content.length, shown: limit });
+    }
+    const note = `${HT(ctx)} ${saved.join(" ")} If the answer depends on a part not shown, search that file ` +
+      `(rg -n '<term>') or read it with an offset.`;
+    return { content: [...(event.content ?? []), { type: "text", text: note }] };
+  });
+}
