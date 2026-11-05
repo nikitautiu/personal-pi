@@ -50,3 +50,29 @@ test("plain rg gets | head -60 and a tagged note when the output hit the limit",
   assert.equal(r.input.command, "rg -n foo src | head -60");
   assert.ok(r.result.content.at(-1).text.startsWith(`${TAG} rg output limited`));
 });
+
+test("regression: a read truncated by pi records the lines shown, so the follow-up offset read is allowed", async () => {
+  const h = await load(["context-guard"]);
+  fs.writeFileSync(path.join(h.cwd, "long.txt"), "x\n".repeat(1000));
+  await h.call("read", { path: "long.txt", limit: 500 }, "x\n...\n\n[Showing lines 1-300 of 1001 (50KB limit). Use offset=301 to continue.]",
+    { details: { truncation: { truncated: true, truncatedBy: "bytes", outputLines: 300 } } });
+  assert.equal((await h.toolCall("read", { path: "long.txt", offset: 301, limit: 200 })).block, undefined);
+  assert.equal((await h.toolCall("read", { path: "long.txt", offset: 1, limit: 300 })).block, true, "what was shown is still deduped");
+});
+
+test("regression: an identical refused re-read goes through on the second try (escape hatch)", async () => {
+  const h = await load(["context-guard"]);
+  fs.writeFileSync(path.join(h.cwd, "a.py"), "x\n");
+  await h.call("read", { path: "a.py" }, "x");
+  assert.equal((await h.toolCall("read", { path: "a.py" })).block, true);
+  assert.equal((await h.toolCall("read", { path: "a.py" })).block, undefined);
+});
+
+test("regression: | head is only added to a single plain rg command", async () => {
+  const h = await load(["context-guard"]);
+  for (const cmd of ["cat > s.sh <<'EOF'\nrg -n foo src\nEOF", "git commit -m 'fix rg handling'", "rg a src; rg b src",
+                     "cd sub && rg -n x", "rg -n x src > out.txt", "echo $(rg -l x)"]) {
+    assert.equal((await h.toolCall("bash", { command: cmd })).input.command, cmd, cmd);
+  }
+  assert.equal((await h.toolCall("bash", { command: "rg -n 'a|b' src/" })).input.command, "rg -n 'a|b' src/ | head -60");
+});

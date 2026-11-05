@@ -131,10 +131,15 @@ function cacheKey(cwd: string, rawPath: string): string {
 	return resolve(cwd, rawPath.startsWith("@") ? rawPath.slice(1) : rawPath);
 }
 
+// Local 2026-11-05: only a single plain rg command (quoted args may contain anything). Appending "| head" to
+// anything else broke heredocs (`... <<EOF ... rg ... EOF | head`), limited only the last of several commands, or
+// hit "rg" inside a commit message.
 function usesUnboundedRg(cmd: string): boolean {
-	if (!/(?:^|[|;&\s])rg\s/.test(cmd)) return false;
-	if (/\|\s*(?:head|tail|wc|less|more|grep\s+-c)/.test(cmd)) return false;
-	if (/\brg\b[^|]*\s(?:-l|--files-with-matches|-c|--count|--json)\b/.test(cmd)) return false;
+	if (/\n|<</.test(cmd)) return false;
+	const bare = cmd.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, "''");
+	if (!/^\s*rg\s/.test(bare)) return false;
+	if (/[;&|<>`]|\$\(/.test(bare)) return false;
+	if (/\s(?:-l|--files-with-matches|-c|--count|--json|--files)\b/.test(bare)) return false;
 	return true;
 }
 
@@ -152,6 +157,8 @@ export default function (pi: ExtensionAPI): void {
 
 	/** Session-scoped read cache: absolute path → last-seen read metadata. */
 	const readCache = new Map<string, ReadEntry>();
+	/** Local: reads refused once; the identical call goes through next time (the model may know better). */
+	const refused = new Set<string>();
 
 	// -------------------------------------------------------------------------
 	// Cache invalidation — fired by multi-edit after every real file write
@@ -251,7 +258,13 @@ export default function (pi: ExtensionAPI): void {
 			return;
 		}
 
-		// File is unchanged — block the call and return the stub
+		// File is unchanged — block the call and return the stub, unless the identical read was refused before
+		const rkey = `${absolutePath}|${event.input.offset ?? ""}|${event.input.limit ?? ""}`;
+		if (refused.delete(rkey)) {
+			LOG(pi, "context-guard", "reread-allowed", { path: rawPath });
+			return;
+		}
+		refused.add(rkey);
 		LOG(pi, "context-guard", "reread-blocked", { path: rawPath });
 		ctx.ui.notify(`[context-guard] read dedup: ${rawPath} unchanged`, "info");
 		return {
@@ -288,10 +301,17 @@ export default function (pi: ExtensionAPI): void {
 		// never fires.
 		const absolutePath = cacheKey(ctx.cwd, rawPath);
 
-		const justRead = toRange(
+		// Local: the range pi actually returned. pi cuts at 2000 lines / 50 KB and says so in details.truncation
+		// (and in a "[Showing lines a-b of N" note); a requested limit is not what the model saw.
+		const tr = (event as any).details?.truncation;
+		if (tr?.firstLineExceedsLimit) return;
+		let justRead = toRange(
 			(event.input as { offset?: number }).offset,
 			(event.input as { limit?: number }).limit,
 		);
+		const shown = /\[Showing lines (\d+)-(\d+) of /.exec(resultText);
+		if (tr?.truncated && tr.outputLines > 0) justRead = { start: justRead.start, end: justRead.start + tr.outputLines };
+		else if (shown) justRead = { start: Number(shown[1]), end: Number(shown[2]) + 1 };
 
 		try {
 			const { mtimeMs } = await stat(absolutePath);
