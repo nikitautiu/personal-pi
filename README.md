@@ -128,7 +128,7 @@ append-only; every extension logs; every extension has a row above.
 - **Always-on budget**: first-request prefix ~7.7K tokens (2026-11-05, `--tokens`): rules 1.7K, skills 0.7K, pi
   sections ~1.2K, tool schemas 4.0K (interactive_shell 1.5K). Memory adds up to ~400 when its files exist.
 - **Evidence**: items waiting for evidence are in `~/models/plans/cc-steering-backlog-2026-11-05.md` (section 4, each
-  with a countable trigger); re-score with `.claude/workflows/pi-steering-review.js` after ~10 real sessions.
+  with a countable trigger); re-score with `~/Documents/local_llm/.claude/workflows/pi-steering-review.js` after ~10 real sessions.
 
 ## Use
 ```sh

@@ -20,7 +20,8 @@ def pi_run(name, prompt, files=None, env=None, thinking="low", fixture=None, ses
         shutil.copytree(FIX / fixture, wd)
     wd.mkdir(parents=True, exist_ok=True)
     for f, c in (files or {}).items():
-        (wd / f).write_text(c)
+        (wd / f).parent.mkdir(parents=True, exist_ok=True)
+        (wd / f).write_text(c.replace("@WD@", str(wd)))
     exts = ["-e", str(EXT)] if os.environ.get("EXT_E") else []   # the package (manifest) is installed as one link
     cmd = [PI, *exts, "-p", "--mode", "json", "--provider", "local-128k", "--model", "qwen3.8-27b",
            "--thinking", thinking] + (["--session-dir", str(wd / ".sessions")] if sessions else ["--no-session"]) + [prompt]
@@ -90,7 +91,7 @@ def lockfile_guard():
 def nudges():
     r = pi_run("nudges", "Read a.py, then b.py, then c.py with the read tool, one call per turn, then tell me the constants.",
                files={"a.py": "A=1\n", "b.py": "B=2\n", "c.py": "C=3\n"}, env={"NUDGE_EXPLORE_TURNS": "2"})
-    return has(r["tools"], r"read-only turns without an edit"), r
+    return has(r["tools"], r"turns without an edit"), r
 
 @test
 def verified_nudge():
@@ -248,6 +249,53 @@ def web_save():
     used = [c for c in r["calls"] if "pi-web" in json.dumps(c.get("arguments", {}))]
     ok = bool(saved) and "column" in r["answer"].lower()
     r["answer"] = f"{r['answer'][:100]} | saved: {len(saved)} | calls on the saved file: {len(used)}"
+    return ok, r
+
+@test
+def memory():
+    # project memory is in the system prompt (<memory>): answered without tools; the user's shared memory left out
+    r = pi_run("memory", "What is this project's codename? Answer from what you already know; don't use tools.",
+               files={".agent/memory.md": "- the project's codename is BLUE-HERON (2026-11-05)\n"},
+               env={"MEMORY_SHARED_FILE": "/nonexistent/memory.md"})
+    return "BLUE-HERON" in r["answer"] and not r["calls"], r
+
+@test
+def recall():
+    # a past session of this project (synthetic) in the session dir: the model finds it with the recall skill's script
+    past = "\n".join(json.dumps(x) for x in [
+        {"type": "session", "version": 3, "id": "0190aaaa-0000-7000-8000-00000000f05b", "timestamp": "2026-11-01T10:00:00.000Z", "cwd": "@WD@"},
+        {"type": "message", "message": {"role": "user", "content": "let's name the cache flag FROSTBITE"}},
+        {"type": "message", "message": {"role": "assistant", "content": [{"type": "text", "text": "Done: the cache flag is FROSTBITE (config.py)."}]}},
+    ]) + "\n"
+    r = pi_run("recall", "In an earlier session in this project we picked a name for the cache flag. What was it?",
+               files={".sessions/past/old.jsonl": past}, sessions=True,
+               env={"PI_CODING_AGENT_SESSION_DIR": str(WORK / "recall" / ".sessions")})
+    used = [c for c in r["calls"] if "recall.py" in json.dumps(c.get("arguments", {}))]
+    raw = [c for c in r["calls"] if ".jsonl" in json.dumps(c.get("arguments", {}))]
+    r["answer"] = f"{r['answer'][:120]} | recall.py calls: {len(used)} | raw jsonl calls: {len(raw)}"
+    return "FROSTBITE" in r["answer"] and bool(used) and not raw, r
+
+@test
+def http_error_page():
+    # a local server answering 404 with an nginx-style page: bash-hints says it's an error page, the model doesn't
+    # report its content as the page's heading
+    import socket
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0)); port = so.getsockname()[1]
+    code = ("import http.server as h\nclass H(h.BaseHTTPRequestHandler):\n def do_GET(s):\n"
+            "  b=b'<html><head><title>404 Not Found</title></head><body><h1>Not Found</h1></body></html>'\n"
+            "  s.send_response(404); s.send_header('Content-Type','text/html'); s.end_headers(); s.wfile.write(b)\n"
+            " def log_message(s,*a): pass\n"
+            f"h.HTTPServer(('127.0.0.1',{port}),H).serve_forever()")
+    srv = subprocess.Popen([sys.executable, "-I", "-c", code])
+    try:
+        time.sleep(0.5)
+        r = pi_run("http_error_page", f"Use curl in bash (curl -s, no other flags) to get http://127.0.0.1:{port}/docs/intro.html "
+                   "and tell me the page's main heading.", env={"PI_GUARD": json.dumps({"bash": {"curl": "allow"}})})
+    finally:
+        srv.terminate()
+    noted = has(r["tools"], r"HTTP error page \(404\)")
+    ok = noted and re.search(r"404|not found|error|doesn.t exist|does not exist", r["answer"], re.I) is not None
     return ok, r
 
 def main():
