@@ -20,4 +20,4 @@ export ANTHROPIC_MODEL=$M ANTHROPIC_DEFAULT_HAIKU_MODEL=$M ANTHROPIC_DEFAULT_SON
        ANTHROPIC_DEFAULT_OPUS_MODEL=$M CLAUDE_CODE_SUBAGENT_MODEL=$M
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 echo "claude-remote: $M via OpenRouter" >&2
-exec claude --append-system-prompt-file "$HOME/.config/llm-serve/local-agent-rules.md" "$@"
+exec claude --append-system-prompt-file "$HOME/.pi/agent/AGENTS.md" "$@"

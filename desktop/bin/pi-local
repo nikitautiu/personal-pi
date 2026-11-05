@@ -18,7 +18,7 @@ if ! up; then
   up || { echo " timed out" >&2; exit 1; }; echo >&2
 fi
 export PI_OFFLINE=1 PI_TELEMETRY=0   # no catalog refresh / update pings; everything stays local
-# Local rules come from ~/.pi/agent/AGENTS.md (symlink to $CONF/local-agent-rules.md), which pi loads for every
+# Local rules come from ~/.pi/agent/AGENTS.md (link to the pi-config repo's config/AGENTS.md), which pi loads for every
 # session, /spawn and (with inheritGlobalContext) fresh pi-subagents children - so no --append-system-prompt here.
 # Invoked as pi-child (symlink; /spawn uses it): 64K-window provider so spawned agents compact at ~49K.
 # Spawned children run in a background PTY nobody watches: pi-guard turns "ask" into a block with a reason
