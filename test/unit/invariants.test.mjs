@@ -1,0 +1,34 @@
+// Cross-extension invariants for the whole stack (all manifest entries loaded together, manifest order).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { load, ROOT, MANIFEST, TAG } from "../harness.mjs";
+
+test("every manifest entry exists and the whole stack loads", async () => {
+  for (const e of MANIFEST) assert.ok(fs.existsSync(path.join(ROOT, e)), e);
+  const h = await load();
+  assert.ok(h.hs("tool_call").length >= 6);
+  assert.ok(h.tools.zoom_image);
+});
+
+function convo(n) {
+  const messages = [{ role: "system", content: "sys" }, { role: "user", content: "task" }];
+  for (let i = 0; i < n; i++) {
+    messages.push({ role: "assistant", content: "", tool_calls: [{ id: `c${i}`, type: "function", function: { name: "bash", arguments: `{"command":"ls ${i}"}` } }] });
+    messages.push({ role: "tool", tool_call_id: `c${i}`, content: i === 1 ? "[Blocked by pi-guard: Security policy]" : `out ${i}` });
+  }
+  messages.push({ role: "user", content: "loop-guard: you have called the same tool" });
+  return { model: "q", messages };
+}
+
+test("payload rewrite is deterministic and append-only (prefix cache): request n+1 starts with request n", async () => {
+  const h = await load();
+  const a = await h.payload(convo(4));
+  assert.deepEqual(await h.payload(convo(4)), a, "same input -> same output");
+  const b = await h.payload(convo(5));
+  // convo(5) = convo(4) minus its trailing user message + one more call; compare the shared part
+  const shared = a.messages.length - 1;
+  assert.deepEqual(b.messages.slice(0, shared), a.messages.slice(0, shared));
+  assert.ok(a.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG)), "third-party notes tagged");
+});

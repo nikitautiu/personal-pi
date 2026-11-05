@@ -4,7 +4,7 @@
   "description": "Local pi harness extensions for the Qwen3.8-27B server. Load order = the list below (pi loads a manifest in order; directory order is not sorted).",
   "type": "module",
   "scripts": {
-    "test": "node --test test/unit/"
+    "test": "node --test --test-reporter=dot test/unit/*.test.mjs"
   },
   "pi": {
     "extensions": [
