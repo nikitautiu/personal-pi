@@ -13,6 +13,12 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. context-guard
       already tracks mtimes.
+- [ ] **Keep interactive-shell output logs** (signal for the improvement loop). pi-interactive-shell saves a finished
+      dispatch/monitor session's full output to `~/.pi/agent/cache/interactive-shell/`, but deletes logs older than
+      24 h on the next write (not configurable). Small extension of ours: when a completion notice names a saved
+      log, copy it gzipped to `~/.pi/agent/shell-logs/` (next to the sessions; user 2026-11-05), size cap per file,
+      30 days / ~500 MB total by default (env-adjustable), plus a harness-log entry (path, session id, exit) so
+      sessionstats and reviews can find it. Interactive overlays have no file; a spawned pi has its own session file.
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
