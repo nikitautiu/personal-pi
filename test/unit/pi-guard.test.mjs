@@ -54,3 +54,19 @@ test("interactive choices: session / project / everywhere saved to the global se
   assert.equal(g.guard.rules.bash.mv, "allow");
   assert.ok(h.logsOf("pi-guard", "decision").length >= 3);
 });
+
+test("regression: in a background agent (PI_GUARD_NO_ASK) typed !commands and /guard changes are refused", async () => {
+  const S = fakeHome();
+  const h = await load(["pi-guard"], { env: { HOME: S + "home", PI_GUARD_NO_ASK: "1" } });
+  const prev = { HOME: process.env.HOME, NO: process.env.PI_GUARD_NO_ASK };
+  process.env.HOME = S + "home"; process.env.PI_GUARD_NO_ASK = "1";
+  try {
+    const r = await h.emit("user_bash", { command: "rm -rf ~", excludeFromContext: false, cwd: S + "proj" });
+    assert.equal(r?.result?.exitCode, 1);
+    const notes = [];
+    await h.commands.guard.handler("disable", h.ctx({ ui: { notify: (m) => notes.push(m) } }));
+    assert.match(notes[0], /background agent/);
+    const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+    assert.notEqual(g.guard.enabled, false);
+  } finally { process.env.HOME = prev.HOME; if (prev.NO === undefined) delete process.env.PI_GUARD_NO_ASK; else process.env.PI_GUARD_NO_ASK = prev.NO; }
+});

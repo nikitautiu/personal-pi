@@ -246,5 +246,102 @@
   },
   "want": "ALLOW",
   "tool": "write"
+ },
+ {
+  "input": {
+   "command": "ruff check ."
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "npx vitest run"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": ".venv/bin/pytest -q"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "pnpm test"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "git switch -f main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git switch --discard-changes main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch --delete --force old"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch -f main HEAD~3"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch feature-x"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "pi-local -p 'do x'"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "pi-local"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "path": ".git/info/exclude",
+   "content": ".agent/"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "~/.pi/agent/memory.md",
+   "oldText": "a",
+   "newText": "b"
+  },
+  "want": "ALLOW",
+  "tool": "edit"
+ },
+ {
+  "input": {
+   "query": "how do I set up ~/.ssh/config for github"
+  },
+  "want": "ALLOW",
+  "tool": "web_search"
+ },
+ {
+  "input": {
+   "command": "cat ~/.ssh/config"
+  },
+  "want": "Protected path"
  }
 ]

@@ -35,6 +35,9 @@ const block = (reason: string): { block: true; reason: string } => ({
 
 export { parseGuardArgs };
 
+/** LOCAL PATCH 0009: tools whose input is a search query, not a path or command (pi-web-access). */
+const DENYTEXT_EXEMPT = new Set(["web_search", "get_search_content", "source_check"]);
+
 /** LOCAL PATCH 0002: where an "always allow" goes. */
 export type SaveScope = "project" | "user";
 
@@ -356,6 +359,21 @@ export default function (pi: ExtensionAPI) {
 		},
 	});
 
+	// LOCAL PATCH 0009: in a background agent (PI_GUARD_NO_ASK=1, e.g. a /spawn child) "!cmd" typed into its
+	// prompt (by the parent via interactive_shell input) would run unchecked: refuse it.
+	pi.on("user_bash", () => {
+		if (process.env.PI_GUARD_NO_ASK !== "1") return;
+		LOG("block", { tool: "user_bash", reason: "background agent" });
+		return {
+			result: {
+				output: "[pi-guard] shell commands typed into a background agent are disabled (PI_GUARD_NO_ASK).",
+				exitCode: 1,
+				cancelled: false,
+				truncated: false,
+			},
+		};
+	});
+
 	// Clear stale blocked indicators when reopening a session after an interrupted prompt.
 	pi.on("session_start", () => {
 		pi.events.emit("herdr:blocked", { active: false });
@@ -369,7 +387,8 @@ export default function (pi: ExtensionAPI) {
 		// the command (cat, python -c, rg, interactive_shell ...). write/edit: only the path counts, so
 		// editing a script that mentions such a file still works.
 		const deny = context.config.denyText ?? [];
-		if (deny.length > 0) {
+		// LOCAL PATCH 0009: search queries aren't file access ("how to set up ~/.ssh/config" is fine)
+		if (deny.length > 0 && !DENYTEXT_EXEMPT.has(event.toolName)) {
 			const inp = event.input as ToolCallInput;
 			const hay =
 				event.toolName === "write" || event.toolName === "edit"

@@ -94,7 +94,6 @@
       "git config --get": "allow",
       "systemctl --user status": "allow",
       "journalctl --user": "allow",
-      "pi-local": "allow",
       "pi-child": "allow",
       "python -m pip": "ask",
       "python3 -m pip": "ask",
@@ -123,7 +122,28 @@
       "env --split-string*": "ask",
       "gh pr close": "ask",
       "gh pr merge": "ask",
-      "gh issue close": "ask"
+      "gh issue close": "ask",
+      "ruff": "allow",
+      "mypy": "allow",
+      "tsc": "allow",
+      "npx vitest": "allow",
+      "npx jest": "allow",
+      "pnpm test": "allow",
+      "pnpm run": "allow",
+      "yarn test": "allow",
+      "yarn run": "allow",
+      "bun test": "allow",
+      "bun run": "allow",
+      ".venv/bin/python": "allow",
+      ".venv/bin/python3": "allow",
+      ".venv/bin/pytest": "allow",
+      "chmod +x": "allow",
+      "git switch -f": "ask",
+      "git switch --force": "ask",
+      "git switch --discard-changes": "ask",
+      "git branch -f": "ask",
+      "git branch --force": "ask",
+      "git branch --delete": "ask"
     },
     "read": {
       "*": "allow",
@@ -149,7 +169,9 @@
       "**/.bashrc": "ask",
       "**/.zshrc": "ask",
       "**/.profile": "ask",
-      "~/.config/fish/**": "ask"
+      "~/.config/fish/**": "ask",
+      "./.git/info/exclude": "allow",
+      "~/.pi/agent/memory.md": "allow"
     },
     "edit": {
       "*": "ask",
@@ -163,11 +185,12 @@
       "**/.bashrc": "ask",
       "**/.zshrc": "ask",
       "**/.profile": "ask",
-      "~/.config/fish/**": "ask"
+      "~/.config/fish/**": "ask",
+      "./.git/info/exclude": "allow",
+      "~/.pi/agent/memory.md": "allow"
     },
     "interactive_shell": {
       "*": "ask",
-      "pi-local": "allow",
       "pi-child": "allow"
     }
   }

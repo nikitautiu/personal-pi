@@ -190,6 +190,17 @@ export async function handleGuardCommand(
 	cwd: string,
 	trusted = false,
 ): Promise<{ message: string; type: "info" | "warning" }> {
+	// LOCAL PATCH 0009: a background agent (PI_GUARD_NO_ASK=1) can't change guard settings; "/guard disable"
+	// typed into a /spawn child would otherwise switch the guard off for every session (it saves globally).
+	if (
+		process.env.PI_GUARD_NO_ASK === "1" &&
+		["toggle", "enable", "disable", "profile"].includes(action)
+	) {
+		return {
+			message: "pi-guard settings can't be changed from a background agent (PI_GUARD_NO_ASK).",
+			type: "warning",
+		};
+	}
 	if (action === "toggle") {
 		return { message: await handleToggleCommand(context), type: "info" };
 	}
