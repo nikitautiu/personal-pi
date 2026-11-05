@@ -1,6 +1,6 @@
 ---
 name: wait-and-watch
-description: Wait for or watch something without blocking the session - a build, test run, server start, log line or file change that takes longer than ~30 s. Runs it in the background with interactive_shell (monitor or dispatch) and wakes you with a short notification.
+description: Waiting longer than ~30 s for a build, test run, server start, log line or file change - runs it in the background and wakes you, without blocking the session.
 ---
 
 # wait-and-watch
@@ -18,10 +18,12 @@ working), and you are woken with a short notification when something happens. No
 | a command's output changing (status endpoint, `git status`) | `mode: "monitor"`, strategy `"poll-diff"` |
 
 ## Calls (copy exactly; fill in your command, path and pattern)
-Wait for a log line, one notification, then the monitor stops:
+Wait for a log line, one notification, then the monitor stops. Always add a trigger for the failure too: a crash
+prints no READY, so a ready-only watch never wakes you:
 ```
 interactive_shell({ command: "tail -F app.log", mode: "monitor", background: true,
-  monitor: { strategy: "stream", triggers: [{ id: "ready", literal: "READY" }],
+  monitor: { strategy: "stream", triggers: [{ id: "ready", literal: "READY" },
+             { id: "crash", regex: "/Traceback|FATAL|Killed|address already in use/" }],
              persistence: { stopAfterFirstEvent: true } } })
 ```
 Wait for a file change:

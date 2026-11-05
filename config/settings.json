@@ -32,7 +32,7 @@
       }
     }
   },
-  "shellCommandPrefix": "export NO_COLOR=1 TQDM_DISABLE=1 PIP_PROGRESS_BAR=off PAGER=cat GIT_PAGER=cat",
+  "shellCommandPrefix": "export NO_COLOR=1 TQDM_DISABLE=1 PIP_PROGRESS_BAR=off PAGER=cat GIT_PAGER=cat GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_TERMINAL_PROMPT=0",
   "showCacheMissNotices": true,
   "guard": {
     "enabled": true,
