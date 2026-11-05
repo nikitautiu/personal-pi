@@ -143,3 +143,20 @@ test("regression: stubs, idle skips and pre-warms are harness-log entries", asyn
     assert.equal(h.logsOf("compaction-manager", "idle-skip")[0].reason, "busy");
   } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
 });
+
+test("after a compaction: plan file + edited files as one tagged steer message; nothing when neither exists", async () => {
+  const fs = await import("node:fs"); const path = await import("node:path");
+  const h = await load(["compaction-manager"], { env: ENV });
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.equal(h.sent.length, 0, "no plan, no edits: nothing");
+  fs.mkdirSync(path.join(h.cwd, ".agent"), { recursive: true });
+  fs.writeFileSync(path.join(h.cwd, ".agent/plan.md"), "- [x] read parser\n- [ ] fix off-by-one\nDone when: pytest -q passes\n");
+  const call = (name, p) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", name, arguments: { path: p } }] } });
+  h.entries.push(call("edit", "src/a.py"), call("read", "src/b.py"), call("write", "src/c.py"), call("edit", "src/a.py"));
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.equal(h.sent.length, 1);
+  assert.equal(h.sent[0].o.deliverAs, "steer");
+  assert.equal(h.sent[0].m.content, `${TAG} the context was summarized. Plan (.agent/plan.md):\n- [x] read parser\n- [ ] fix off-by-one\n` +
+    `Done when: pytest -q passes\nFiles you edited this session: src/c.py, src/a.py\nRe-read only what the next step needs.`);
+  assert.equal(h.logsOf("compaction-manager", "resume-pointers").length, 1);
+});

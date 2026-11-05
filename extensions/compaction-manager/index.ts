@@ -14,6 +14,8 @@
 // One-time UI notice (to the user, never the model) at HANDOFF_AT x S: good moment for /handoff <next task>
 // (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
 // compaction handles length on its side.
+// After any compaction: one tagged message (steer) with .agent/plan.md (<= 40 lines) and the files edited this session,
+// "re-read only what the next step needs" (Claude Code re-attaches plan/files after compacting).
 // Every action and skip is a harness-log entry (ext compaction-manager); the custom "compaction-manager" entries
 // stay as the persisted stub set.
 // Env: COMPACT_TEST_SCALE (1; e.g. 0.1 to test), COMPACT_IDLE_MS (300000), COMPACT_KEEP_TOOL (10),
@@ -46,6 +48,28 @@ const hasImage = (c: any) => Array.isArray(c) && c.some((x: any) => x.type === "
 
 function apiKey(): string | undefined {
   try { return /^api_key:\s*(\S+)/m.exec(readFileSync(join(homedir(), ".config/llm-serve/api_tokens.yml"), "utf8"))?.[1]; } catch { return undefined; }
+}
+
+/** After a compaction: the plan file and the files edited this session, so the model resumes without re-discovery. */
+export function resumePointers(ctx: any): string {
+  const parts: string[] = [];
+  try {
+    const plan = readFileSync(join(ctx?.cwd ?? ".", ".agent/plan.md"), "utf8").split("\n").filter((l) => l.trim());
+    if (plan.length) parts.push(`Plan (.agent/plan.md):\n${plan.slice(0, 40).join("\n")}` +
+      (plan.length > 40 ? `\n... ${plan.length - 40} more lines in .agent/plan.md` : ""));
+  } catch {}
+  const edited: string[] = [];
+  for (const e of ctx?.sessionManager?.getBranch?.() ?? []) {
+    const m = e?.type === "message" ? e.message : null;
+    if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
+    for (const c of m.content) {
+      const p = c?.type === "toolCall" && (c.name === "edit" || c.name === "write") ? String(c.arguments?.path ?? "") : "";
+      if (p) { const i = edited.indexOf(p); if (i >= 0) edited.splice(i, 1); edited.push(p); }
+    }
+  }
+  if (edited.length) parts.push(`Files you edited this session: ${edited.slice(-15).join(", ")}`);
+  if (!parts.length) return "";
+  return `${HT(ctx)} the context was summarized. ${parts.join("\n")}\nRe-read only what the next step needs.`;
 }
 
 export default function (pi: ExtensionAPI) {
@@ -146,6 +170,11 @@ export default function (pi: ExtensionAPI) {
   pi.on("agent_start", async () => clear());
   pi.on("session_compact", async (_e: any, ctx: any) => {
     try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths: "all", cwd: ctx?.cwd }); } catch {}
+    const note = resumePointers(ctx);
+    if (!note) return;
+    LOG(pi, TAG, "resume-pointers", { chars: note.length });
+    // steer: delivered before the next model call of a running agent; when idle, stored for the next prompt
+    try { pi.sendMessage({ customType: TAG, content: note, display: true }, { deliverAs: "steer" }); } catch {}
   });
   pi.on("session_shutdown", async () => clear());   // /new, /handoff, /resume: no idle work on a stale ctx
   pi.on("turn_start", async () => clear());
