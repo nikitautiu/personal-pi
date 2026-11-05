@@ -41,7 +41,7 @@ in the template.
 Not a sandbox. Allowed interpreters (python, node, awk) can do anything, and rules match words in order, not by
 position. It stops a careless model, not a determined one.
 
-The model-facing text comes from `~/models/pi-ext/harness-guard`: blocks become a `[harness:xxxx]` note with a
+The model-facing text comes from `extensions/harness-guard`: blocks become a `[harness:xxxx]` note with a
 "don't retry or work around it" hint per reason.
 
 Updating upstream: `npm pack pi-guard@<ver>` into a new download dir and review the diff. Then copy the tgz here,

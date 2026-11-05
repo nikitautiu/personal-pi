@@ -1,5 +1,5 @@
 // pi-guard behaviour with the shipped guard-config.json (+ a "shred": deny rule), using the case files in
-// pi-guard/local/test (*.json: {input, want, tool?, ui?, edit?, trusted?, cwd?, dialogs?}).
+// extensions/pi-guard/local/test (*.json: {input, want, tool?, ui?, edit?, trusted?, cwd?, dialogs?}).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,13 +7,13 @@ import os from "node:os";
 import path from "node:path";
 import { load, ROOT, TMP } from "../harness.mjs";
 
-const CASES = path.join(ROOT, "pi-guard/local/test");
+const CASES = path.join(ROOT, "extensions/pi-guard/local/test");
 function fakeHome() {
   const S = fs.mkdtempSync(path.join(TMP, "pi-guard-test-")) + "/";
   fs.mkdirSync(S + "home/.pi/agent", { recursive: true });
   fs.mkdirSync(S + "proj/src", { recursive: true });
   fs.mkdirSync(S + "proj/.git", { recursive: true });
-  const g = JSON.parse(fs.readFileSync(path.join(ROOT, "pi-guard/local/guard-config.json"), "utf8"));
+  const g = JSON.parse(fs.readFileSync(path.join(ROOT, "extensions/pi-guard/local/guard-config.json"), "utf8"));
   g.rules.bash.shred = "deny";
   fs.writeFileSync(S + "home/.pi/agent/settings.json", JSON.stringify({ theme: "x", guard: g }));
   return S;

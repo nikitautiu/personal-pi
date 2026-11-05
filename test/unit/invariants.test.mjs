@@ -33,8 +33,11 @@ test("payload rewrite is deterministic and append-only (prefix cache): request n
   assert.ok(a.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG)), "third-party notes tagged");
 });
 
+// third-party extensions shipped here with local fixes (their own README/LOCAL-PATCH.md), not harness extensions
+const THIRD_PARTY = new Set(["pi-plan"]);
+
 test("every extension in the manifest writes harness-log entries (audit trail)", () => {
-  for (const e of MANIFEST) {
+  for (const e of MANIFEST.filter((x) => !THIRD_PARTY.has(x.split("/")[2]))) {
     const src = fs.readFileSync(path.join(ROOT, e), "utf8");
     assert.ok(/\bLOG\(/.test(src) || src.includes('"harness-log"'), `${e} never logs`);
   }
@@ -43,7 +46,7 @@ test("every extension in the manifest writes harness-log entries (audit trail)",
 test("every extension in the manifest has a row in the README overview", () => {
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
   for (const e of MANIFEST) {
-    const name = e.split("/")[1];
+    const name = e.split("/")[2];   // ./extensions/<name>/...
     assert.ok(readme.includes(`| \`${name}\` |`), `README.md has no row for ${name}`);
   }
 });

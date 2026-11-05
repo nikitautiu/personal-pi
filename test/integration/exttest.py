@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integration checks for ~/models/pi-ext against the LIVE local model (one small pi -p run each).
+"""Integration checks for the pi-config extensions against the LIVE local model (one small pi -p run each).
 Needs the llm-serve tier running. Unit tests (no model): `npm test` in the repo root.
 usage: exttest.py [name ...]     results -> ~/models/results/exttest.jsonl and stdout
 Env: EXT_E=1 loads the repo with -e instead of relying on the installed link; EXTTEST_FIXTURES, EXTTEST_WORK.
@@ -7,7 +7,7 @@ Env: EXT_E=1 loads the repo with -e instead of relying on the installed link; EX
 import json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
-EXT = Path.home() / "models/pi-ext"
+EXT = Path(__file__).resolve().parents[2]   # repo root (the pi package)
 FIX = Path(os.environ.get("EXTTEST_FIXTURES", Path.home() / "models/bench/synth/fixtures"))
 WORK = Path(os.environ.get("EXTTEST_WORK", "/tmp/pi-ext-exttest"))
 PI = str(Path.home() / ".local/bin/pi")

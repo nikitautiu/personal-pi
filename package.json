@@ -8,6 +8,7 @@
   },
   "pi": {
     "extensions": [
+      "./extensions/pi-plan/src/index.ts",
       "./extensions/thinking-budget/index.ts",
       "./extensions/compaction-manager/index.ts",
       "./extensions/loop-breaker/index.ts",

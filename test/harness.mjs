@@ -31,6 +31,9 @@ const ALIAS = {
   "@earendil-works/pi-coding-agent": PCA,
   "@earendil-works/pi-tui": path.join(NM, "@earendil-works/pi-tui/dist/index.js"),
   "@earendil-works/pi-agent-core": path.join(NM, "@earendil-works/pi-agent-core/dist/index.js"),
+  "@mariozechner/pi-coding-agent": PCA,       // pi keeps the old scope as aliases too (pi-plan uses it)
+  "@mariozechner/pi-tui": path.join(NM, "@earendil-works/pi-tui/dist/index.js"),
+  "@mariozechner/pi-agent-core": path.join(NM, "@earendil-works/pi-agent-core/dist/index.js"),
   typebox: req.resolve("typebox"),
   "typebox/value": req.resolve("typebox/value"),
   "typebox/compile": req.resolve("typebox/compile"),
