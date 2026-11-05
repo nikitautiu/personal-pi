@@ -18,7 +18,8 @@ test("re-read of an unchanged range is refused with a tagged stub; a changed fil
   await h.call("read", { path: "a.py" }, "x = 1");
   const r = await h.toolCall("read", { path: "a.py" });
   assert.equal(r.block, true);
-  assert.ok(r.reason.startsWith(TAG), r.reason);
+  assert.equal(r.reason, `${TAG} lines 1-200 of a.py are already in context above, unchanged since your read: use them. ` +
+    "Repeat the call to force a re-read; for other parts, read with an offset outside those lines.");
   fs.writeFileSync(f, "x = 2\n");
   fs.utimesSync(f, new Date(), new Date(Date.now() + 5000));
   assert.equal((await h.toolCall("read", { path: "a.py" })).block, undefined);
@@ -83,4 +84,17 @@ test("regression: context-lost for one path re-allows only that file", async () 
   h.bus.emit("harness:context-lost", { paths: ["a.py"], cwd: h.cwd });
   assert.equal((await h.toolCall("read", { path: "a.py" })).block, undefined);
   assert.equal((await h.toolCall("read", { path: "b.py" })).block, true);
+});
+
+test("a read cut by the harness's limit gets one cue to search instead of paging; the model's own limit doesn't", async () => {
+  const h = await load(["context-guard"]);
+  fs.writeFileSync(path.join(h.cwd, "big.txt"), "x\n".repeat(900));
+  const trailer = "x\n\n[Showing lines 1-200 of 901. Use offset=201 to continue.]";
+  const r = await h.call("read", { path: "big.txt" }, trailer, { toolCallId: "r1" });
+  assert.equal(r.result.content.at(-1).text, `${TAG} the 200-line limit was set by the harness. To find something specific, rg -n it first instead of paging through the file.`);
+  const own = await h.call("read", { path: "big.txt", offset: 201, limit: 100 }, trailer.replace("1-200", "201-300").replace("201 to", "301 to"), { toolCallId: "r2" });
+  assert.equal(own.result.content.length, 1);
+  const short = await h.call("read", { path: "small.txt" }, "a\nb", { toolCallId: "r3" });
+  assert.equal(short.result.content.length, 1, "not cut: no cue");
+  assert.equal(h.logsOf("context-guard", "limit-cue").length, 1);
 });

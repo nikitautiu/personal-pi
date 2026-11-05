@@ -64,14 +64,12 @@ type ReadEntry = {
 	ranges: Range[];
 };
 
-const FILE_UNCHANGED_STUB_PREFIX = "File unchanged since last read.";
+const FILE_UNCHANGED_STUB_PREFIX = "already in context above, unchanged since";
 
-function unchangedStub(ranges: Range[], tag: string): string {
+function unchangedStub(ranges: Range[], tag: string, path: string): string {
 	return (
-		`${tag} ${FILE_UNCHANGED_STUB_PREFIX} The requested lines are already in this ` +
-		"conversation from an earlier Read tool_result and are still current — " +
-		`refer to that instead of re-reading. Lines already available: ${describe(ranges)}. ` +
-		"To see other parts of the file, read with an offset outside those ranges."
+		`${tag} lines ${describe(ranges)} of ${path} are ${FILE_UNCHANGED_STUB_PREFIX} your read: use them. ` +
+		"Repeat the call to force a re-read; for other parts, read with an offset outside those lines."
 	);
 }
 
@@ -159,6 +157,7 @@ export default function (pi: ExtensionAPI): void {
 	const readCache = new Map<string, ReadEntry>();
 	/** Local: reads refused once; the identical call goes through next time (the model may know better). */
 	const refused = new Set<string>();
+	const autoLimited = new Set<string>();   // read calls whose limit the harness set (B63 cue)
 
 	// -------------------------------------------------------------------------
 	// Cache invalidation — fired by multi-edit after every real file write
@@ -229,6 +228,7 @@ export default function (pi: ExtensionAPI): void {
 		// Guard 1: inject limit if missing
 		if (cfg.readGuard && event.input.limit === undefined) {
 			event.input.limit = cfg.readLimit;
+			autoLimited.add(event.toolCallId);
 			LOG(pi, "context-guard", "auto-limit", { path: event.input.path });
 			ctx.ui.notify(
 				`[context-guard] read: auto-limit=${cfg.readLimit} (use offset to paginate)`,
@@ -275,13 +275,24 @@ export default function (pi: ExtensionAPI): void {
 		ctx.ui.notify(`[context-guard] read dedup: ${rawPath} unchanged`, "info");
 		return {
 			block: true,
-			reason: unchangedStub(entry.ranges, HT(ctx)),
+			reason: unchangedStub(entry.ranges, HT(ctx), rawPath),
 		};
 	});
 
 	// -------------------------------------------------------------------------
 	// Populate cache after a successful read
 	// -------------------------------------------------------------------------
+	// A read cut by the harness's limit: pi's trailer says "Use offset=N to continue", which invites paging through
+	// the whole file. One tagged cue to search first (only when we set the limit, never for the model's own limit).
+	pi.on("tool_result", async (event: any, ctx: any) => {
+		if (event.toolName !== "read" || !autoLimited.delete(event.toolCallId) || event.isError) return;
+		const text = (event.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("");
+		if (!/Use offset=\d+ to continue/.test(text)) return;
+		LOG(pi, "context-guard", "limit-cue", { path: event.input?.path });
+		return { content: [...event.content, { type: "text", text: `${HT(ctx)} the ${cfg.readLimit}-line limit was set by the ` +
+			`harness. To find something specific, rg -n it first instead of paging through the file.` }] };
+	});
+
 	pi.on("tool_result", async (event, ctx) => {
 		if (!cfg.dedupGuard) return;
 		if (event.toolName !== "read") return;
@@ -300,7 +311,7 @@ export default function (pi: ExtensionAPI): void {
 			.join("");
 
 		// Skip stubs injected by us — don't overwrite the real entry
-		if (resultText.startsWith(FILE_UNCHANGED_STUB_PREFIX)) return;
+		if (resultText.includes(FILE_UNCHANGED_STUB_PREFIX)) return;
 
 		// Must resolve against the same base as the tool_call handler, otherwise
 		// relative paths key the cache differently on write vs lookup and dedup

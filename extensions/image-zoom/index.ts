@@ -62,9 +62,10 @@ export default function (pi: ExtensionAPI) {
       buf = await magick([file + "[0]", "-resize", `${MAX}x${MAX}>`, "-background", "white", "-gravity", "center",
         "-extent", `${w}x${h}`, "png:-"]);   // extent pads extreme aspect ratios up to MIN_SIDE
     } catch (e) { return failed(e); }
-    const note = `${HT(ctx)} image shown at ${w}x${h} (original ${W}x${H}, ~${tok(w, h)} tokens instead of ~${tok(Math.min(W, 2000), Math.min(H, 2000))}). ` +
-      `If you need fine detail (small text, a few-pixel issue), call zoom_image with a reason and a region in original pixels ` +
-      `(original = shown x ${s.toFixed(2)}).`;
+    // the warning leads: small text read off the downscaled image was the observed failure (7 downscales, 2 zooms)
+    const note = `${HT(ctx)} small text and fine detail are unreliable at this size: before concluding on them, call ` +
+      `zoom_image with a reason and a region in original pixels (original = shown x ${s.toFixed(2)}). Shown at ${w}x${h} ` +
+      `(original ${W}x${H}, ~${tok(w, h)} tokens instead of ~${tok(Math.min(W, 2000), Math.min(H, 2000))}).`;
     const kept = parts.filter((c: any, i: number) => i !== img && !(c.type === "text" && /^\[Image: original/.test(c.text ?? "")))
       .map((c: any) => (c.type === "text" ? { ...c, text: String(c.text).replace(/\n?\[Image: original[^\]]*\]/, "") } : c));
     LOG(pi, "image-zoom", "downscaled", { W, H, w, h });

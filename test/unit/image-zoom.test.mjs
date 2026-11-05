@@ -11,7 +11,8 @@ test("large image read is downscaled to 768 with a tagged note (logged)", async 
   const h = await load(["image-zoom"]);
   const r = await h.toolResult("read", { path: mk(h.cwd, "big.png", "2000x1000") }, img);
   const note = r.content.find((c) => c.type === "text" && c.text.startsWith(TAG));
-  assert.match(note.text, /image shown at 768x384 \(original 2000x1000/);
+  assert.match(note.text, /^\S+ small text and fine detail are unreliable at this size: before concluding on them, call zoom_image/, "the warning leads");
+  assert.match(note.text, /Shown at 768x384 \(original 2000x1000/);
   assert.equal(h.logsOf("image-zoom", "downscaled").length, 1);
 });
 
