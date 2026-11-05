@@ -1,0 +1,66 @@
+diff --color -ruN a/src/commands.ts b/src/commands.ts
+--- a/src/commands.ts	2026-11-05 11:37:00.255973041 +0100
++++ b/src/commands.ts	2026-11-05 11:37:00.256628379 +0100
+@@ -190,6 +190,17 @@
+ 	cwd: string,
+ 	trusted = false,
+ ): Promise<{ message: string; type: "info" | "warning" }> {
++	// LOCAL PATCH 0009: a background agent (PI_GUARD_NO_ASK=1) can't change guard settings; "/guard disable"
++	// typed into a /spawn child would otherwise switch the guard off for every session (it saves globally).
++	if (
++		process.env.PI_GUARD_NO_ASK === "1" &&
++		["toggle", "enable", "disable", "profile"].includes(action)
++	) {
++		return {
++			message: "pi-guard settings can't be changed from a background agent (PI_GUARD_NO_ASK).",
++			type: "warning",
++		};
++	}
+ 	if (action === "toggle") {
+ 		return { message: await handleToggleCommand(context), type: "info" };
+ 	}
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 11:37:00.256022586 +0100
++++ b/src/index.ts	2026-11-05 11:37:00.256707908 +0100
+@@ -35,6 +35,9 @@
+ 
+ export { parseGuardArgs };
+ 
++/** LOCAL PATCH 0009: tools whose input is a search query, not a path or command (pi-web-access). */
++const DENYTEXT_EXEMPT = new Set(["web_search", "get_search_content", "source_check"]);
++
+ /** LOCAL PATCH 0002: where an "always allow" goes. */
+ export type SaveScope = "project" | "user";
+ 
+@@ -356,6 +359,21 @@
+ 		},
+ 	});
+ 
++	// LOCAL PATCH 0009: in a background agent (PI_GUARD_NO_ASK=1, e.g. a /spawn child) "!cmd" typed into its
++	// prompt (by the parent via interactive_shell input) would run unchecked: refuse it.
++	pi.on("user_bash", () => {
++		if (process.env.PI_GUARD_NO_ASK !== "1") return;
++		LOG("block", { tool: "user_bash", reason: "background agent" });
++		return {
++			result: {
++				output: "[pi-guard] shell commands typed into a background agent are disabled (PI_GUARD_NO_ASK).",
++				exitCode: 1,
++				cancelled: false,
++				truncated: false,
++			},
++		};
++	});
++
+ 	// Clear stale blocked indicators when reopening a session after an interrupted prompt.
+ 	pi.on("session_start", () => {
+ 		pi.events.emit("herdr:blocked", { active: false });
+@@ -369,7 +387,8 @@
+ 		// the command (cat, python -c, rg, interactive_shell ...). write/edit: only the path counts, so
+ 		// editing a script that mentions such a file still works.
+ 		const deny = context.config.denyText ?? [];
+-		if (deny.length > 0) {
++		// LOCAL PATCH 0009: search queries aren't file access ("how to set up ~/.ssh/config" is fine)
++		if (deny.length > 0 && !DENYTEXT_EXEMPT.has(event.toolName)) {
+ 			const inp = event.input as ToolCallInput;
+ 			const hay =
+ 				event.toolName === "write" || event.toolName === "edit"

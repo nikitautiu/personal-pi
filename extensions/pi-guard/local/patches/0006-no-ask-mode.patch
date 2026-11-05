@@ -1,0 +1,63 @@
+diff --color -ruN a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-11-05 10:41:42.944647597 +0100
++++ b/src/handlers.ts	2026-11-05 10:41:42.945250874 +0100
+@@ -33,6 +33,12 @@
+ 	return choice === labels[0] ? "session" : choice === labels[1] ? "project" : "user";
+ }
+ 
++// LOCAL PATCH 0006: PI_GUARD_NO_ASK=1 (background/spawned agents): "ask" is blocked like in non-interactive
++// mode instead of opening a dialog nobody sees.
++export function canAsk(ctx: ExtensionContext): boolean {
++	return ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1";
++}
++
+ // LOCAL PATCH 0005: approval decisions go to the session log (set by index.ts; harness-log entries).
+ let decisionLog: (data: Record<string, unknown>) => void = () => {};
+ export function setDecisionLog(fn: (data: Record<string, unknown>) => void) {
+@@ -243,7 +249,7 @@
+ 		}
+ 	}
+ 
+-	if (!ctx.hasUI) return handleNonInteractiveBash(unauthorized, toolRules);
++	if (!canAsk(ctx)) return handleNonInteractiveBash(unauthorized, toolRules);
+ 
+ 	return handleInteractiveBash(
+ 		pi,
+@@ -265,7 +271,7 @@
+ 	pi: ExtensionAPI,
+ 	ctx: ExtensionContext,
+ ): Promise<{ block: true; reason: string } | undefined> {
+-	if (!ctx.hasUI) {
++	if (!canAsk(ctx)) {
+ 		return {
+ 			block: true,
+ 			reason: `[Blocked by pi-guard: Failed to parse command safely]`,
+@@ -646,7 +652,7 @@
+ 	if (action === "deny") {
+ 		return { block: true, reason: "[Blocked by pi-guard: Security policy]" };
+ 	}
+-	if (!ctx.hasUI) {
++	if (!canAsk(ctx)) {
+ 		return {
+ 			block: true,
+ 			reason: "[Blocked by pi-guard: No interactive session available]",
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 10:41:42.944655049 +0100
++++ b/src/index.ts	2026-11-05 10:41:42.945258466 +0100
+@@ -17,6 +17,7 @@
+ 	handleExactTool,
+ 	handleGlobTool,
+ 	handleInteractiveApproval,
++	canAsk,
+ 	setDecisionLog,
+ } from "./handlers.ts";
+ import type {
+@@ -257,7 +258,7 @@
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	if (action === "allow") return;
+ 	if (action === "deny") return block("Security policy");
+-	if (!ctx.hasUI) return block("No interactive session available");
++	if (!canAsk(ctx)) return block("No interactive session available");
+ 	return handleInteractiveApproval(pi, tool, input, ctx, sessionRules, onSave);
+ }
+ 

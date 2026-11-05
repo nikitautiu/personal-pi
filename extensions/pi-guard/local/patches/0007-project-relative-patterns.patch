@@ -1,0 +1,39 @@
+diff --color -ruN a/src/matching.ts b/src/matching.ts
+--- a/src/matching.ts	2026-11-05 10:41:42.951516847 +0100
++++ b/src/matching.ts	2026-11-05 10:41:42.952102802 +0100
+@@ -125,12 +125,35 @@
+ 		}
+ 	}
+ 
++	// LOCAL PATCH 0007: a pattern starting with "./" matches only paths inside cwd (the project), against
++	// the cwd-relative form ("./**" = anything in the project; plain "**" also matches absolute paths).
++	let inside: string | undefined;
++	if (cwd) {
++		const absolute = path.resolve(cwd, input);
++		const rel = path.relative(cwd, absolute);
++		let real = absolute;
++		try {
++			real = fs.realpathSync.native(absolute);
++		} catch {}
++		const relReal = path.relative(fs.realpathSync.native(cwd), real);
++		const isInside = (r: string) =>
++			r !== "" && !r.startsWith("..") && !path.isAbsolute(r);
++		if (isInside(rel) && (real === absolute || isInside(relReal))) inside = rel;
++	}
++
+ 	for (const [pattern, action] of Object.entries(rules)) {
+ 		if (pattern === "*") {
+ 			result = action;
+ 			continue;
+ 		}
+ 
++		if (pattern.startsWith("./")) {
++			if (inside !== undefined && globMatch(pattern.slice(2), inside)) {
++				result = action;
++			}
++			continue;
++		}
++
+ 		if (inputs.some((candidate) => globMatch(pattern, candidate))) {
+ 			result = action;
+ 		}

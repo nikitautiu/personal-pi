@@ -1,0 +1,49 @@
+# pi-guard 1.6.0, vendored with local patches (2026-11-05)
+
+Upstream: npm `pi-guard@1.6.0` (jdiamond, MIT), tarball `pi-guard-1.6.0.tgz` here, integrity checked by
+`rebuild.sh`. Runtime deps in `../node_modules` (unbash 4.0.12, minimatch 10.2.6, brace-expansion 5.0.12,
+balanced-match 4.0.4; lock in `deps-lock.json`, installed with `--ignore-scripts`).
+A code review of the package and deps found nothing malicious: no network, no exec, no eval, and no install scripts.
+The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter here.
+
+`../src` = pristine + `patches/*.patch` (in order). `./rebuild.sh` checks that; `--write` regenerates src,
+`--deps` reinstalls node_modules from the lock. Tests: `test/test.sh` (mock pi, fake HOME, no model needed).
+
+| patch | what |
+|---|---|
+| 0001 | Top-level `"*"` rule applies to tools without their own entry. README documents it, but 1.6.0 ignored it, so every unlisted tool (web_search, zoom_image, ...) asked. |
+| 0002 | Project rules. The repo's `.pi/settings.json` counts only when pi trusts the project, and is re-read per cwd. Upstream read it unconditionally, so a repo could set `"rules":"allow"` and turn the guard off. **Deny rules from the global settings.json are applied last**, so no project file, env var, profile or approval loosens them. New choice **"Always allow ... in this project"**, saved to `guard.projects[<git root or cwd>]` in the *global* settings.json, so a repo can't ship approvals. `/guard list` shows these layers. saveConfig no longer overwrites an unparsable settings.json. |
+| 0003 | Hard rules. A bash command matching a `deny` rule is blocked; upstream only showed the approval dialog. `VAR=...` prefixes that can run other code (LD_*, PATH, GIT_*, PAGER, EDITOR, PYTHON*, NODE_OPTIONS, ...) always ask. `guard.denyText`: a call whose input mentions any listed string is refused ("Protected path"). For write/edit only the path counts. |
+| 0004 | Redirect gaps. Redirects on compound commands (`{ ..; } > f`, `( .. ) >> f`, loops) and bare `> f` are now checked. A target with `$VAR` or backticks, or a relative target after `cd`, always asks. |
+| 0005 | Approval decisions and blocks are logged to the session (`harness-log`, ext `pi-guard`; never sent to the model). Read them with `~/models/bench/sessionstats.py [--details pi-guard]`. |
+| 0006 | `PI_GUARD_NO_ASK=1`: "ask" is blocked with a reason instead of opening a dialog. `~/bin/pi-child` (spawned agents) sets it. |
+| 0007 | Glob patterns starting with `./` match only paths inside cwd, symlinks resolved (`./**` = in the project). Plain `**` also matches absolute paths. |
+| 0008 | Paths follow pi's own rules: strip `@`, expand `~`. Before, `~/x` resolved to `<cwd>/~/x`, so `./**` allowed writes to the home directory (reviewer finding, 2026-11-05). |
+| 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
+
+Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
+- **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
+  read-only commands and common dev commands (python, pytest, .venv/bin/python|pytest, node, npm test/run,
+  pnpm/yarn/bun test/run, npx tsc/vitest/jest, ruff, mypy, tsc, make, cargo/go build/test, git add/stash/branch/
+  switch, `pi-child`, ...); interactive_shell monitors of `tail`, `rg`, `grep` (no `curl`: rules match words in order,
+  so a localhost rule would also match a second URL).
+- **Asked:**
+  - everything else in bash (rm, mv, cp, git commit/push/reset/checkout, sudo, installs, curl, ...);
+  - writes outside the project and to `.git/`, `.pi/`, `~/.config`, `~/bin` and shell rc files;
+  - the risky forms of allowed commands (`git -c`, `git switch -f`, `git branch -f/--delete`, `sed -i`, `find -delete`,
+    `rg --pre`, `sort -o`, `env -S`, ...), and `pi-local` (a full pi that could open dialogs nobody watches).
+- **Refused:** `.env`/key files via read, and anything mentioning `denyText` (api_tokens.yml, .ssh, .gnupg, pi
+  auth.json, git/gh/aws/claude credentials, kwallet).
+
+Approvals made in the dialog are saved into settings.json, not into guard-config.json. Copy them back if you want them
+in the template.
+
+Not a sandbox. Allowed interpreters (python, node, awk) can do anything, and rules match words in order, not by
+position. It stops a careless model, not a determined one.
+
+The model-facing text comes from `~/models/pi-ext/harness-guard`: blocks become a `[harness:xxxx]` note with a
+"don't retry or work around it" hint per reason.
+
+Updating upstream: `npm pack pi-guard@<ver>` into a new download dir and review the diff. Then copy the tgz here,
+update TGZ and WANT_SHA512 in rebuild.sh, run `./rebuild.sh --write`, fix any patch that fails, regenerate the
+patches, and run `test/test.sh`.

@@ -1,0 +1,120 @@
+diff --color -ruN a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-11-05 10:41:42.937693863 +0100
++++ b/src/handlers.ts	2026-11-05 10:41:42.938287952 +0100
+@@ -33,6 +33,12 @@
+ 	return choice === labels[0] ? "session" : choice === labels[1] ? "project" : "user";
+ }
+ 
++// LOCAL PATCH 0005: approval decisions go to the session log (set by index.ts; harness-log entries).
++let decisionLog: (data: Record<string, unknown>) => void = () => {};
++export function setDecisionLog(fn: (data: Record<string, unknown>) => void) {
++	decisionLog = fn;
++}
++
+ // Pi may execute tool calls concurrently, but the TUI can display only one guard dialog.
+ let approvalQueue = Promise.resolve();
+ 
+@@ -88,7 +94,7 @@
+ 	const signal = ctx.signal;
+ 	if (signal?.aborted) return undefined;
+ 
+-	return new Promise((resolve, reject) => {
++	return new Promise<string | undefined>((resolve, reject) => {
+ 		let settled = false;
+ 		let closeDialog: ((choice: string | undefined) => void) | undefined;
+ 		const finish = (choice: string | undefined) => {
+@@ -146,6 +152,18 @@
+ 				signal?.removeEventListener("abort", abort);
+ 				reject(error);
+ 			});
++	}).then((choice) => {
++		decisionLog({
++			kind: "decision",
++			choice: choice ?? "(cancelled)",
++			title: promptData.title,
++			what: promptData.commands
++				.filter((c) => !c.allowed)
++				.map((c) => c.text)
++				.join(" | ")
++				.slice(0, 300),
++		});
++		return choice;
+ 	});
+ }
+ 
+@@ -262,6 +280,7 @@
+ 		),
+ 	);
+ 
++	decisionLog({ kind: "decision", choice: confirmed ? "Allow" : "Reject", title: "unparseable command" });
+ 	if (!confirmed) {
+ 		return blockedByUserRejection();
+ 	}
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 10:41:42.937701613 +0100
++++ b/src/index.ts	2026-11-05 10:41:42.938295428 +0100
+@@ -17,6 +17,7 @@
+ 	handleExactTool,
+ 	handleGlobTool,
+ 	handleInteractiveApproval,
++	setDecisionLog,
+ } from "./handlers.ts";
+ import type {
+ 	Action,
+@@ -262,6 +263,20 @@
+ 
+ export default function (pi: ExtensionAPI) {
+ 	// Load all static config once at startup
++	// LOCAL PATCH 0005: decisions and blocks -> session entries (customType harness-log, ext pi-guard), read
++	// by ~/models/bench/sessionstats.py. pi.appendEntry is saved in the session file, never sent to the model.
++	const LOG = (kind: string, data: Record<string, unknown>) => {
++		try {
++			pi.appendEntry("harness-log", {
++				ext: "pi-guard",
++				...data,
++				kind,
++				at: new Date().toISOString(),
++			});
++		} catch {}
++	};
++	setDecisionLog((d) => LOG(String(d.kind ?? "decision"), d));
++
+ 	const loaded = loadConfig();
+ 	const envRules: Rules | undefined = loaded.envRules;
+ 	if (loaded.warning) console.warn(`[pi-guard] ${loaded.warning}`);
+@@ -360,7 +375,10 @@
+ 					? String(inp.path ?? "")
+ 					: JSON.stringify(inp ?? {});
+ 			const hit = deny.find((t) => t && hay.includes(t));
+-			if (hit) return block("Protected path");
++			if (hit) {
++				LOG("block", { tool: event.toolName, reason: "Protected path", hit });
++				return block("Protected path");
++			}
+ 		}
+ 
+ 		const effectiveRules = getEffectiveRulesForEvent(
+@@ -370,7 +388,7 @@
+ 			context,
+ 		);
+ 
+-		return handleToolCall(
++		const result = await handleToolCall(
+ 			pi,
+ 			event.toolName,
+ 			event.input as ToolCallInput,
+@@ -378,5 +396,14 @@
+ 			ctx,
+ 			context,
+ 		);
++		if (result?.block) {
++			const inp = event.input as ToolCallInput;
++			LOG("block", {
++				tool: event.toolName,
++				reason: result.reason,
++				what: String(inp.command ?? inp.path ?? "").slice(0, 300),
++			});
++		}
++		return result;
+ 	});
+ }

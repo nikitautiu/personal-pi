@@ -1,0 +1,140 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { load, TAG } from "../harness.mjs";
+
+// COMPACT_TEST_SCALE=0.1: summary point S = 0.1 * min(0.76 * 131072, 160K) ~ 9.96K; stage-1 stub at 0.7 S ~ 7K,
+// min freed 2K tokens. 15 tool outputs of ~500 tokens: the oldest 5 are stubbed, the last 10 kept.
+const ENV = { COMPACT_TEST_SCALE: "0.1" };
+function payload(n = 15) {
+  const messages = [{ role: "system", content: "sys" }, { role: "user", content: "task" }];
+  for (let i = 0; i < n; i++) {
+    messages.push({ role: "assistant", content: "", tool_calls: [{ id: `c${i}`, type: "function", function: { name: "read", arguments: JSON.stringify({ path: `f${i}.py` }) } }] });
+    messages.push({ role: "tool", tool_call_id: `c${i}`, content: `content of f${i}\n` + "x".repeat(1650) });
+  }
+  return { model: "q", messages };
+}
+
+test("below the stub point nothing changes", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  h.usage = 3000;
+  const p = payload();
+  assert.equal(await h.payload(p), p);
+});
+
+test("stage 1: oldest outputs stubbed with a tagged note, batch persisted, same stubs on the next request", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  let lostEvents = 0;
+  h.bus.on("harness:context-lost", () => lostEvents++);
+  h.usage = 8000;
+  const out = await h.payload(payload());
+  const tools = out.messages.filter((m) => m.role === "tool");
+  const stubbed = tools.filter((m) => m.content.startsWith(TAG));
+  assert.equal(stubbed.length, 5);
+  assert.match(stubbed[0].content, /old output of read f0\.py removed/);
+  assert.equal(tools.at(-1).content.startsWith("content of f14"), true, "last 10 kept");
+  const batch = h.entries.filter((e) => e.customType === "compaction-manager");
+  assert.equal(batch.length, 1);
+  assert.deepEqual(batch[0].data.stubbed, ["t:c0", "t:c1", "t:c2", "t:c3", "t:c4"]);
+  assert.equal(lostEvents, 1);
+  // next request (one more tool output, still above the point): the same 5 stubs, nothing new (freed < min)
+  const p2 = payload(16);
+  const out2 = await h.payload(p2);
+  assert.deepEqual(out2.messages.slice(0, out.messages.length), out.messages, "earlier messages byte-identical");
+});
+
+test("stubs survive a restart (session_start re-reads the persisted batch)", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  h.usage = 8000;
+  const first = await h.payload(payload());
+  const h2 = await load(["compaction-manager"], { env: ENV });
+  h2.entries.push(...h.entries);
+  await h2.emit("session_start", {}, h2.ctx());
+  h2.usage = 3000; // below the point: only the persisted stubs apply
+  assert.deepEqual(await h2.payload(payload()), first);
+});
+
+test("regression: idle pre-warm body == the live payload (stubs + harness-guard tags), so the cache is warm", async () => {
+  const h = await load(["thinking-budget", "compaction-manager", "harness-guard"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));   // apiKey() must not read the real key file
+  const sent = [];
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/v1/status")) return { json: async () => ({ jobs: [] }) };
+    sent.push(JSON.parse(init.body)); return { text: async () => "{}" };
+  };
+  process.env.HOME = home;
+  try {
+    const p = payload();
+    p.messages.push({ role: "user", content: "loop-guard: you have called the same tool" });
+    h.usage = 5000;                       // between the idle-stub point (~5K) and the live stub point (~7K)
+    const ctx = h.ctx();
+    await h.payload(p, ctx);              // live request: no stubs yet
+    await h.emit("agent_settled", {}, ctx);
+    for (let i = 0; i < 50 && !sent.length; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(sent.length, 1, "pre-warm sent");
+    const live = await h.payload(p, ctx);  // next live request with the same history
+    assert.ok(live.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG + " old output")), "stubbed");
+    assert.deepEqual(sent[0].messages, live.messages);
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
+
+test("regression: a stub batch announces the lost paths; compaction announces 'all'; stub text says read-only", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  const lost = [];
+  h.bus.on("harness:context-lost", (d) => lost.push(d));
+  h.usage = 8000;
+  const out = await h.payload(payload());
+  assert.deepEqual(lost[0].paths, ["f0.py", "f1.py", "f2.py", "f3.py", "f4.py"]);
+  assert.equal(lost[0].cwd, h.cwd);
+  assert.match(out.messages.find((m) => m.role === "tool").content, /If you need it again, re-read the file or re-run a read-only command\.$/);
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.equal(lost[1].paths, "all");
+});
+
+test("regression: the idle summary tells the summarizer to leave out harness notes", async () => {
+  const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  globalThis.fetch = async () => ({ json: async () => ({ jobs: [] }), text: async () => "{}" });
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));
+  try {
+    h.usage = 9000;                       // >= 0.85 S: idle summary
+    await h.emit("agent_settled", {}, h.ctx());
+    for (let i = 0; i < 50 && !h.compacted; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.match(h.compacted.customInstructions, /Leave out \[harness:/);
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
+
+test("regression: one-time tagged handoff note at 0.6 S on the newest tool result (logged, survives restart)", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  h.usage = 3000;
+  assert.equal((await h.toolResult("read", { path: "a" }, "x")).content.length, 1);
+  h.usage = 6100;                                     // >= 0.6 * 9961
+  const r = await h.toolResult("read", { path: "b" }, "x");
+  assert.match(r.content.at(-1).text, new RegExp(`^\\${TAG} context is ~6K of ~10K`));
+  assert.match(r.content.at(-1).text, /handoff/);
+  assert.equal((await h.toolResult("read", { path: "c" }, "x")).content.length, 1, "once");
+  assert.equal(h.logsOf("compaction-manager", "handoff-note").length, 1);
+  const h2 = await load(["compaction-manager"], { env: ENV });
+  h2.entries.push(...h.entries); await h2.emit("session_start", {}, h2.ctx()); h2.usage = 7000;
+  assert.equal((await h2.toolResult("read", { path: "d" }, "x")).content.length, 1, "not repeated after resume");
+});
+
+test("regression: stubs, idle skips and pre-warms are harness-log entries", async () => {
+  const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  let busy = true;
+  globalThis.fetch = async (url) => String(url).endsWith("/v1/status") ? { json: async () => ({ jobs: busy ? [{}] : [] }) } : { text: async () => "{}" };
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));
+  try {
+    h.usage = 8000;
+    const ctx = h.ctx();
+    await h.payload(payload(), ctx);
+    assert.equal(h.logsOf("compaction-manager", "stub")[0].count, 5);
+    await h.emit("agent_settled", {}, ctx);
+    for (let i = 0; i < 50 && !h.logsOf("compaction-manager", "idle-skip").length; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(h.logsOf("compaction-manager", "idle-skip")[0].reason, "busy");
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});

@@ -1,0 +1,21 @@
+diff --color -ruN a/src/core.ts b/src/core.ts
+--- a/src/core.ts	2026-11-05 11:42:23.932163088 +0100
++++ b/src/core.ts	2026-11-05 11:42:23.932680002 +0100
+@@ -299,6 +299,8 @@
+ 
+ Everything above is this session so far. Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier checkpoint summary, merge it in: PRESERVE everything still relevant, move finished items to Done, update Next Steps.
+ 
++Leave out any [harness:...] notes: they were one-off hints from the harness for earlier turns, not instructions for later.
++
+ Use this EXACT format:
+ 
+ ## Goal
+@@ -337,7 +339,7 @@
+  */
+ export const UPDATE_SUMMARY_PROMPT = `The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
+ 
+-STOP. Do not continue the task and do not call any tools. Merge the new messages into the existing summary: PRESERVE everything still relevant, move finished items to Done, update Next Steps. Keep the same EXACT section format as the existing summary (Goal / Constraints & Preferences / Progress with Done-In Progress-Blocked / Key Decisions / Next Steps / Critical Context). Keep each section concise: aim for about 1,000-1,500 words in total and drop detail that is no longer needed to continue. Preserve exact file paths, function names, and error messages. Keep any reasoning brief. Output ONLY the updated summary.`;
++STOP. Do not continue the task and do not call any tools. Merge the new messages into the existing summary: PRESERVE everything still relevant, move finished items to Done, update Next Steps. Keep the same EXACT section format as the existing summary (Goal / Constraints & Preferences / Progress with Done-In Progress-Blocked / Key Decisions / Next Steps / Critical Context). Keep each section concise: aim for about 1,000-1,500 words in total and drop detail that is no longer needed to continue. Preserve exact file paths, function names, and error messages. Leave out any [harness:...] notes (one-off hints for earlier turns). Keep any reasoning brief. Output ONLY the updated summary.`;
+ 
+ /**
+  * The captured request, unchanged up to its last message, plus one instruction.

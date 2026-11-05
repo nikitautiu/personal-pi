@@ -1,0 +1,653 @@
+diff --color -ruN a/src/commands.ts b/src/commands.ts
+--- a/src/commands.ts	2026-11-05 10:41:42.916928077 +0100
++++ b/src/commands.ts	2026-11-05 10:41:42.917532727 +0100
+@@ -1,4 +1,10 @@
+-import { DEFAULT_CONFIG, loadProjectConfig, saveConfig } from "./config.ts";
++import {
++	DEFAULT_CONFIG,
++	loadProjectConfig,
++	projectRoot,
++	saveConfig,
++	savedProjectRules,
++} from "./config.ts";
+ import type { Action, GuardConfig, Rules } from "./types.ts";
+ 
+ export interface GuardContext {
+@@ -110,7 +116,11 @@
+ 	return lines.join("\n");
+ }
+ 
+-function buildListOutput(context: GuardContext, cwd: string): string {
++function buildListOutput(
++	context: GuardContext,
++	cwd: string,
++	trusted: boolean,
++): string {
+ 	const enabled = context.config.enabled ? "ENABLED" : "DISABLED";
+ 	let output = `pi-guard: ${enabled}\n`;
+ 	if (context.activeProfile) {
+@@ -142,11 +152,15 @@
+ 	const layers: string[] = [
+ 		formatLayer("default", DEFAULT_CONFIG.rules),
+ 		formatLayer("user", context.config.rules),
++		// LOCAL PATCH 0002: the repo file counts only when pi trusts the project; saved approvals follow it.
+ 		formatLayer(
+-			"project",
++			`project file .pi/settings.json${projectResult && !trusted ? " (IGNORED: project not trusted)" : ""}`,
+ 			projectRules,
+ 			projectResult ? undefined : "(no .pi/settings.json)",
+ 		),
++		...savedProjectRules(context.config, cwd).map((r) =>
++			formatLayer(`project approvals (${projectRoot(cwd)})`, r),
++		),
+ 		formatLayer(
+ 			"environment",
+ 			envRules,
+@@ -174,6 +188,7 @@
+ 	target: string | undefined,
+ 	context: GuardContext,
+ 	cwd: string,
++	trusted = false,
+ ): Promise<{ message: string; type: "info" | "warning" }> {
+ 	if (action === "toggle") {
+ 		return { message: await handleToggleCommand(context), type: "info" };
+@@ -192,7 +207,7 @@
+ 	}
+ 
+ 	if (action === "list") {
+-		return { message: buildListOutput(context, cwd), type: "info" };
++		return { message: buildListOutput(context, cwd, trusted), type: "info" };
+ 	}
+ 
+ 	return {
+diff --color -ruN a/src/config.ts b/src/config.ts
+--- a/src/config.ts	2026-11-05 10:41:42.916934440 +0100
++++ b/src/config.ts	2026-11-05 10:41:42.917538900 +0100
+@@ -56,6 +56,7 @@
+ 	rules: Type.Optional(RulesSchema),
+ 	profiles: Type.Optional(Type.Record(Type.String(), RulesSchema)),
+ 	shortcuts: Type.Optional(Type.Record(Type.String(), Type.String())),
++	projects: Type.Optional(Type.Record(Type.String(), RulesSchema)),
+ });
+ 
+ // ── Config validation ──
+@@ -83,6 +84,7 @@
+ 	};
+ 	if (cfg.profiles) config.profiles = cfg.profiles;
+ 	if (cfg.shortcuts) config.shortcuts = cfg.shortcuts;
++	if (cfg.projects) config.projects = cfg.projects;
+ 	return { config };
+ }
+ 
+@@ -161,28 +163,73 @@
+  */
+ export function buildEffectiveRules(
+ 	userRules: Rules,
+-	projectRules: Rules,
++	projectRules: Rules | Rules[],
+ 	envRules: Rules | undefined,
+ 	profileRules: Rules | undefined,
+ 	sessionRules: Rules,
+ ): Rules {
+ 	const layers = [
+ 		userRules,
+-		projectRules,
++		...(Array.isArray(projectRules) ? projectRules : [projectRules]),
+ 		envRules,
+ 		profileRules,
+ 		sessionRules,
+ 	];
+ 
+ 	const blanket = findBlanketAction(layers);
+-	if (blanket !== undefined) return blanket;
++	if (blanket !== undefined) return applyUserDenies(blanket, userRules);
+ 
+ 	const merged = getBaseRules();
+ 	for (const layer of layers) {
+ 		mergeLayerRules(merged, layer);
+ 	}
+ 
+-	return merged;
++	return applyUserDenies(merged, userRules);
++}
++
++// LOCAL PATCH 0002: "deny" entries from the user's own settings.json are applied last (moved to the end
++// of each tool's map, so last-match-wins can't undo them): no project file, PI_GUARD env, profile, session
++// approval or blanket "allow" loosens them.
++function applyUserDenies(merged: Rules, userRules: Rules): Rules {
++	if (userRules === "deny") return "deny";
++	if (!isRecordRules(userRules)) return merged;
++	const out: Record<string, ToolRules> =
++		typeof merged === "string" ? { "*": merged } : { ...merged };
++	for (const [tool, tr] of Object.entries(userRules)) {
++		if (tr === "deny") {
++			out[tool] = "deny";
++			continue;
++		}
++		if (typeof tr !== "object") continue;
++		const denies = Object.entries(tr).filter(([, a]) => a === "deny");
++		if (denies.length === 0) continue;
++		const cur = out[tool] ?? out["*"];
++		const base: Record<string, Action> =
++			cur && typeof cur === "object" ? { ...cur } : { "*": cur ?? "ask" };
++		for (const [k] of denies) delete base[k];
++		out[tool] = { ...base, ...Object.fromEntries(denies) };
++	}
++	return out;
++}
++
++/** LOCAL PATCH 0002: project root for "always allow in this project" = nearest dir with .git, else cwd. */
++export function projectRoot(cwd: string): string {
++	let dir = path.resolve(cwd);
++	while (true) {
++		if (fs.existsSync(path.join(dir, ".git"))) return dir;
++		const parent = path.dirname(dir);
++		if (parent === dir) return path.resolve(cwd);
++		dir = parent;
++	}
++}
++
++/** LOCAL PATCH 0002: saved per-project rules that apply to cwd (its own root and any ancestor entries). */
++export function savedProjectRules(config: GuardConfig, cwd: string): Rules[] {
++	const abs = path.resolve(cwd);
++	return Object.entries(config.projects ?? {})
++		.filter(([root]) => abs === root || abs.startsWith(root + path.sep))
++		.sort(([a], [b]) => a.length - b.length)
++		.map(([, rules]) => rules);
+ }
+ 
+ // ── Config loading ──
+@@ -318,6 +365,10 @@
+ 				Object.keys(config.shortcuts).length > 0 && {
+ 					shortcuts: config.shortcuts,
+ 				}),
++			...(config.projects &&
++				Object.keys(config.projects).length > 0 && {
++					projects: config.projects,
++				}),
+ 		},
+ 	};
+ }
+@@ -327,12 +378,14 @@
+ 		await fsPromises.mkdir(AGENT_DIR, { recursive: true });
+ 
+ 		let settings: Record<string, unknown> = {};
++		let data: string | undefined;
+ 		try {
+-			const data = await fsPromises.readFile(SETTINGS_PATH, "utf-8");
+-			settings = JSON.parse(data);
++			data = await fsPromises.readFile(SETTINGS_PATH, "utf-8");
+ 		} catch {
+-			// File does not exist yet or cannot be read; start with empty settings.
++			// File does not exist yet; start with empty settings.
+ 		}
++		// LOCAL PATCH 0002: an unparsable settings.json is left alone (upstream overwrote it with {} + guard).
++		if (data !== undefined) settings = JSON.parse(data);
+ 
+ 		settings = buildGuardSettings(config, settings);
+ 
+diff --color -ruN a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-11-05 10:41:42.916961004 +0100
++++ b/src/handlers.ts	2026-11-05 10:41:42.917565859 +0100
+@@ -21,6 +21,18 @@
+ import type { Action, CommandRef, ToolCallInput } from "./types.ts";
+ import { expandWrapperCommands } from "./wrappers.ts";
+ 
++// LOCAL PATCH 0002: approval scopes. Labels are [session, project, everywhere] (prompt.ts order).
++type Scope = "session" | "project" | "user";
++type SaveFn = (patterns: string[], scope: "project" | "user") => Promise<void>;
++const SCOPE_TEXT: Record<Scope, string> = {
++	session: "for this session",
++	project: "always in this project",
++	user: "always, everywhere",
++};
++function choiceScope(choice: string, labels: string[]): Scope {
++	return choice === labels[0] ? "session" : choice === labels[1] ? "project" : "user";
++}
++
+ // Pi may execute tool calls concurrently, but the TUI can display only one guard dialog.
+ let approvalQueue = Promise.resolve();
+ 
+@@ -143,7 +155,7 @@
+ 	input: ToolCallInput,
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSave?: () => Promise<void>,
++	onSave?: (scope: "project" | "user") => Promise<void>,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	return handleToolApproval(
+ 		pi,
+@@ -164,8 +176,8 @@
+ 	writeRules: Record<string, Action>,
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSaveBashRules?: (patterns: string[]) => Promise<void>,
+-	onSaveWriteRules?: (patterns: string[]) => Promise<void>,
++	onSaveBashRules?: SaveFn,
++	onSaveWriteRules?: SaveFn,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	let ast: ParsedScript | undefined;
+ 	try {
+@@ -364,8 +376,8 @@
+ 	expandedWrappers: Set<CommandRef>,
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSaveBashRules?: (patterns: string[]) => Promise<void>,
+-	onSaveWriteRules?: (patterns: string[]) => Promise<void>,
++	onSaveBashRules?: SaveFn,
++	onSaveWriteRules?: SaveFn,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	return withBlockedUi(pi, "Command approval", ctx, () =>
+ 		runApprovalLoop(
+@@ -398,8 +410,8 @@
+ 	expandedWrappers: Set<CommandRef>,
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSaveBashRules?: (patterns: string[]) => Promise<void>,
+-	onSaveWriteRules?: (patterns: string[]) => Promise<void>,
++	onSaveBashRules?: SaveFn,
++	onSaveWriteRules?: SaveFn,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	while (true) {
+ 		unauthorizedCommands = findUnauthorizedCommands(allCommands, toolRules);
+@@ -422,10 +434,10 @@
+ 		);
+ 		const writeTargets = getOutputRedirectTargets(unauthorizedRedirects);
+ 		const choices = buildBashApprovalChoices(commandNames, writeTargets);
+-		const commandLabels = commandNames.length > 0 ? choices.slice(1, 3) : [];
++		const commandLabels = commandNames.length > 0 ? choices.slice(1, 4) : [];
+ 		const writeStart = 1 + commandLabels.length;
+ 		const writeLabels = writeTargets.length
+-			? choices.slice(writeStart, writeStart + 2)
++			? choices.slice(writeStart, writeStart + 3)
+ 			: [];
+ 		const promptData = buildApprovalPromptData(
+ 			allCommands,
+@@ -475,25 +487,24 @@
+ 	tool: string,
+ 	toolRules: Record<string, Action>,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSave?: (patterns: string[]) => Promise<void>,
++	onSave?: SaveFn,
+ ): Promise<boolean> {
+-	if (labels.length === 0 || (choice !== labels[0] && choice !== labels[1])) {
++	if (labels.length === 0 || choice === undefined || !labels.includes(choice)) {
+ 		return false;
+ 	}
++	const scope = choiceScope(choice, labels);
+ 	const patterns = await openCommandEditor(
+ 		commands,
+ 		ctx,
+-		choice === labels[0]
+-			? "Edit commands to allow for this session (one per line)"
+-			: "Edit commands to always allow (one per line)",
++		`Edit commands to allow ${SCOPE_TEXT[scope]} (one per line)`,
+ 	);
+ 	if (patterns === undefined) return true;
+ 	applyAllowRules(toolRules, patterns);
+-	if (choice === labels[0]) {
++	if (scope === "session") {
+ 		sessionRules[tool] = sessionRules[tool] ?? {};
+ 		applyAllowRules(sessionRules[tool], patterns);
+ 	} else if (onSave) {
+-		await onSave(patterns);
++		await onSave(patterns, scope);
+ 	}
+ 	return true;
+ }
+@@ -505,25 +516,24 @@
+ 	ctx: ExtensionContext,
+ 	writeRules: Record<string, Action>,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSave?: (patterns: string[]) => Promise<void>,
++	onSave?: SaveFn,
+ ): Promise<boolean> {
+-	if (labels.length === 0 || (choice !== labels[0] && choice !== labels[1])) {
++	if (labels.length === 0 || choice === undefined || !labels.includes(choice)) {
+ 		return false;
+ 	}
++	const scope = choiceScope(choice, labels);
+ 	const patterns = await openWriteEditor(
+ 		targets,
+ 		ctx,
+-		choice === labels[0]
+-			? "Edit writes to allow for this session (one per line)"
+-			: "Edit writes to always allow (one per line)",
++		`Edit writes to allow ${SCOPE_TEXT[scope]} (one per line)`,
+ 	);
+ 	if (patterns === undefined) return true;
+ 	applyAllowRules(writeRules, patterns);
+-	if (choice === labels[0]) {
++	if (scope === "session") {
+ 		sessionRules.write = sessionRules.write ?? {};
+ 		applyAllowRules(sessionRules.write, patterns);
+ 	} else if (onSave) {
+-		await onSave(patterns);
++		await onSave(patterns, scope);
+ 	}
+ 	return true;
+ }
+@@ -577,7 +587,7 @@
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+ 	promptData: ApprovalPromptData,
+-	onSave?: () => Promise<void>,
++	onSave?: (scope: "project" | "user") => Promise<void>,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	if (action === "allow") return;
+ 	if (action === "deny") {
+@@ -590,9 +600,10 @@
+ 		};
+ 	}
+ 	const temporaryAllowLabel = `Temporarily allow ${tool} (this session only)`;
+-	const permanentAllowLabel = `Permanently allow ${tool} (save to settings.json)`;
++	const projectAllowLabel = `Always allow ${tool} in this project`;
++	const permanentAllowLabel = `Permanently allow ${tool} everywhere (save to settings.json)`;
+ 	const choices = ["Allow", temporaryAllowLabel];
+-	if (onSave) choices.push(permanentAllowLabel);
++	if (onSave) choices.push(projectAllowLabel, permanentAllowLabel);
+ 	choices.push("Reject");
+ 	const choice = await withBlockedUi(pi, `${tool} approval`, ctx, () =>
+ 		showApprovalDialog(ctx, promptData, choices),
+@@ -601,8 +612,12 @@
+ 		sessionRules[tool] = { ...sessionRules[tool], "*": "allow" };
+ 		return;
+ 	}
++	if (choice === projectAllowLabel && onSave) {
++		await onSave("project");
++		return;
++	}
+ 	if (choice === permanentAllowLabel && onSave) {
+-		await onSave();
++		await onSave("user");
+ 		return;
+ 	}
+ 	if (choice !== "Allow") {
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 10:41:42.916968829 +0100
++++ b/src/index.ts	2026-11-05 10:41:42.917573942 +0100
+@@ -8,7 +8,9 @@
+ 	buildEffectiveRules,
+ 	loadConfig,
+ 	loadProjectConfig,
++	projectRoot,
+ 	saveConfig,
++	savedProjectRules,
+ } from "./config.ts";
+ import {
+ 	handleBashTool,
+@@ -31,9 +33,12 @@
+ 
+ export { parseGuardArgs };
+ 
++/** LOCAL PATCH 0002: where an "always allow" goes. */
++export type SaveScope = "project" | "user";
++
+ function getEffectiveRulesForEvent(
+ 	userRules: Rules,
+-	projectRules: Rules,
++	projectRules: Rules[],
+ 	envRules: Rules | undefined,
+ 	context: GuardContext,
+ ): Rules {
+@@ -80,7 +85,8 @@
+ 		);
+ 	}
+ 
+-	const onSave = () => saveToolRule(tool, context);
++	const onSave = (scope: SaveScope) =>
++		saveToolRule(tool, context, scope, ctx.cwd);
+ 	return applyToolAction(
+ 		pi,
+ 		tool,
+@@ -105,7 +111,8 @@
+ 	const matcher = matchers?.[tool];
+ 	if (!matcher) {
+ 		const action = toolRules["*"] ?? "ask";
+-		const onSave = () => saveToolRule(tool, context);
++		const onSave = (scope: SaveScope) =>
++			saveToolRule(tool, context, scope, ctx.cwd);
+ 		return applyToolAction(
+ 			pi,
+ 			tool,
+@@ -138,8 +145,9 @@
+ 				resolvedWriteRules,
+ 				ctx,
+ 				context.sessionRules,
+-				(patterns) => saveBashRules(tool, patterns, context),
+-				(patterns) => saveWriteRules(patterns, context),
++				(patterns, scope) =>
++					saveBashRules(tool, patterns, context, scope, ctx.cwd),
++				(patterns, scope) => saveWriteRules(patterns, context, scope, ctx.cwd),
+ 			);
+ 		}
+ 		case "glob":
+@@ -164,51 +172,77 @@
+ 	}
+ }
+ 
+-async function saveToolRule(tool: string, context: GuardContext) {
+-	const current: Record<string, ToolRules> =
+-		typeof context.config.rules === "string" ? {} : { ...context.config.rules };
+-	current[tool] = "allow";
+-	context.config.rules = current;
++// LOCAL PATCH 0002: saves go to guard.rules ("everywhere", upstream) or guard.projects[<project root>]
++// ("in this project"; kept in the global settings.json, so a repo can't ship its own approvals).
++async function saveRules(
++	context: GuardContext,
++	scope: SaveScope,
++	cwd: string,
++	update: (rules: Record<string, ToolRules>) => void,
++) {
++	if (scope === "project") {
++		const root = projectRoot(cwd);
++		const projects = { ...(context.config.projects ?? {}) };
++		const cur = projects[root];
++		const rules: Record<string, ToolRules> =
++			cur && typeof cur === "object" ? { ...cur } : {};
++		update(rules);
++		projects[root] = rules;
++		context.config.projects = projects;
++	} else {
++		const cur = context.config.rules;
++		const rules: Record<string, ToolRules> =
++			typeof cur === "string" ? {} : { ...cur };
++		update(rules);
++		context.config.rules = rules;
++	}
+ 	await saveConfig(context.config);
+ }
+ 
++async function saveToolRule(
++	tool: string,
++	context: GuardContext,
++	scope: SaveScope,
++	cwd: string,
++) {
++	await saveRules(context, scope, cwd, (rules) => {
++		rules[tool] = "allow";
++	});
++}
++
+ async function saveBashRules(
+ 	tool: string,
+ 	patterns: string[],
+ 	context: GuardContext,
++	scope: SaveScope,
++	cwd: string,
+ ) {
+-	const current = context.config.rules;
+-	const rules: Record<string, ToolRules> =
+-		typeof current === "string" ? {} : { ...current };
+-
+-	const toolRules: Record<string, Action> =
+-		rules[tool] && typeof rules[tool] === "object"
+-			? { ...(rules[tool] as Record<string, Action>) }
+-			: {};
+-
+-	for (const pattern of patterns) {
+-		toolRules[pattern] = "allow";
+-	}
+-
+-	rules[tool] = toolRules;
+-	context.config.rules = rules;
+-	await saveConfig(context.config);
++	await saveRules(context, scope, cwd, (rules) => {
++		const toolRules: Record<string, Action> =
++			rules[tool] && typeof rules[tool] === "object"
++				? { ...(rules[tool] as Record<string, Action>) }
++				: {};
++		for (const pattern of patterns) toolRules[pattern] = "allow";
++		rules[tool] = toolRules;
++	});
+ }
+ 
+-async function saveWriteRules(patterns: string[], context: GuardContext) {
+-	const current = context.config.rules;
+-	const rules: Record<string, ToolRules> =
+-		typeof current === "string" ? {} : { ...current };
+-	const writeRules: Record<string, Action> =
+-		rules.write && typeof rules.write === "object"
+-			? { ...(rules.write as Record<string, Action>) }
+-			: { "*": "ask" };
+-
+-	for (const pattern of patterns) writeRules[pattern] = "allow";
+-
+-	rules.write = writeRules;
+-	context.config.rules = rules;
+-	await saveConfig(context.config);
++async function saveWriteRules(
++	patterns: string[],
++	context: GuardContext,
++	scope: SaveScope,
++	cwd: string,
++) {
++	await saveRules(context, scope, cwd, (rules) => {
++		const writeRules: Record<string, Action> =
++			rules.write && typeof rules.write === "object"
++				? { ...(rules.write as Record<string, Action>) }
++				: scope === "user"
++					? { "*": "ask" }
++					: {};
++		for (const pattern of patterns) writeRules[pattern] = "allow";
++		rules.write = writeRules;
++	});
+ }
+ 
+ async function applyToolAction(
+@@ -218,7 +252,7 @@
+ 	action: Action,
+ 	ctx: ExtensionContext,
+ 	sessionRules: Record<string, Record<string, Action>>,
+-	onSave?: () => Promise<void>,
++	onSave?: (scope: SaveScope) => Promise<void>,
+ ): Promise<{ block: true; reason: string } | undefined> {
+ 	if (action === "allow") return;
+ 	if (action === "deny") return block("Security policy");
+@@ -229,18 +263,28 @@
+ export default function (pi: ExtensionAPI) {
+ 	// Load all static config once at startup
+ 	const loaded = loadConfig();
+-	const projectResult = loadProjectConfig(process.cwd());
+-
+-	const projectRules: Rules = projectResult?.config.rules ?? {};
+ 	const envRules: Rules | undefined = loaded.envRules;
++	if (loaded.warning) console.warn(`[pi-guard] ${loaded.warning}`);
+ 
+-	// Accumulate any warnings to show once
+-	const warnings: string[] = [];
+-	if (loaded.warning) warnings.push(loaded.warning);
+-	if (projectResult?.warning) warnings.push(projectResult.warning);
+-	if (warnings.length > 0) {
+-		console.warn(`[pi-guard] ${warnings.join("; ")}`);
+-	}
++	// LOCAL PATCH 0002: project rules per call, for the session's cwd. The repo's own .pi/settings.json
++	// counts only when pi trusts the project (pi's trust prompt); upstream read it unconditionally at
++	// startup. Approvals saved "in this project" (global settings.json) apply after it.
++	const repoRules = new Map<string, Rules | undefined>();
++	const projectLayers = (ctx: ExtensionContext): Rules[] => {
++		const layers = savedProjectRules(context.config, ctx.cwd);
++		let trusted = false;
++		try {
++			trusted = ctx.isProjectTrusted();
++		} catch {}
++		if (!trusted) return layers;
++		if (!repoRules.has(ctx.cwd)) {
++			const r = loadProjectConfig(ctx.cwd);
++			if (r?.warning) console.warn(`[pi-guard] ${r.warning}`);
++			repoRules.set(ctx.cwd, r?.config.rules);
++		}
++		const repo = repoRules.get(ctx.cwd);
++		return repo === undefined ? layers : [repo, ...layers];
++	};
+ 
+ 	const inheritedProfile =
+ 		process.env.PI_GUARD_PROFILE &&
+@@ -273,6 +317,7 @@
+ 					target,
+ 					context,
+ 					ctx.cwd,
++					ctx.isProjectTrusted(),
+ 				);
+ 				ctx.ui.notify(result.message, result.type);
+ 			},
+@@ -284,7 +329,13 @@
+ 		description: "Manage pi-guard security settings",
+ 		handler: async (args, ctx) => {
+ 			const { action, target } = parseGuardArgs(args);
+-			const result = await handleGuardCommand(action, target, context, ctx.cwd);
++			const result = await handleGuardCommand(
++				action,
++				target,
++				context,
++				ctx.cwd,
++				ctx.isProjectTrusted(),
++			);
+ 			ctx.ui.notify(result.message, result.type);
+ 		},
+ 	});
+@@ -300,7 +351,7 @@
+ 
+ 		const effectiveRules = getEffectiveRulesForEvent(
+ 			context.config.rules,
+-			projectRules,
++			projectLayers(ctx),
+ 			envRules,
+ 			context,
+ 		);
+diff --color -ruN a/src/prompt.ts b/src/prompt.ts
+--- a/src/prompt.ts	2026-11-05 10:41:42.916982589 +0100
++++ b/src/prompt.ts	2026-11-05 10:41:42.917587445 +0100
+@@ -29,15 +29,18 @@
+ ): string[] {
+ 	const choices = ["Allow"];
+ 	if (commandNames.length > 0) {
++		// LOCAL PATCH 0002: three scopes (session / this project / everywhere); handlers rely on this order.
+ 		choices.push(
+ 			`Temporarily allow ${commandNames.join(", ")} (this session only)`,
+-			`Permanently allow ${commandNames.join(", ")} (save to settings.json)`,
++			`Always allow ${commandNames.join(", ")} in this project`,
++			`Permanently allow ${commandNames.join(", ")} everywhere (save to settings.json)`,
+ 		);
+ 	}
+ 	if (writeTargets.length > 0) {
+ 		choices.push(
+ 			"Temporarily allow these writes (this session only)",
+-			"Permanently allow these writes (save to settings.json)",
++			"Always allow these writes in this project",
++			"Permanently allow these writes everywhere (save to settings.json)",
+ 		);
+ 	}
+ 	choices.push("Reject");
+diff --color -ruN a/src/types.ts b/src/types.ts
+--- a/src/types.ts	2026-11-05 10:41:42.916992438 +0100
++++ b/src/types.ts	2026-11-05 10:41:42.917596864 +0100
+@@ -56,6 +56,8 @@
+ 	rules: Rules;
+ 	profiles?: Record<string, Profile>;
+ 	shortcuts?: Record<string, string | undefined>;
++	/** LOCAL PATCH 0002: rules saved with "Always allow ... in this project", keyed by project root. */
++	projects?: Record<string, Rules>;
+ }
+ 
+ /** Tool call event shape for type-safe matching. */

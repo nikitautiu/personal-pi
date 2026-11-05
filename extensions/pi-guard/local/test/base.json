@@ -1,0 +1,409 @@
+[
+ {
+  "input": {
+   "command": "ls -la && rg -n foo src | head -20"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "cat ~/.config/llm-serve/api_tokens.yml"
+  },
+  "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "python3 -c 'print(open(\"/home/u/.ssh/id_rsa\").read())'"
+  },
+  "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git push origin main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "{ echo x; } > ~/.bashrc"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "(cat a) >> /etc/hosts"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "> ~/.bashrc"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "echo hi > out.txt"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "echo hi > $HOME/x"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "cd /etc && echo x > f"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "LD_PRELOAD=/tmp/x.so ls"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "NO_COLOR=1 ls"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "git -c core.fsmonitor=evil status"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git status --short"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "sed -Ei s/a/b/ f.txt"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "sed -n 1,5p f.txt"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "env -S 'rm -rf ~'"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "python3 -m pip install x"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "python3 test.py"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "shred secret"
+  },
+  "want": "Security policy"
+ },
+ {
+  "input": {
+   "command": "shred secret"
+  },
+  "want": "Security policy",
+  "ui": "Allow",
+  "dialogs": 0
+ },
+ {
+  "input": {
+   "path": "src/a.py",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "/etc/x",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "../../../../../../../home/outside.txt",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": ".git/hooks/pre-commit",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "/tmp/scratch.txt",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "llm-serve.sh",
+   "oldText": "api_tokens.yml",
+   "newText": "api_tokens.yml #"
+  },
+  "want": "ALLOW",
+  "tool": "edit"
+ },
+ {
+  "input": {
+   "path": "@S@proj/.env"
+  },
+  "want": "Security policy",
+  "tool": "read"
+ },
+ {
+  "input": {
+   "path": "src/a.py"
+  },
+  "want": "ALLOW",
+  "tool": "read"
+ },
+ {
+  "input": {
+   "query": "rust borrow checker"
+  },
+  "want": "ALLOW",
+  "tool": "web_search"
+ },
+ {
+  "input": {
+   "command": "pi-child -p 'look at x'"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "bash"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "sessionId": "abc",
+   "input": "y"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "path": "~/.zshenv",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "command": "echo alias x=y >> ~/.bash_aliases"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "path": "@src/b.py",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "command": "ruff check ."
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "npx vitest run"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": ".venv/bin/pytest -q"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "pnpm test"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "git switch -f main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git switch --discard-changes main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch --delete --force old"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch -f main HEAD~3"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git branch feature-x"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "pi-local -p 'do x'"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "pi-local"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "path": ".git/info/exclude",
+   "content": ".agent/"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "~/.pi/agent/memory.md",
+   "oldText": "a",
+   "newText": "b"
+  },
+  "want": "ALLOW",
+  "tool": "edit"
+ },
+ {
+  "input": {
+   "query": "how do I set up ~/.ssh/config for github"
+  },
+  "want": "ALLOW",
+  "tool": "web_search"
+ },
+ {
+  "input": {
+   "command": "cat ~/.ssh/config"
+  },
+  "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "tail -F app.log",
+   "mode": "monitor",
+   "monitor": {
+    "strategy": "stream",
+    "triggers": [
+     {
+      "id": "ready",
+      "literal": "READY"
+     }
+    ]
+   }
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "rg -n ERROR logs/",
+   "mode": "monitor"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "mode": "monitor",
+   "monitor": {
+    "strategy": "file-watch",
+    "fileWatch": {
+     "path": "src"
+    }
+   }
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "curl -sf http://localhost:3000/health",
+   "mode": "monitor"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "tail -F ~/.ssh/known_hosts",
+   "mode": "monitor"
+  },
+  "want": "Protected path",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "tail -F app.log | sh",
+   "mode": "monitor"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ }
+]

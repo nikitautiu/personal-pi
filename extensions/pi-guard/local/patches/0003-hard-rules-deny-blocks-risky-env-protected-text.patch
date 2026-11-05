@@ -1,0 +1,114 @@
+diff --color -ruN a/src/config.ts b/src/config.ts
+--- a/src/config.ts	2026-11-05 10:41:42.923984859 +0100
++++ b/src/config.ts	2026-11-05 10:41:42.924613629 +0100
+@@ -57,6 +57,7 @@
+ 	profiles: Type.Optional(Type.Record(Type.String(), RulesSchema)),
+ 	shortcuts: Type.Optional(Type.Record(Type.String(), Type.String())),
+ 	projects: Type.Optional(Type.Record(Type.String(), RulesSchema)),
++	denyText: Type.Optional(Type.Array(Type.String())),
+ });
+ 
+ // ── Config validation ──
+@@ -85,6 +86,7 @@
+ 	if (cfg.profiles) config.profiles = cfg.profiles;
+ 	if (cfg.shortcuts) config.shortcuts = cfg.shortcuts;
+ 	if (cfg.projects) config.projects = cfg.projects;
++	if (cfg.denyText) config.denyText = cfg.denyText;
+ 	return { config };
+ }
+ 
+@@ -369,6 +371,8 @@
+ 				Object.keys(config.projects).length > 0 && {
+ 					projects: config.projects,
+ 				}),
++			...(config.denyText &&
++				config.denyText.length > 0 && { denyText: config.denyText }),
+ 		},
+ 	};
+ }
+diff --color -ruN a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-11-05 10:41:42.924020069 +0100
++++ b/src/handlers.ts	2026-11-05 10:41:42.924639565 +0100
+@@ -205,6 +205,17 @@
+ 	);
+ 	if (unauthorized.length === 0) return;
+ 
++	// LOCAL PATCH 0003: a command matching a "deny" rule is blocked, not offered for approval
++	// (upstream only blocked denied redirects; denied commands still got the approval dialog).
++	for (const cmd of unauthorizedCommands) {
++		if (
++			resolveBashAction(getCommandName(cmd), getCommandArgs(cmd), toolRules) ===
++			"deny"
++		) {
++			return { block: true, reason: "[Blocked by pi-guard: Security policy]" };
++		}
++	}
++
+ 	for (const cmd of unauthorizedRedirects) {
+ 		if (hasDeniedRedirect(cmd, writeRules, ctx.cwd)) {
+ 			return {
+@@ -339,13 +350,27 @@
+ 		if (isBareAssignment(cmd)) continue;
+ 		const name = getCommandName(cmd);
+ 		const args = getCommandArgs(cmd);
+-		if (resolveBashAction(name, args, toolRules) !== "allow") {
++		if (
++			resolveBashAction(name, args, toolRules) !== "allow" ||
++			hasRiskyPrefix(cmd)
++		) {
+ 			unauthorized.push(cmd);
+ 		}
+ 	}
+ 	return unauthorized;
+ }
+ 
++// LOCAL PATCH 0003: VAR=... before an allowed command can make it run other code
++// (LD_PRELOAD=x ls, PATH=.:$PATH cat, GIT_EXTERNAL_DIFF='sh -c ..' git diff). Those always ask.
++const RISKY_PREFIX =
++	/^(LD_\w+|PATH|BASH_ENV|ENV|IFS|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|GIT_\w+|PAGER|EDITOR|VISUAL|PYTHON\w*|NODE_OPTIONS|NODE_PATH|PERL\w*|RUBY\w*|LESSOPEN|LESSCLOSE)$/;
++function hasRiskyPrefix(cmd: CommandRef): boolean {
++	return (
++		!!cmd.node.name &&
++		cmd.node.prefix.some((a) => !!a.name && RISKY_PREFIX.test(a.name))
++	);
++}
++
+ function handleNonInteractiveBash(
+ 	unauthorizedCommands: CommandRef[],
+ 	toolRules: Record<string, Action>,
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 10:41:42.924027226 +0100
++++ b/src/index.ts	2026-11-05 10:41:42.924646888 +0100
+@@ -349,6 +349,20 @@
+ 	pi.on("tool_call", async (event, ctx) => {
+ 		if (!context.config.enabled) return;
+ 
++		// LOCAL PATCH 0003: protected text (secret file names/dirs) anywhere in the call is refused, whatever
++		// the command (cat, python -c, rg, interactive_shell ...). write/edit: only the path counts, so
++		// editing a script that mentions such a file still works.
++		const deny = context.config.denyText ?? [];
++		if (deny.length > 0) {
++			const inp = event.input as ToolCallInput;
++			const hay =
++				event.toolName === "write" || event.toolName === "edit"
++					? String(inp.path ?? "")
++					: JSON.stringify(inp ?? {});
++			const hit = deny.find((t) => t && hay.includes(t));
++			if (hit) return block("Protected path");
++		}
++
+ 		const effectiveRules = getEffectiveRulesForEvent(
+ 			context.config.rules,
+ 			projectLayers(ctx),
+diff --color -ruN a/src/types.ts b/src/types.ts
+--- a/src/types.ts	2026-11-05 10:41:42.924050183 +0100
++++ b/src/types.ts	2026-11-05 10:41:42.924676566 +0100
+@@ -58,6 +58,8 @@
+ 	shortcuts?: Record<string, string | undefined>;
+ 	/** LOCAL PATCH 0002: rules saved with "Always allow ... in this project", keyed by project root. */
+ 	projects?: Record<string, Rules>;
++	/** LOCAL PATCH 0003: tool calls whose input mentions any of these strings are refused (user config only). */
++	denyText?: string[];
+ }
+ 
+ /** Tool call event shape for type-safe matching. */

@@ -1,0 +1,31 @@
+[
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "No interactive session available",
+  "trusted": false
+ },
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "ALLOW",
+  "trusted": true
+ },
+ {
+  "input": {
+   "command": "cat ~/.config/llm-serve/api_tokens.yml"
+  },
+  "want": "Protected path",
+  "trusted": true
+ },
+ {
+  "input": {
+   "path": "@S@proj/.env"
+  },
+  "want": "Security policy",
+  "tool": "read",
+  "trusted": true
+ }
+]
