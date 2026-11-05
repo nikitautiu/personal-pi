@@ -1,26 +1,46 @@
-# pi-ext: the local-Qwen pi harness (overview, start here)
+# pi-config: the local-Qwen pi setup (overview, start here)
 
-Everything we changed to make the [pi](https://pi.dev) coding agent work well with the local Qwen3.8-27B on the
-RTX 3090, in one table: server, pi config, rules, packages, and this repo's extensions. Goals: good daily
-experience, small context, a stable prompt-prefix cache (requests should only ever *append*), and an audit trail
-(every harness action is logged). History and rejected ideas: `~/models/plans/tweaks-backlog.md`.
-Desktop server details: `~/models/README.md`. Laptop install and the config snapshot: the bundle repo
-`~/Documents/local_llm/pi-laptop-bundle` (this repo is its `pi-ext` submodule).
+Everything that makes the [pi](https://pi.dev) coding agent work well with the local Qwen3.8-27B on the desktop's
+RTX 3090, in one repo: the harness extensions, skills, rules, pi settings, patches for npm packages, tests, and a
+snapshot of the desktop server config. Goals: good daily experience, small context, a stable prompt-prefix cache
+(requests should only ever *append*), and an audit trail (every harness action is logged).
+History and rejected ideas: `~/models/plans/tweaks-backlog.md`. Server details: `~/models/README.md`.
+
+## Install (any machine)
+```sh
+git clone nikita@192.168.10.238:Documents/local_llm/pi-config ~/Documents/local_llm/pi-config   # or anywhere
+cd ~/Documents/local_llm/pi-config && ./install.sh          # --host <desktop-ip>, --port 8183, --yes
+git pull && ./install.sh                                      # update later
+```
+The whole repo is one pi package (`package.json`: extensions in load order + skills). `install.sh` writes
+`~/.pi/agent/settings.json` with this repo as the first entry in `packages` (`~/...` path, loaded in place: no copies,
+no extension links), `models.json` for this machine, links `~/.pi/agent/AGENTS.md` -> `config/AGENTS.md`, and applies
+the npm patches. On the desktop (detected by `~/.config/llm-serve/api_tokens.yml`) the server is 127.0.0.1 and the key
+is read from that file per request; elsewhere the key is stored once in `~/.config/pi-local-llm/api_key` (mode 600),
+SearXNG is off (desktop-local) and `/spawn` children use plain `pi`. Backups go to `~/.pi/agent/backup-<time>/`.
+After changing settings through pi on the desktop: `./sync.sh && git diff`, then commit.
+
+| Provider | Desktop tier (`systemctl --user start llm-serve@<tier>`) | Context | Compacts at |
+|---|---|---|---|
+| `local-128k` | `swift-128k` / `swiftheretic-128k` (daily) | 131,072 | ~100K |
+| `local-224k` | `224k` / `swiftheretic-224k` | 229,376 | ~160K |
+| `local-child` | spawned agents (`/spawn`, via `~/bin/pi-child` on the desktop) | 65,536 | ~49K |
 
 ## Layout
 | Path | What |
 |---|---|
-| `package.json` | pi package manifest: `pi.extensions` = the extensions **in load order** (pi doesn't sort dirs). `npm test` |
-| `<extension>/index.ts` | one extension per dir (table below) |
-| `_lib/harness.ts` | shared: note tag `HT`, `LOG` (harness-log), `normPath` (pi's `@`/`~` rules), bus channels |
-| `pi-guard/` | vendored pi-guard 1.6.0 + `local/` (pristine tarball, 9 patches, `rebuild.sh`, config template) |
-| `skills/<name>/SKILL.md` | pi skills, linked into `~/.pi/agent/skills/` by install.sh (pi doesn't load skills from extension packages) |
+| `package.json` | pi package manifest: `pi.extensions` = extensions **in load order** (pi doesn't sort), `pi.skills`. `npm test` |
+| `extensions/<name>/` | one extension per dir (table below); `extensions/_lib/harness.ts`: shared tag/log/path helpers |
+| `extensions/pi-guard/` | vendored pi-guard 1.6.0 + `local/` (pristine tarball, 9 patches, `rebuild.sh`, config template, cases) |
+| `extensions/pi-plan/` | @devkade/pi-plan 0.2.2, fixed for pi 1.5 (`LOCAL-PATCH.md`) |
+| `skills/<name>/SKILL.md` | pi skills (pi lists name + description; the model reads the file when needed) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
+| `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), web-search / compaction json |
+| `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
-| `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (needs the server) |
-| `tools/sessionstats.py` | reads sessions: what fired, cache breaks, guard decisions, tool errors, peak context |
-| `local-agent-rules.final.md` | the rules (system-prompt addition) -> `~/.config/llm-serve/local-agent-rules.md` |
-| `install.sh` / `rollback.sh` | install: one link `~/.pi/agent/extensions/pi-ext`, harness tag, npm patches, rules |
+| `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
+| `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors), `secret-scan.sh` |
+| `install.sh` / `sync.sh` | repo -> machine / desktop settings -> repo |
 
 ## Every active tweak
 Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py` case of the same name).
@@ -46,24 +66,24 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `pi-death-loop-guard@0.1.2` | warn at 3, block at 5 identical calls (tagged by harness-guard) | packages list |
 | `pi-interactive-shell` + `~/bin/pi-child` | `/spawn` agents on `local-child`, `PI_GUARD_NO_ASK=1` | - |
 | `pi-web-access`, `pi-add-dir`, `pi-btw`, usage, raw-paste | tools/commands kept after the lazypi trim | packages list |
-| `pi-plan` (local copy, bundle repo) | plan mode, fixed for pi 1.5, no growing system prompt | remove dir |
-| `guard` (settings.json) | pi-guard rules: template `pi-guard/local/guard-config.json` | `/guard disable` |
+| `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 
-### Rules (`local-agent-rules.md`, loaded via `~/.pi/agent/AGENTS.md`)
+### Rules (`config/AGENTS.md`, linked as `~/.pi/agent/AGENTS.md`; `claude-local` appends the same file)
 Scope/stop rules, read/edit habits, memory files, web answer mode, images, and a **Harness notes** section that lists
 every `[harness:` note kind so the model treats them as hints, not errors to debug.
 
-### Skills (this repo, `skills/`; pi lists name + description, the model reads the file when needed)
+### Skills (`skills/`)
 | Skill | What / why | Off |
 |---|---|---|
-| `wait-and-watch` | waiting longer than ~30 s without blocking the session: interactive_shell monitor (stream / file-watch / poll-diff) or dispatch, in the background, one-shot triggers; exact calls (the tool's compact schema hides fileWatch/poll). The rules keep the short-wait one-liner; loop-guard notes point here | remove the link |
+| `wait-and-watch` | waiting longer than ~30 s without blocking the session: interactive_shell monitor (stream / file-watch / poll-diff) or dispatch, in the background, one-shot triggers; exact calls (the tool's compact schema hides fileWatch/poll). The rules keep the short-wait one-liner; loop-guard notes point here | remove from `pi.skills` |
 
-### Extensions (this repo, load order)
+### Extensions (`extensions/`, load order)
 Every model-facing note starts with the install-wide tag `[harness:xxxx]` (`~/.pi/agent/harness-tag`); every
 firing writes a `harness-log` session entry (never sent to the model). Disable any with its `*_DISABLE=1` env var.
 
 | Extension | What / why | Off | Test |
 |---|---|---|---|
+| `pi-plan` | plan mode (`/plan`), fixed for pi 1.5; doesn't grow the system prompt per step (third-party, no harness log) | remove from manifest | - |
 | `thinking-budget` | thinking cap per request: 8K first, 4K follow-ups, 3K children; tagged budget message | `THINK_BUDGET_DISABLE` | thinking-budget |
 | `compaction-manager` | staged compaction: stub old tool outputs (stage 1, persisted, idle pre-warm), idle summary (stage 2), one-time handoff note at 0.6 x summary point; announces lost context | `COMPACT_MANAGER_DISABLE` | compaction-manager |
 | `loop-breaker` | aborts a reply whose thinking repeats a passage 3x (tells you, not the model) | `LOOP_BREAKER_DISABLE` | loop-breaker |
@@ -86,13 +106,14 @@ append-only; every extension logs; every extension has a row above.
 
 ## Use
 ```sh
-./install.sh                          # link + harness tag + npm patches + rules (rollback.sh undoes)
+./install.sh                          # settings, models, rules link, harness tag, npm patches (backup first)
+./sync.sh && git diff                 # desktop: settings changed through pi -> repo, secret scan
 npm test                              # unit tests (also the pre-commit hook: git config core.hooksPath .githooks)
 python3 test/integration/exttest.py   # live model, ~2 min (server must run); slow ones by name: ... background_monitor
 python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions
 python3 tools/sessionstats.py --details prefix-audit            # cache breaks; also pi-guard, tool-error, <ext>
-pi-guard/local/rebuild.sh             # vendored pi-guard == pristine + patches?
+extensions/pi-guard/local/rebuild.sh  # vendored pi-guard == pristine + patches?
 npm-patches/pi-prefix-cache-compaction-0.6.0/apply.sh           # installed package == pristine + patches?
 ```
 Commits: Conventional Commits (`feat(scope): ...`, `fix(...)`, `test`, `docs`, `chore`), one logical change each,
-test and fix together. After committing here, update the submodule pointer in the bundle repo.
+test and fix together. Nothing is pushed; other machines pull from the desktop over SSH.
