@@ -81,7 +81,7 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
-- (this commit) shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
+- ebc78fe shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
 - eb19c60 ctrl+backspace deletes a word; 26cbe4b improvement-loop runbook; d87ca20 skill conventions
 - fed2d2a live tests: memory, recall, HTTP error page
 - cbf120b README conventions + prefix budget (~7.7K: rules 1.7K, skills 0.7K, tool schemas 4.0K)
