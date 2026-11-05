@@ -22,12 +22,15 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
-- **Allowed:** reads, writes and edits inside the project and /tmp, read-only commands and common dev commands
-  (python, pytest, node, npm test/run, make, cargo/go build/test, git add/stash/branch/switch, ...).
+- **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
+  read-only commands and common dev commands (python, pytest, .venv/bin/python|pytest, node, npm test/run,
+  pnpm/yarn/bun test/run, npx tsc/vitest/jest, ruff, mypy, tsc, make, cargo/go build/test, git add/stash/branch/
+  switch, `pi-child`, ...).
 - **Asked:**
   - everything else in bash (rm, mv, cp, git commit/push/reset/checkout, sudo, installs, curl, ...);
   - writes outside the project and to `.git/`, `.pi/`, `~/.config`, `~/bin` and shell rc files;
-  - the risky forms of allowed commands (`git -c`, `sed -i`, `find -delete`, `rg --pre`, `sort -o`, `env -S`, ...).
+  - the risky forms of allowed commands (`git -c`, `git switch -f`, `git branch -f/--delete`, `sed -i`, `find -delete`,
+    `rg --pre`, `sort -o`, `env -S`, ...), and `pi-local` (a full pi that could open dialogs nobody watches).
 - **Refused:** `.env`/key files via read, and anything mentioning `denyText` (api_tokens.yml, .ssh, .gnupg, pi
   auth.json, git/gh/aws/claude credentials, kwallet).
 
