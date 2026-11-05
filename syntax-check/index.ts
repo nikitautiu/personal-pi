@@ -17,6 +17,8 @@ async function check(path: string): Promise<string> {
   if (ext === ".py") return (await run("python3", ["-I", "-c", PY, path])).trim();
   if ([".js", ".mjs", ".cjs"].includes(ext)) return (await run("node", ["--check", path])).split("\n").slice(0, 4).join(" ").trim();
   if ([".sh", ".bash"].includes(ext)) return (await run("bash", ["-n", path])).trim();
+  // JSONC (comments, trailing commas) is valid there: tsconfig*/jsconfig*.json, .vscode/, devcontainer.json, *.jsonc
+  if (ext === ".jsonc" || /(^|\/)(tsconfig[^/]*|jsconfig[^/]*|devcontainer|\.eslintrc|\.babelrc)\.json$|(^|\/)\.(vscode|devcontainer)\//.test(path)) return "";
   if (ext === ".json") { try { JSON.parse(await readFile(path, "utf8")); return ""; } catch (e: any) { return String(e.message); } }
   return "";
 }

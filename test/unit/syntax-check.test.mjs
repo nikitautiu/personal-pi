@@ -22,3 +22,14 @@ test("valid files and unknown languages: no note", async () => {
   assert.equal((await h.toolResult("write", { path: "ok.py" }, "w")).content.length, 1);
   assert.equal((await h.toolResult("write", { path: "a.rs" }, "w")).content.length, 1);
 });
+
+test("regression: JSONC files (tsconfig, .vscode, *.jsonc) are not reported as broken JSON", async () => {
+  const h = await load(["syntax-check"]);
+  fs.mkdirSync(path.join(h.cwd, ".vscode"));
+  for (const f of ["tsconfig.json", "tsconfig.build.json", ".vscode/settings.json", "a.jsonc", "devcontainer.json"]) {
+    fs.writeFileSync(path.join(h.cwd, f), '{ // comment\n "a": 1, }\n');
+    assert.equal((await h.toolResult("write", { path: f }, "w")).content.length, 1, f);
+  }
+  fs.writeFileSync(path.join(h.cwd, "data.json"), "{ bad");
+  assert.equal((await h.toolResult("write", { path: "data.json" }, "w")).content.length, 2, "plain JSON still checked");
+});
