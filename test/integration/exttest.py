@@ -56,7 +56,9 @@ def test(f):
 
 @test
 def bash_cap():
-    r = pi_run("bash_cap", "Run exactly this bash command once, with no pipes or changes (I am testing output handling): seq 1 100000   Then tell me the last number it printed.")
+    # output must exceed the ~12 KB budget even after pi keeps its last 2000 lines (2000 short numbers are ~12 KB)
+    r = pi_run("bash_cap", "Run exactly this bash command once, with no pipes or changes (I am testing output handling): "
+               "seq -f 'output line number %g of the test run' 1 100000   Then tell me the last number it printed.")
     return has(r["tools"], r"\[harness:[0-9a-z]{4}\] output capped") and "100000" in r["answer"], r
 
 @test
@@ -185,7 +187,8 @@ def dropped_call_no_false_positive():
 @test
 def harness_log():
     # extensions log each firing to the session file (custom entry "harness-log"), not to the model
-    r = pi_run("harness_log", "Run exactly this bash command once, with no pipes: seq 1 100000   Then tell me the last number.",
+    r = pi_run("harness_log", "Run exactly this bash command once, with no pipes: seq -f 'output line number %g of the test run' "
+               "1 100000   Then tell me the last number.",
                sessions=True)
     logs = []
     for f in (r["wd"] / ".sessions").rglob("*.jsonl"):

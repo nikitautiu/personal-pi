@@ -92,7 +92,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `path-guard` | first write/edit outside the project blocked with a hint (catches mangled paths), repeat passes | `PATH_GUARD_DISABLE` | path-guard |
 | `write-guard` | full write over an existing file the model hasn't read (or whose read was compacted away): blocked once | `WRITE_GUARD_DISABLE` | write-guard |
 | `context-guard` | read limit 200, no re-read of unchanged ranges (2nd try passes), lock/generated files need an offset, `\| head -60` on a plain rg | `CONTEXT_GUARD_DISABLE` | context-guard |
-| `bash-cap` | long bash output: head + tail + note, full output in `$TMPDIR/pi-bash-cap/` | `BASH_CAP_DISABLE` | bash-cap |
+| `bash-cap` | bash output over ~12 KB (size, not lines): start ~1/4 + end ~3/4, one huge line cut inside, note + full output in `$TMPDIR/pi-bash-cap/`; `\| head/tail/wc` pass | `BASH_CAP_DISABLE` | bash-cap |
 | `edit-hint` | failed edit: closest lines with numbers | `EDIT_HINT_DISABLE` | edit-hint |
 | `syntax-check` | after edit/write: Python/JS/sh/JSON parse errors (not JSONC), max 3x | `SYNTAX_CHECK_DISABLE` | syntax-check |
 | `image-zoom` | read images downscaled to 768 (tiny ones padded to 64), `zoom_image` with a reason for detail | `IMAGE_ZOOM_DISABLE` | image-zoom |
