@@ -55,6 +55,8 @@ EOF
 #    Old per-extension links (pre-2026-11-05 layout) are removed. harness-tag: install-wide note tag, created once.
 for l in "$A"/extensions/*; do [ -L "$l" ] && case "$(readlink "$l")" in "$X"/*) rm "$l";; esac; done
 ln -sfn "$X" "$A/extensions/pi-ext"
+# skills: pi loads them from ~/.pi/agent/skills (follows links), not from extension packages
+mkdir -p "$A/skills"; for d in "$X"/skills/*/; do ln -sfn "${d%/}" "$A/skills/$(basename "$d")"; done
 [ -s "$A/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$A/harness-tag"
 
 # 3b. local patches of npm packages (pi reinstalls them from npm without our changes)

@@ -47,3 +47,15 @@ test("every extension in the manifest has a row in the README overview", () => {
     assert.ok(readme.includes(`| \`${name}\` |`), `README.md has no row for ${name}`);
   }
 });
+
+test("every skill has a SKILL.md whose name matches its dir and a short description", () => {
+  const dir = path.join(ROOT, "skills");
+  for (const name of fs.readdirSync(dir)) {
+    const md = fs.readFileSync(path.join(dir, name, "SKILL.md"), "utf8");
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(md);
+    assert.ok(fm, `${name}: frontmatter`);
+    assert.match(fm[1], new RegExp(`^name: ${name}$`, "m"));
+    const desc = /^description: (.+)$/m.exec(fm[1])?.[1] ?? "";
+    assert.ok(desc.length > 20 && desc.length < 400, `${name}: description length ${desc.length}`);
+  }
+});

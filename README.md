@@ -14,6 +14,7 @@ Desktop server details: `~/models/README.md`. Laptop install and the config snap
 | `<extension>/index.ts` | one extension per dir (table below) |
 | `_lib/harness.ts` | shared: note tag `HT`, `LOG` (harness-log), `normPath` (pi's `@`/`~` rules), bus channels |
 | `pi-guard/` | vendored pi-guard 1.6.0 + `local/` (pristine tarball, 9 patches, `rebuild.sh`, config template) |
+| `skills/<name>/SKILL.md` | pi skills, linked into `~/.pi/agent/skills/` by install.sh (pi doesn't load skills from extension packages) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (needs the server) |
@@ -52,6 +53,11 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 Scope/stop rules, read/edit habits, memory files, web answer mode, images, and a **Harness notes** section that lists
 every `[harness:` note kind so the model treats them as hints, not errors to debug.
 
+### Skills (this repo, `skills/`; pi lists name + description, the model reads the file when needed)
+| Skill | What / why | Off |
+|---|---|---|
+| `wait-and-watch` | waiting longer than ~30 s without blocking the session: interactive_shell monitor (stream / file-watch / poll-diff) or dispatch, in the background, one-shot triggers; exact calls (the tool's compact schema hides fileWatch/poll). The rules keep the short-wait one-liner; loop-guard notes point here | remove the link |
+
 ### Extensions (this repo, load order)
 Every model-facing note starts with the install-wide tag `[harness:xxxx]` (`~/.pi/agent/harness-tag`); every
 firing writes a `harness-log` session entry (never sent to the model). Disable any with its `*_DISABLE=1` env var.
@@ -82,7 +88,7 @@ append-only; every extension logs; every extension has a row above.
 ```sh
 ./install.sh                          # link + harness tag + npm patches + rules (rollback.sh undoes)
 npm test                              # unit tests (also the pre-commit hook: git config core.hooksPath .githooks)
-python3 test/integration/exttest.py   # live model, ~2 min (server must run)
+python3 test/integration/exttest.py   # live model, ~2 min (server must run); slow ones by name: ... background_monitor
 python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions
 python3 tools/sessionstats.py --details prefix-audit            # cache breaks; also pi-guard, tool-error, <ext>
 pi-guard/local/rebuild.sh             # vendored pi-guard == pristine + patches?
