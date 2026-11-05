@@ -1,0 +1,71 @@
+diff --color -ruN a/src/config.ts b/src/config.ts
+--- a/src/config.ts	2026-11-05 13:50:43.650595756 +0100
++++ b/src/config.ts	2026-11-05 13:50:43.651223887 +0100
+@@ -178,38 +178,60 @@
+ 		sessionRules,
+ 	];
+ 
++	const later = layers.slice(1);
+ 	const blanket = findBlanketAction(layers);
+-	if (blanket !== undefined) return applyUserDenies(blanket, userRules);
++	if (blanket !== undefined) return applyUserDenies(blanket, userRules, later, true);
+ 
+ 	const merged = getBaseRules();
+ 	for (const layer of layers) {
+ 		mergeLayerRules(merged, layer);
+ 	}
+ 
+-	return applyUserDenies(merged, userRules);
++	return applyUserDenies(merged, userRules, later, false);
++}
++
++const BASH_TOOLS = new Set(["bash", "interactive_shell"]);
++/** A rule more specific than "the whole command / any path": bash rules with arguments, any path pattern but "*". */
++function isSpecific(tool: string, key: string): boolean {
++	return key !== "*" && (!BASH_TOOLS.has(tool) || key.includes(" "));
+ }
+ 
+ // LOCAL PATCH 0002: "deny" entries from the user's own settings.json are applied last (moved to the end
+ // of each tool's map, so last-match-wins can't undo them): no project file, PI_GUARD env, profile, session
+ // approval or blanket "allow" loosens them.
+-function applyUserDenies(merged: Rules, userRules: Rules): Rules {
++// LOCAL PATCH 0011: the user's SPECIFIC rules (bash rules with arguments, path patterns) are re-applied after the
++// later layers too, in their own order, so a broad approval ("allow curl", "allow git branch") doesn't override a
++// specific ask ("curl -F", "git branch -D"). An explicit approval of exactly the same pattern in a later layer still
++// wins. With a blanket layer (PI_GUARD='"allow"', test runs) only the denies are re-applied.
++function applyUserDenies(
++	merged: Rules,
++	userRules: Rules,
++	later: (Rules | undefined)[] = [],
++	blanket = false,
++): Rules {
+ 	if (userRules === "deny") return "deny";
+ 	if (!isRecordRules(userRules)) return merged;
+ 	const out: Record<string, ToolRules> =
+ 		typeof merged === "string" ? { "*": merged } : { ...merged };
++	const laterAllows = (tool: string, key: string) =>
++		later.some((l) => isRecordRules(l) && typeof l[tool] === "object" && (l[tool] as Record<string, Action>)[key] === "allow");
+ 	for (const [tool, tr] of Object.entries(userRules)) {
+ 		if (tr === "deny") {
+ 			out[tool] = "deny";
+ 			continue;
+ 		}
+ 		if (typeof tr !== "object") continue;
+-		const denies = Object.entries(tr).filter(([, a]) => a === "deny");
+-		if (denies.length === 0) continue;
++		const entries = Object.entries(tr);
++		const keep = blanket
++			? entries.filter(([, a]) => a === "deny")
++			: entries.filter(([k, a]) => a === "deny" || (isSpecific(tool, k) && !(a === "ask" && laterAllows(tool, k))));
++		if (!keep.some(([, a]) => a !== "allow")) continue; // nothing that restricts: leave the merge as is
++		const ordered = [...keep.filter(([, a]) => a !== "deny"), ...keep.filter(([, a]) => a === "deny")];
+ 		const cur = out[tool] ?? out["*"];
+ 		const base: Record<string, Action> =
+ 			cur && typeof cur === "object" ? { ...cur } : { "*": cur ?? "ask" };
+-		for (const [k] of denies) delete base[k];
+-		out[tool] = { ...base, ...Object.fromEntries(denies) };
++		for (const [k] of ordered) delete base[k];
++		out[tool] = { ...base, ...Object.fromEntries(ordered) };
+ 	}
+ 	return out;
+ }
