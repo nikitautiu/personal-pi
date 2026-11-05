@@ -92,11 +92,11 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `dropped-call` | Tabby dropped a cut-off/text tool call: tagged "send it again", max 2 per prompt | `DROPPED_CALL_DISABLE` | dropped-call |
 | `spawn-guard` | max 2 running children; no fork of a big parent into a 64K child | `SPAWN_GUARD_DISABLE` | spawn-guard |
 | `path-guard` | first write/edit outside the project blocked with a hint (catches mangled paths), repeat passes | `PATH_GUARD_DISABLE` | path-guard |
-| `write-guard` | full write over an existing file the model hasn't read (or whose read was compacted away): blocked once | `WRITE_GUARD_DISABLE` | write-guard |
+| `write-guard` | full write over an existing file the model hasn't read (or whose read was compacted away), or of more than 200 lines: blocked once per path (use edit), the repeat passes | `WRITE_GUARD_DISABLE` | write-guard |
 | `context-guard` | read limit 200, no re-read of unchanged ranges (2nd try passes), lock/generated files need an offset, `\| head -60` on a plain rg | `CONTEXT_GUARD_DISABLE` | context-guard |
 | `bash-cap` | bash output over ~12 KB (size, not lines): start ~1/4 + end ~3/4, one huge line cut inside, note + full output in `$TMPDIR/pi-bash-cap/` (mode 600); `\| head/tail/wc` pass | `BASH_CAP_DISABLE` | bash-cap |
 | `bash-hints` | one tagged line at the point of failure: fix cards for FAILED commands (pip externally-managed -> venv, `python` -> python3, port in use, killed/OOM, not installed -> no system installs); HTTP error page on curl/wget (title/status line/curl 22: "not content, don't parse it; a block page: don't get around it"); default bash timeout 300 s when the model gives none (explicit timeouts kept, no cap; note only when the default fired) | `BASH_HINTS_DISABLE`, `BASH_DEFAULT_TIMEOUT=0` | bash-hints |
-| `edit-hint` | failed edit: closest lines with numbers | `EDIT_HINT_DISABLE` | edit-hint |
+| `edit-hint` | failed edit: closest lines with numbers (no close match: copy 1-3 unique lines from a fresh read); read of a missing file: same-name files in the project | `EDIT_HINT_DISABLE` | edit-hint |
 | `syntax-check` | after edit/write: Python/JS/sh/JSON parse errors (not JSONC), max 3x | `SYNTAX_CHECK_DISABLE` | syntax-check |
 | `image-zoom` | read images downscaled to 768 (tiny ones padded to 64), `zoom_image` with a reason for detail | `IMAGE_ZOOM_DISABLE` | image-zoom |
 | `web-save` | a fetched page longer than the 6,000 chars shown: full text saved to `$TMPDIR/pi-web/`, note with sizes, path and how to search it (from pi-web-access's cache, no tokens) | `WEB_SAVE_DISABLE` | web-save |
