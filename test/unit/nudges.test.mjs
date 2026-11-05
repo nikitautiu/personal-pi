@@ -12,11 +12,12 @@ async function readTurn(h, n, tag) {
   return withNote ?? last;
 }
 
-test("6 read-only turns without an edit -> one tagged checkpoint note (logged)", async () => {
+test("6 turns without an edit -> one tagged checkpoint note, no exit cue (logged)", async () => {
   const h = await load(["nudges"]);
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
-  assert.ok(note(last).startsWith(`${TAG} 6 read-only turns`), note(last));
+  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue.`);
+  assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.equal(h.logsOf("nudges", "note").length, 1);
   assert.equal(note(await readTurn(h, 1, "x")), "", "only once until an edit");
 });
@@ -57,4 +58,33 @@ test("regression: after a compaction the exploration count starts over", async (
   const notes = [];
   for (let t = 0; t < 5; t++) notes.push(note(await readTurn(h, 1, `g${t}`)));
   assert.deepEqual(notes.filter(Boolean), [], "5 + 5 read turns around a compaction: no checkpoint yet");
+});
+
+test("regression: curl/grep/variable pipelines are turns without an edit (the note never fired in a 168-call loop)", async () => {
+  const h = await load(["nudges"]);
+  const cmds = ["curl -s https://x.example/a | grep -o 'href=[^ ]*' | sort -u | head", "U=https://x.example/b; curl -s $U > p.html",
+    "python3 -c 'print(1)'", "grep -c item p.html", "curl -sI https://x.example/c", "cat p.html | wc -l"];
+  let last;
+  for (const c of cmds) { await h.emit("turn_start"); last = await h.toolResult("bash", { command: c }, "out"); }
+  assert.match(note(last), /6 turns without an edit/);
+});
+
+test("an edit or write resets the count; bash never does", async () => {
+  const h = await load(["nudges"]);
+  for (let t = 0; t < 5; t++) await readTurn(h, 1, `a${t}`);
+  await h.emit("turn_start"); await h.toolResult("edit", { path: "a.py" }, "ok");
+  for (let t = 0; t < 5; t++) assert.equal(note(await readTurn(h, 1, `b${t}`)), "");
+  await h.emit("turn_start");
+  assert.match(note(await h.toolResult("bash", { command: "sed -i s/a/b/ x" }, "")), /6 turns without an edit/);
+});
+
+test("no tests ran is not a pass: note, and no 'verified' on the re-run; '10 passed' still verifies", async () => {
+  const h = await load(["nudges"]);
+  for (const out of ["collected 0 items\n\nno tests ran in 0.01s", "running 0 tests\ntest result: ok. 0 passed", "ok  \tpkg\t[no test files]"]) {
+    const r = note(await h.toolResult("bash", { command: "pytest -k nomatch" }, out));
+    assert.match(r, /no tests ran \(the selector matched nothing\): this is not a pass/, out);
+    assert.doesNotMatch(note(await h.toolResult("bash", { command: "pytest -k nomatch" }, out)), /verified/);
+  }
+  await h.toolResult("bash", { command: "pytest -q" }, "10 passed in 0.2s");
+  assert.match(note(await h.toolResult("bash", { command: "pytest -q" }, "10 passed in 0.2s")), /already passed/);
 });

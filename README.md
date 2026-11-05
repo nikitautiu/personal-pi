@@ -99,7 +99,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `syntax-check` | after edit/write: Python/JS/sh/JSON parse errors (not JSONC), max 3x | `SYNTAX_CHECK_DISABLE` | syntax-check |
 | `image-zoom` | read images downscaled to 768 (tiny ones padded to 64), `zoom_image` with a reason for detail | `IMAGE_ZOOM_DISABLE` | image-zoom |
 | `web-save` | a fetched page longer than the 6,000 chars shown: full text saved to `$TMPDIR/pi-web/`, note with sizes, path and how to search it (from pi-web-access's cache, no tokens) | `WEB_SAVE_DISABLE` | web-save |
-| `nudges` | checkpoint after 6 read-only turns, "already verified, report now", git-inspection streak | `NUDGES_DISABLE` | nudges |
+| `nudges` | checkpoint after 6 turns without an edit/write (asks for the current step, then continue; bash never resets it), "already verified, report now", "no tests ran" is never a pass, git-inspection streak | `NUDGES_DISABLE` | nudges |
 | `pi-guard` | permission prompts: allow / session / this project / everywhere; denies for secrets; children never ask | `/guard disable` | pi-guard |
 | `harness-guard` | foreign `[harness:..]` tokens -> `[quoted-harness:..]`; tags pi-guard / loop-guard blocks with a hint | `HARNESS_GUARD_DISABLE` | harness-guard |
 | `prefix-audit` | logs every prefix-cache break (expected = stub/compaction, else UNEXPECTED) | `PREFIX_AUDIT_DISABLE` | prefix-audit |
