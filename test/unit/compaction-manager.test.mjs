@@ -52,3 +52,29 @@ test("stubs survive a restart (session_start re-reads the persisted batch)", asy
   h2.usage = 3000; // below the point: only the persisted stubs apply
   assert.deepEqual(await h2.payload(payload()), first);
 });
+
+test("regression: idle pre-warm body == the live payload (stubs + harness-guard tags), so the cache is warm", async () => {
+  const h = await load(["thinking-budget", "compaction-manager", "harness-guard"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));   // apiKey() must not read the real key file
+  const sent = [];
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/v1/status")) return { json: async () => ({ jobs: [] }) };
+    sent.push(JSON.parse(init.body)); return { text: async () => "{}" };
+  };
+  process.env.HOME = home;
+  try {
+    const p = payload();
+    p.messages.push({ role: "user", content: "loop-guard: you have called the same tool" });
+    h.usage = 5000;                       // between the idle-stub point (~5K) and the live stub point (~7K)
+    const ctx = h.ctx();
+    await h.payload(p, ctx);              // live request: no stubs yet
+    await h.emit("agent_settled", {}, ctx);
+    for (let i = 0; i < 50 && !sent.length; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(sent.length, 1, "pre-warm sent");
+    const live = await h.payload(p, ctx);  // next live request with the same history
+    assert.ok(live.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG + " old output")), "stubbed");
+    assert.deepEqual(sent[0].messages, live.messages);
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});

@@ -9,7 +9,7 @@
 //    looks like a block can't obtain a real tag. Blocked calls skip pi's tool_result hook, hence the payload.
 // Deterministic per request (cache-stable). Env: HARNESS_GUARD_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { HT, LOG, TAG_RE } from "../_lib/harness.ts";
+import { FINALIZE, HT, LOG, TAG_RE } from "../_lib/harness.ts";
 
 const NO_WORKAROUND = "Don't retry it or try to get the same result another way;";
 const GUARD: Record<string, string> = {
@@ -87,6 +87,7 @@ export default function (pi: ExtensionAPI) {
     if (changed) LOG(pi, "harness-guard", "quoted", { tool: event.toolName });
     return changed ? { content } : undefined;
   });
+  pi.events.on(FINALIZE, (d: any) => { d.payload = transform(d.payload, d.ctx); });
   pi.on("before_provider_request", (event: any, ctx: any) => {
     const out = transform(event.payload, ctx);
     return out === event.payload ? undefined : out;

@@ -5,8 +5,9 @@
 //       idle (>= IDLE_MS, Tabby queue empty) at >= 0.50 S   |  fallback while working at >= 0.70 S
 //   stage 2 (pi summary via ctx.compact, short structured snapshot):
 //       idle at >= 0.85 S                                   |  fallback = pi's own trigger (reserveTokens)
-// Stubbing is done on the final provider payload (before_provider_request), so live requests and the idle
-// pre-warm request are identical by construction. The set of stubbed messages is persisted with appendEntry,
+// Stubbing is done on the provider payload (before_provider_request) and as a listener of the shared
+// harness:finalize step (_lib), which the idle pre-warm runs too: so the pre-warm gets the same stubs AND the later
+// transforms (harness-guard's tags) as the live request, byte-identical. The set of stubbed messages is persisted with appendEntry,
 // so every later request stubs exactly the same messages (prefix stays stable). The session file keeps the
 // full outputs. After a stub event the read cache of context-guard is cleared (stubbed files may be re-read).
 // One-time notice at HANDOFF tokens.
@@ -17,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { HT } from "../_lib/harness.ts";
+import { FINALIZE, finalizePayload, HT } from "../_lib/harness.ts";
 
 const SCALE = Number(process.env.COMPACT_TEST_SCALE ?? 1);
 const IDLE_MS = Number(process.env.COMPACT_IDLE_MS ?? 300000);
@@ -105,6 +106,8 @@ export default function (pi: ExtensionAPI) {
     return freed;
   }
 
+  pi.events.on(FINALIZE, (d: any) => { if (isLocal(d.ctx)) d.payload = apply(d.payload, d.ctx); });
+
   pi.on("session_start", async (_e: any, ctx: any) => {
     stubbed = new Set(); handoffShown = false;
     for (const e of ctx.sessionManager?.getEntries?.() ?? [])
@@ -160,7 +163,7 @@ export default function (pi: ExtensionAPI) {
     }
     if (u >= pt.idleStub && lastRaw && choose(lastRaw) > 0) {
       // pre-warm: same payload as the next real request's prefix, 1 output token, while nobody is waiting
-      const body = { ...apply(lastRaw, lastCtx), max_tokens: 1, stream: false };
+      const body = { ...finalizePayload(pi, lastRaw, lastCtx), max_tokens: 1, stream: false };
       delete (body as any).stream_options;
       const t0 = Date.now();
       await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
