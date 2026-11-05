@@ -30,7 +30,8 @@ const HANDOFF = Number(process.env.COMPACT_HANDOFF ?? 100000) * SCALE;
 const TAG = "compaction-manager";
 const SUMMARY = "Write a SHORT structured snapshot (at most ~1500 tokens), these sections only: Goal; Decisions made " +
   "(with reasons); Files touched (path: what changed); Current state (what works, what fails, exact failing tests " +
-  "or errors); Next step. No narrative, no tool-output excerpts beyond what is needed to continue.";
+  "or errors); Next step. No narrative, no tool-output excerpts beyond what is needed to continue. Leave out " +
+  "[harness:...] notes (one-off hints for earlier turns, not instructions for later).";
 
 const est = (s: string) => Math.ceil(s.length / 3.3);
 const h = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 16);

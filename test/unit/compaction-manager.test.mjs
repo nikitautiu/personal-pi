@@ -91,3 +91,17 @@ test("regression: a stub batch announces the lost paths; compaction announces 'a
   await h.emit("session_compact", { reason: "threshold" });
   assert.equal(lost[1].paths, "all");
 });
+
+test("regression: the idle summary tells the summarizer to leave out harness notes", async () => {
+  const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  globalThis.fetch = async () => ({ json: async () => ({ jobs: [] }), text: async () => "{}" });
+  process.env.HOME = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));
+  try {
+    h.usage = 9000;                       // >= 0.85 S: idle summary
+    await h.emit("agent_settled", {}, h.ctx());
+    for (let i = 0; i < 50 && !h.compacted; i++) await new Promise((r) => setTimeout(r, 10));
+    assert.match(h.compacted.customInstructions, /Leave out \[harness:/);
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
