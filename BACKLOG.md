@@ -27,6 +27,25 @@ Coding
 - N-L3-4 note to use rg/read instead of bash cat/head/sed for project files. Trigger: >= 5 such reads in one session.
 - B13 rg -o recipe on bash-cap's cut-line note. Trigger: >= 3 line cuts followed by another full dump.
 - B7 run-app recipes in wait-and-watch (name the protected ports). Trigger: >= 2 "run/check the app" requests.
+Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automatic saving)
+- **Save triggers in the rule** (candidate for Next, ~+20 tokens). Today AGENTS.md only *permits* saving. Claude
+  Code's memory prompt lists *when* to save and what never to save. Draft: "Save one line, without being asked, when
+  the user corrects you or states a preference, or you find a non-obvious fact a future session needs (command,
+  path, gotcha). Not task progress or results (.agent/plan.md / your report), nothing the code or git shows." Seen
+  2026-11-05: the model saved on its own once, but 2 of 5 lines were task progress.
+- **Count model saves**: a LOG kind when the model edits/writes a memory.md (vs /remember), so the effect of the
+  save-trigger rule is measurable. Cheap; do together with the rule.
+- **Why-lines for corrections** (Claude Code's feedback memories carry **Why:** / **How to apply:**): one line
+  `- <rule> - why: <reason> (date)` so a later session can judge edge cases instead of following blindly.
+- **/memory-review** (user command, one model turn): the model reads this session's user messages and proposes
+  memory lines; you approve the diff. Claude Code's background "dream" made on demand: no background agent, no regex
+  guessing (B52 rejected).
+- **Save at handoff**: when you run /handoff, also propose durable facts from the handoff summary as memory lines.
+- **Index + detail files** when memory outgrows ~400 tokens: one index line per topic, detail in
+  .agent/notes/<topic>.md read on demand (Claude Code's MEMORY.md + files, without its per-message picker).
+- **Staleness**: lines carry date + session; a /memory-tidy pass (parked above) can re-check old lines against the
+  code. Claude Code: "verify a recalled fact before relying on it" (already in our rule).
+- Rejected for local: per-message side-model picker, background consolidation agents (GPU cost).
 Planning and continuity
 - N-L3-1 pi-plan without system-prompt changes (plan mode as messages). Trigger: `/plan` used in >= 2 sessions, or
   prefix-audit logs plan-mode breaks above 30K.
