@@ -1,0 +1,32 @@
+---
+name: web-research
+description: Researching something on the web across several pages or sites - finding, checking and comparing sources. How to fetch, parse and judge pages without looping.
+---
+
+# web-research
+
+Each rule below fixes a failure seen in real sessions.
+
+## Fetch
+- Use `web_search`, then `fetch_content` (with a `prompt` question when you need one fact) before raw curl. They
+  handle redirects, readable text and long pages (saved to a file you can rg).
+- Raw curl only when needed, and always with the status: `mkdir -p .agent/tmp && curl -sSL -o .agent/tmp/page.html -w '%{http_code}\n' URL`.
+  Not 2xx = no content: don't parse it. An HTTP error page note from the harness means the same.
+- Never guess URLs from a pattern; take them from a search result or a page you fetched.
+
+## Parse
+- Save the page once, then parse it once with a real parser (`python3 -I` with html.parser or json), not a new
+  grep pattern per page. Write the parser for the page type and reuse it on the next page of that type.
+- Keep the page's order: it is the site's ranking. `sort` / `sort -u | head` gives alphabetical order, not the
+  top results.
+- Check what you got before using it: count the items and look at the first and last one.
+
+## Judge
+- Two signals are independent only if they come from different origins. The same image, text or ID on two sites
+  that copy each other is one signal.
+- Say how sure you are and why; "not found" is a valid answer.
+
+## When it isn't working
+- After 2 sites fail the same way, stop and change the approach (another source, another query, the search
+  tool instead of curl), or report what you tried. Repeating the method on a third site is a loop.
+- A block page (403, 429, captcha, "Just a moment") means stop on that site: don't try to get around it.
