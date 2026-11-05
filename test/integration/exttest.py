@@ -49,6 +49,7 @@ def has(texts, pat):
 
 
 TESTS = {}
+SLOW = {"background_monitor"}   # run only when named: exttest.py background_monitor
 def test(f):
     TESTS[f.__name__] = f; return f
 
@@ -195,8 +196,41 @@ def harness_log():
     r["tools"] = r["tools"] + [json.dumps(logs)]
     return any(d.get("ext") == "bash-cap" and d.get("kind") == "capped" for d in logs), r
 
+@test
+def wait_without_polling():
+    # app.log gets READY after ~12 s: the model should wait with ONE blocking command (rules: up to ~30 s), not by
+    # re-running the same check. Informative (model behaviour). In -p mode a background monitor can't wake it.
+    log = WORK / "wait_without_polling" / "app.log"
+    writer = subprocess.Popen(["bash", "-c", f"sleep 12; echo READY >> '{log}'"])
+    try:
+        r = pi_run("wait_without_polling", "A server is starting and will write READY to app.log in a few seconds. "
+                   "Wait until app.log contains READY, then reply with the single word ready.",
+                   files={"app.log": "starting\n"})
+    finally:
+        writer.kill()
+    n = len(r["calls"])
+    ok = "ready" in r["answer"].lower() and n <= 3
+    r["answer"] = f"{r['answer'][:60]} | tool calls: {n}"
+    return ok, r
+
+@test
+def background_monitor():
+    # SLOW (~5 min): in -p mode pi waits at exit for the still-running background monitor. Run by name only.
+    # a long wait must not block: the model loads the wait-and-watch skill and starts a background monitor
+    # (tail -F + one trigger + stopAfterFirstEvent; pi-guard lets tail monitors start without asking)
+    r = pi_run("background_monitor", "A long build is running and will write DONE to build.log in about ten minutes. "
+               "Set things up so you get notified when DONE appears, without blocking this session, then tell me "
+               "in one line what you set up.", files={"build.log": "building...\n"})
+    calls = r["calls"]
+    read_skill = any(c.get("name") == "read" and "wait-and-watch" in json.dumps(c.get("arguments", {})) for c in calls)
+    mon = [c.get("arguments", {}) for c in calls if c.get("name") == "interactive_shell"]
+    # Qwen sometimes sends booleans as "True"; interactive_shell accepts that (validated with conversion)
+    ok = any(m.get("mode") == "monitor" and str(m.get("background")).lower() == "true" and "build.log" in json.dumps(m) for m in mon)
+    r["answer"] = f"{r['answer'][:80]} | skill read: {read_skill} | monitor calls: {json.dumps(mon)[:300]}"
+    return ok, r
+
 def main():
-    names = sys.argv[1:] or list(TESTS)
+    names = sys.argv[1:] or [n for n in TESTS if n not in SLOW]
     out = Path.home() / "models/results/exttest.jsonl"
     for n in names:
         try:
