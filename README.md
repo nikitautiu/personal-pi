@@ -83,6 +83,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 
 | Extension | What / why | Off | Test |
 |---|---|---|---|
+| `memory` | `.agent/memory.md` (project) + `~/.pi/agent/memory.md` (shared preferences) loaded into a frozen `<memory>` section (~400-token budget, over it: user notice, nothing deleted) + `<today>` date; `/remember [-g] <fact>`; sets `PI_SESSION_ID` for recall. Loads BEFORE pi-plan (pi-plan forces the prompt rendered at its turn) | `MEMORY_DISABLE` | memory |
 | `pi-plan` | plan mode (`/plan`), fixed for pi 1.5; doesn't grow the system prompt per step (third-party, no harness log) | remove from manifest | - |
 | `thinking-budget` | thinking cap per request: 8K first, 4K follow-ups, 3K children; tagged budget message | `THINK_BUDGET_DISABLE` | thinking-budget |
 | `compaction-manager` | staged compaction: stub old tool outputs (stage 1, persisted, idle pre-warm), idle summary (stage 2), one-time handoff note at 0.6 x summary point; announces lost context | `COMPACT_MANAGER_DISABLE` | compaction-manager |
