@@ -103,22 +103,27 @@ test("regression: the idle summary tells the summarizer to leave out harness not
     await h.emit("agent_settled", {}, h.ctx());
     for (let i = 0; i < 50 && !h.compacted; i++) await new Promise((r) => setTimeout(r, 10));
     assert.match(h.compacted.customInstructions, /Leave out \[harness:/);
+    assert.match(h.compacted.customInstructions, /^Keep the format above/, "adds to the shared format, doesn't replace it");
+    assert.match(h.compacted.customInstructions, /Tried and failed/);
   } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
 });
 
-test("regression: one-time tagged handoff note at 0.6 S on the newest tool result (logged, survives restart)", async () => {
+test("handoff: one-time UI notice at 0.6 S pointing to /handoff; the model sees nothing (logged, survives restart)", async () => {
   const h = await load(["compaction-manager"], { env: ENV });
   h.usage = 3000;
-  assert.equal((await h.toolResult("read", { path: "a" }, "x")).content.length, 1);
+  assert.equal(await h.toolResult("read", { path: "a" }, "x").then((r) => r.content.length), 1);
   h.usage = 6100;                                     // >= 0.6 * 9961
   const r = await h.toolResult("read", { path: "b" }, "x");
-  assert.match(r.content.at(-1).text, new RegExp(`^\\${TAG} context is ~6K of ~10K`));
-  assert.match(r.content.at(-1).text, /handoff/);
-  assert.equal((await h.toolResult("read", { path: "c" }, "x")).content.length, 1, "once");
-  assert.equal(h.logsOf("compaction-manager", "handoff-note").length, 1);
+  assert.equal(r.content.length, 1, "tool result untouched");
+  assert.equal(h.notes.length, 1);
+  assert.match(h.notes[0], /^context ~6K of ~10K: good moment for \/handoff/);
+  await h.toolResult("read", { path: "c" }, "x");
+  assert.equal(h.notes.length, 1, "once");
+  assert.equal(h.logsOf("compaction-manager", "handoff-notify").length, 1);
   const h2 = await load(["compaction-manager"], { env: ENV });
   h2.entries.push(...h.entries); await h2.emit("session_start", {}, h2.ctx()); h2.usage = 7000;
-  assert.equal((await h2.toolResult("read", { path: "d" }, "x")).content.length, 1, "not repeated after resume");
+  await h2.toolResult("read", { path: "d" }, "x");
+  assert.equal(h2.notes.length, 0, "not repeated after resume");
 });
 
 test("regression: stubs, idle skips and pre-warms are harness-log entries", async () => {

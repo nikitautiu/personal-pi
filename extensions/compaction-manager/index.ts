@@ -11,8 +11,9 @@
 // so every later request stubs exactly the same messages (prefix stays stable). The session file keeps the
 // full outputs. Each stub batch emits harness:context-lost {paths, cwd} (the read paths whose output went),
 // and a compaction emits {paths: "all"}: context-guard, write-guard and nudges reset their per-file state.
-// One-time tagged note (newest tool result) at HANDOFF_AT x S: context is getting long, write the handoff note
-// at a natural break (the model can't see token counts; the rules point at this note).
+// One-time UI notice (to the user, never the model) at HANDOFF_AT x S: good moment for /handoff <next task>
+// (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
+// compaction handles length on its side.
 // Every action and skip is a harness-log entry (ext compaction-manager); the custom "compaction-manager" entries
 // stay as the persisted stub set.
 // Env: COMPACT_TEST_SCALE (1; e.g. 0.1 to test), COMPACT_IDLE_MS (300000), COMPACT_KEEP_TOOL (10),
@@ -31,10 +32,12 @@ const KEEP_IMG = Number(process.env.COMPACT_KEEP_IMG ?? 2);
 const MIN_FREE = Number(process.env.COMPACT_MIN_FREE ?? 20000) * SCALE;
 const HANDOFF_AT = Number(process.env.COMPACT_HANDOFF_AT ?? 0.6);
 const TAG = "compaction-manager";
-const SUMMARY = "Write a SHORT structured snapshot (at most ~1500 tokens), these sections only: Goal; Decisions made " +
-  "(with reasons); Files touched (path: what changed); Current state (what works, what fails, exact failing tests " +
-  "or errors); Next step. No narrative, no tool-output excerpts beyond what is needed to continue. Leave out " +
-  "[harness:...] notes (one-off hints for earlier turns, not instructions for later).";
+// Additions to the summarizer's own format (pi / pi-prefix-cache-compaction: Goal, Constraints & Preferences,
+// Progress, Key Decisions, Next Steps, Critical Context), so the idle path and pi's threshold path share one format.
+const SUMMARY = "Keep the format above and keep it short: at most ~1500 tokens. Under Progress, add a \"Tried and " +
+  "failed\" list (approach -> why it failed) so nothing is retried blindly. Copy the user's constraints and " +
+  "preferences verbatim. Name the exact failing tests or errors. Leave out [harness:...] notes (one-off hints for " +
+  "earlier turns, not instructions for later).";
 
 const est = (s: string) => Math.ceil(s.length / 3.3);
 const h = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 16);
@@ -125,7 +128,7 @@ export default function (pi: ExtensionAPI) {
     stubbed = new Set(); handoffShown = false;
     for (const e of ctx.sessionManager?.getEntries?.() ?? []) {
       if (e.type === "custom" && e.customType === TAG) for (const k of e.data?.stubbed ?? []) stubbed.add(k);
-      if (e.type === "custom" && e.customType === "harness-log" && e.data?.ext === TAG && e.data?.kind === "handoff-note") handoffShown = true;
+      if (e.type === "custom" && e.customType === "harness-log" && e.data?.ext === TAG && /^handoff-(note|notify)$/.test(e.data?.kind)) handoffShown = true;
     }
   });
 
@@ -146,17 +149,15 @@ export default function (pi: ExtensionAPI) {
   });
   pi.on("session_shutdown", async () => clear());   // /new, /handoff, /resume: no idle work on a stale ctx
   pi.on("turn_start", async () => clear());
-  // handoff note: appended to the newest tool result once per session (cache-safe: newest message only)
-  pi.on("tool_result", async (event: any, ctx: any) => {
+  // handoff notice: once per session, to the user only (the tool result is not touched)
+  pi.on("tool_result", async (_event: any, ctx: any) => {
     if (handoffShown || !isLocal(ctx)) return;
     const u = usage(ctx), pt = points(ctx);
     if (u < pt.handoff) return;
     handoffShown = true;
     const k = (n: number) => `~${Math.round(n / 1000)}K`;
-    LOG(pi, TAG, "handoff-note", { tokens: u, summaryAt: Math.round(pt.S) });
-    try { ctx.ui?.notify?.(`context ${k(u)} of ${k(pt.S)}: good moment for a handoff note + fresh session`, "info"); } catch {}
-    return { content: [...(event.content ?? []), { type: "text", text: `${HT(ctx)} context is ${k(u)} of ${k(pt.S)} tokens ` +
-      `before it gets summarized. At the next natural break, write the handoff note and suggest a fresh session.` }] };
+    LOG(pi, TAG, "handoff-notify", { tokens: u, summaryAt: Math.round(pt.S) });
+    try { ctx.ui?.notify?.(`context ${k(u)} of ${k(pt.S)}: good moment for /handoff <next task> once this task is done`, "info"); } catch {}
   });
   pi.on("agent_settled", async (event: any, ctx: any) => {
     clear();
