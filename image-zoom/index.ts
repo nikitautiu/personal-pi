@@ -2,13 +2,13 @@
 // - `read` of an image: re-encoded at <= MAX px (default 768) with a note (original size, scale, token cost).
 // - tool zoom_image {path, reason, x?, y?, width?, height?}: region in ORIGINAL pixels at native resolution,
 //   or the whole image at full size (pi still caps tool images at its 2000 px provider limit).
-//   Reasons are logged to .agent/tmp/zoom.log.
+//   Reasons are logged in the session (harness-log), nothing is written into the project.
+// - If ImageMagick fails on a read image, the image is replaced by a note: an unchecked tiny image breaks the
+//   whole Tabby session (see MIN_SIDE).
 // Env: IMAGE_MAX_PX (768), IMAGE_ZOOM_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { execFile } from "node:child_process";
-import { appendFile, mkdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
 import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 const MAX = Number(process.env.IMAGE_MAX_PX ?? 768);
@@ -36,21 +36,32 @@ export default function (pi: ExtensionAPI) {
     if (img < 0) return;
     const file = normPath(ctx.cwd, event.input.path);
     let W: number, H: number;
-    try { [W, H] = await dims(file); } catch { return; }
+    const failed = (e: any) => {
+      LOG(pi, "image-zoom", "magick-failed", { path: event.input.path, error: String(e?.message ?? e).slice(0, 200) });
+      return { content: [...parts.filter((_c: any, i: number) => i !== img), { type: "text",
+        text: `${HT(ctx)} image could not be checked (ImageMagick failed), so it is not shown. Tell the user if you need it.` }] };
+    };
+    try { [W, H] = await dims(file); } catch (e) { return failed(e); }
     if (W <= MAX && H <= MAX && W >= MIN_SIDE && H >= MIN_SIDE) return;
     if (W < MIN_SIDE || H < MIN_SIDE) {   // tiny/extreme image: enlarge (pixel-exact) and pad so every side >= MIN_SIDE
       const f = Math.max(1, Math.ceil(MIN_SIDE / Math.max(Math.min(W, H), 1)));
       const w = Math.min(W * f, MAX), h = Math.min(H * f, MAX), ew = Math.max(w, MIN_SIDE), eh = Math.max(h, MIN_SIDE);
-      const buf: Buffer = await magick([file + "[0]", "-filter", "point", "-resize", `${w}x${h}`, "-background", "white",
-        "-gravity", "center", "-extent", `${ew}x${eh}`, "png:-"]);
+      let buf: Buffer;
+      try {
+        buf = await magick([file + "[0]", "-filter", "point", "-resize", `${w}x${h}`, "-background", "white",
+          "-gravity", "center", "-extent", `${ew}x${eh}`, "png:-"]);
+      } catch (e) { return failed(e); }
       const kept = parts.filter((_c: any, i: number) => i !== img);
       LOG(pi, "image-zoom", "enlarged", { W, H });
       return { content: [...kept, { type: "text", text: `${HT(ctx)} small image ${W}x${H} shown enlarged to ${ew}x${eh} (the vision encoder needs >= 32 px per side).` },
         { type: "image", data: buf.toString("base64"), mimeType: "image/png" }] };
     }
     const s = Math.max(W, H) / MAX, w = Math.max(Math.round(W / s), MIN_SIDE), h = Math.max(Math.round(H / s), MIN_SIDE);
-    const buf: Buffer = await magick([file + "[0]", "-resize", `${MAX}x${MAX}>`, "-background", "white", "-gravity", "center",
-      "-extent", `${w}x${h}`, "png:-"]);   // extent pads extreme aspect ratios up to MIN_SIDE
+    let buf: Buffer;
+    try {
+      buf = await magick([file + "[0]", "-resize", `${MAX}x${MAX}>`, "-background", "white", "-gravity", "center",
+        "-extent", `${w}x${h}`, "png:-"]);   // extent pads extreme aspect ratios up to MIN_SIDE
+    } catch (e) { return failed(e); }
     const note = `${HT(ctx)} image shown at ${w}x${h} (original ${W}x${H}, ~${tok(w, h)} tokens instead of ~${tok(Math.min(W, 2000), Math.min(H, 2000))}). ` +
       `If you need fine detail (small text, a few-pixel issue), call zoom_image with a reason and a region in original pixels ` +
       `(original = shown x ${s.toFixed(2)}).`;
@@ -91,10 +102,7 @@ export default function (pi: ExtensionAPI) {
         args.push("-filter", "point", "-resize", `${w}x${h}!`);
       }
       const buf: Buffer = await magick([...args, "png:-"]);
-      const dir = join(ctx.cwd, ".agent", "tmp");
-      await mkdir(dir, { recursive: true }).catch(() => {});
-      await appendFile(join(dir, "zoom.log"), `${new Date().toISOString()}\t${p.path}\t${region ? `${w}x${h}+${x}+${y}` : `full ${W}x${H}`}\t${p.reason}\n`).catch(() => {});
-      LOG(pi, "image-zoom", "zoom", { path: p.path, region: !!region, w, h, reason: String(p.reason).slice(0, 200) });
+      LOG(pi, "image-zoom", "zoom", { path: p.path, region: region ? `${w}x${h}+${x}+${y}` : `full ${W}x${H}`, w, h, reason: String(p.reason).slice(0, 200) });
       const shown = Math.max(w, h) > 2000 ? ` (pi caps it at 2000 px)` : "";
       return {
         content: [{ type: "text", text: `${HT(ctx)} ${region ? "region" : "full image"} ${w}x${h} at native resolution${shown}, ~${tok(Math.min(w, 2000), Math.min(h, 2000))} tokens.` },

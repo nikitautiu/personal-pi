@@ -25,3 +25,24 @@ test("zoom_image requires a reason of >= 15 chars (schema)", async () => {
   const h = await load(["image-zoom"]);
   assert.equal(h.tools.zoom_image.parameters.properties.reason.minLength, 15);
 });
+
+test("regression: if ImageMagick fails, the image is replaced by a tagged note (never passed through unchecked)", async () => {
+  const h = await load(["image-zoom"]);
+  const prev = process.env.PATH; process.env.PATH = "/nonexistent";
+  try {
+    const r = await h.toolResult("read", { path: "x.png" }, img);
+    assert.ok(!r.content.some((c) => c.type === "image"), "image removed");
+    assert.ok(r.content.some((c) => c.type === "text" && c.text.startsWith(`${TAG} image could not be checked`)));
+    assert.equal(h.logsOf("image-zoom", "magick-failed").length, 1);
+  } finally { process.env.PATH = prev; }
+});
+
+test("regression: zoom_image writes nothing into the project (reason goes to the session log)", async () => {
+  const fs = await import("node:fs");
+  const h = await load(["image-zoom"]);
+  const name = mk(h.cwd, "z.png", "300x200");
+  const r = await h.tools.zoom_image.execute("id", { path: name, reason: "read the small build id text" }, undefined, undefined, h.ctx());
+  assert.ok(r.content[0].text.startsWith(TAG));
+  assert.equal(fs.existsSync(path.join(h.cwd, ".agent")), false);
+  assert.equal(h.logsOf("image-zoom", "zoom")[0].reason, "read the small build id text");
+});
