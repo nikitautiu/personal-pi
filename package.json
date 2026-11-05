@@ -1,29 +1,32 @@
 {
-  "name": "pi-ext",
+  "name": "pi-config",
   "private": true,
-  "description": "Local pi harness extensions for the Qwen3.8-27B server. Load order = the list below (pi loads a manifest in order; directory order is not sorted).",
+  "description": "Local pi setup for the Qwen3.8-27B server: harness extensions (load order = pi.extensions) and skills. Loaded in place via settings.json packages.",
   "type": "module",
   "scripts": {
     "test": "node --test --test-reporter=dot test/unit/*.test.mjs"
   },
   "pi": {
     "extensions": [
-      "./thinking-budget/index.ts",
-      "./compaction-manager/index.ts",
-      "./loop-breaker/index.ts",
-      "./dropped-call/index.ts",
-      "./spawn-guard/index.ts",
-      "./path-guard/index.ts",
-      "./write-guard/index.ts",
-      "./context-guard/index.ts",
-      "./bash-cap/index.ts",
-      "./edit-hint/index.ts",
-      "./syntax-check/index.ts",
-      "./image-zoom/index.ts",
-      "./nudges/index.ts",
-      "./pi-guard/src/index.ts",
-      "./harness-guard/index.ts",
-      "./prefix-audit/index.ts"
+      "./extensions/thinking-budget/index.ts",
+      "./extensions/compaction-manager/index.ts",
+      "./extensions/loop-breaker/index.ts",
+      "./extensions/dropped-call/index.ts",
+      "./extensions/spawn-guard/index.ts",
+      "./extensions/path-guard/index.ts",
+      "./extensions/write-guard/index.ts",
+      "./extensions/context-guard/index.ts",
+      "./extensions/bash-cap/index.ts",
+      "./extensions/edit-hint/index.ts",
+      "./extensions/syntax-check/index.ts",
+      "./extensions/image-zoom/index.ts",
+      "./extensions/nudges/index.ts",
+      "./extensions/pi-guard/src/index.ts",
+      "./extensions/harness-guard/index.ts",
+      "./extensions/prefix-audit/index.ts"
+    ],
+    "skills": [
+      "./skills"
     ]
   }
 }
