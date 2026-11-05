@@ -20,6 +20,6 @@ export default function (pi: ExtensionAPI) {
     if (confirmed.has(key)) return;
     confirmed.add(key);
     LOG(pi, "path-guard", "block", { path: abs });
-    return { block: true, reason: `${HT(ctx)} ${abs} is outside the project (${ctx.cwd}). If that path is intended, repeat the same call; otherwise use a path inside the project.` };
+    return { block: true, reason: `${HT(ctx)} ${abs} is outside the project (${ctx.cwd}). If that path is intended, repeat the same call (it may still need the user's approval); otherwise use a path inside the project.` };
   });
 }

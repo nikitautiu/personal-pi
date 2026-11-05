@@ -13,6 +13,7 @@ test("first write outside is blocked with a tagged hint, the identical repeat pa
   const a = await h.toolCall("write", { path: "/etc/x.conf", content: "x" });
   assert.equal(a.block, true);
   assert.ok(a.reason.startsWith(TAG), a.reason);
+  assert.match(a.reason, /may still need the user's approval/, "consistent with pi-guard asking next");
   assert.equal(h.logsOf("path-guard", "block").length, 1);
   assert.equal((await h.toolCall("write", { path: "/etc/x.conf", content: "x" })).block, undefined);
 });
