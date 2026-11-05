@@ -1,6 +1,6 @@
 // Shared helpers for the pi-ext harness extensions (import "../_lib/harness.ts"). Not an extension itself: the
 // package manifest (../package.json) lists the extensions and their load order; this dir isn't in it.
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -59,4 +59,22 @@ export function finalizePayload(pi: any, payload: any, ctx: any): any {
   const d = { payload, ctx };
   try { pi.events?.emit?.(FINALIZE, d); } catch {}
   return d.payload;
+}
+
+// ---- .agent/ --------------------------------------------------------------------------------------------------
+/** Create <cwd>/.agent/ and list it in .git/info/exclude (never .gitignore) when cwd is a git repo. */
+export function ensureAgentDir(cwd: string): string {
+  const dir = join(cwd, ".agent");
+  mkdirSync(dir, { recursive: true });
+  try {
+    if (statSync(join(cwd, ".git")).isDirectory()) {
+      const ex = join(cwd, ".git/info/exclude");
+      const cur = existsSync(ex) ? readFileSync(ex, "utf8") : "";
+      if (!/^\/?\.agent\/?$/m.test(cur)) {
+        mkdirSync(join(cwd, ".git/info"), { recursive: true });
+        writeFileSync(ex, `${cur}${cur && !cur.endsWith("\n") ? "\n" : ""}.agent/\n`);
+      }
+    }
+  } catch {}
+  return dir;
 }

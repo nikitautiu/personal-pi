@@ -25,6 +25,7 @@
       "./extensions/image-zoom/index.ts",
       "./extensions/web-save/index.ts",
       "./extensions/nudges/index.ts",
+      "./extensions/coding/index.ts",
       "./extensions/pi-guard/src/index.ts",
       "./extensions/harness-guard/index.ts",
       "./extensions/prefix-audit/index.ts"

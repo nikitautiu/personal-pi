@@ -13,10 +13,10 @@
 // - sets process.env.PI_SESSION_ID (bash inherits it): the recall skill skips the current session.
 // Env: MEMORY_SHARED_FILE, MEMORY_MAX_CHARS (1600), MEMORY_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { HT, LOG, TAG_RE } from "../_lib/harness.ts";
+import { ensureAgentDir, HT, LOG, TAG_RE } from "../_lib/harness.ts";
 
 const MAX = Number(process.env.MEMORY_MAX_CHARS ?? 1600);
 const sharedFile = () => process.env.MEMORY_SHARED_FILE ?? join(homedir(), ".pi/agent/memory.md");
@@ -92,22 +92,10 @@ export default function (pi: ExtensionAPI) {
       const file = shared ? sharedFile() : projectFile(cwd);
       const id = String(ctx.sessionManager?.getSessionId?.() ?? "");
       const line = `- ${text.replace(/\s*\n\s*/g, " ")} (${today()}${id ? ` · s:${id.slice(-8)}` : ""})`;
-      mkdirSync(join(file, ".."), { recursive: true });
+      if (shared) mkdirSync(join(file, ".."), { recursive: true }); else ensureAgentDir(cwd);
       let prev = "";
       try { prev = readFileSync(file, "utf8"); } catch {}
       appendFileSync(file, `${prev && !prev.endsWith("\n") ? "\n" : ""}${line}\n`);
-      if (!shared) {
-        try {
-          if (statSync(join(cwd, ".git")).isDirectory()) {
-            const ex = join(cwd, ".git/info/exclude");
-            const cur = existsSync(ex) ? readFileSync(ex, "utf8") : "";
-            if (!/^\/?\.agent\/?$/m.test(cur)) {
-              mkdirSync(join(cwd, ".git/info"), { recursive: true });
-              writeFileSync(ex, `${cur}${cur && !cur.endsWith("\n") ? "\n" : ""}.agent/\n`);
-            }
-          }
-        } catch {}
-      }
       LOG(pi, "memory", "remember", { scope: shared ? "shared" : "project" });
       ctx.ui?.notify?.(`remembered in ${shared ? "~/.pi/agent/memory.md" : ".agent/memory.md"}`, "info");
       pi.sendMessage({ customType: "memory", content: `${HT(ctx)} saved to memory for future sessions: ${text}`, display: true },
