@@ -33,6 +33,17 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   the user corrects you or states a preference, or you find a non-obvious fact a future session needs (command,
   path, gotcha). Not task progress or results (.agent/plan.md / your report), nothing the code or git shows." Seen
   2026-11-05: the model saved on its own once, but 2 of 5 lines were task progress.
+- **`save_memory` tool, Qwen-native and structured** (user likes it; preferred over the rule alone). Qwen Code (Gemini
+  CLI fork) ships `save_memory`, so Qwen knows the convention. Ours: `save_memory({fact, why?, kind: preference |
+  command | gotcha | decision, scope: project | shared})`; the harness writes
+  `- [kind] fact - why: ... (YYYY-MM-DD · s:<id>)`, refuses exact duplicates, and replies with the budget
+  ("project memory at 210/400 tokens" / "over budget: merge lines"); `/remember` uses the same format. No slot for
+  task status. ~100 tokens of schema, always on. Measure against the rule-only variant with the save counter.
+- **Save check at the end of a task**: one clause in the final-report rule ("before the report, save any durable
+  fact a future session needs - not what you did"). There is no session-end moment the model sees; task end is the
+  closest. Risk: end-of-task saves drift into task progress (seen once).
+- **Timestamps**: today lines carry the local date only (`/remember` adds `s:<session id>`). The tool could also
+  record a last-confirmed date when a line is re-saved, for staleness checks.
 - **Count model saves**: a LOG kind when the model edits/writes a memory.md (vs /remember), so the effect of the
   save-trigger rule is measurable. Cheap; do together with the rule.
 - **Why-lines for corrections** (Claude Code's feedback memories carry **Why:** / **How to apply:**): one line
@@ -46,6 +57,9 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
 - **Staleness**: lines carry date + session; a /memory-tidy pass (parked above) can re-check old lines against the
   code. Claude Code: "verify a recalled fact before relying on it" (already in our rule).
 - Rejected for local: per-message side-model picker, background consolidation agents (GPU cost).
+- To review before deciding on automatic capture (source not read yet): `pi-hermes-memory` (token-aware,
+  policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
+  reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
 Planning and continuity
 - N-L3-1 pi-plan without system-prompt changes (plan mode as messages). Trigger: `/plan` used in >= 2 sessions, or
   prefix-audit logs plan-mode breaks above 30K.
