@@ -39,3 +39,11 @@ test("every extension in the manifest writes harness-log entries (audit trail)",
     assert.ok(/\bLOG\(/.test(src) || src.includes('"harness-log"'), `${e} never logs`);
   }
 });
+
+test("every extension in the manifest has a row in the README overview", () => {
+  const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
+  for (const e of MANIFEST) {
+    const name = e.split("/")[1];
+    assert.ok(readme.includes(`| \`${name}\` |`), `README.md has no row for ${name}`);
+  }
+});
