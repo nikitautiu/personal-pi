@@ -121,6 +121,10 @@ append-only; every extension logs; every extension has a row above.
   system-prompt change: prefix cache, and the Qwen template allows a system message only at the start). Each says
   what happened and one next move. No exit cues ("report", "handoff", "fresh session") unless it really means
   stop; no "try another way" after a block (say "don't retry or get the same result another way").
+- **Skills** (`skills/<name>/SKILL.md`; pi's own docs/skills.md covers the format): the description is trigger
+  phrases, <= ~35 tokens (always in the prompt); the body <= ~40 lines with exact calls to copy; scripts sit next to
+  SKILL.md, run as `python3 -I <skill dir>/x.py`, read-only where possible, output capped under bash-cap's 12 KB;
+  "never" lines only for failures actually seen. The invariant test checks name = folder and description length.
 - **Detectors**: mechanical signatures with near-zero false positives; every one has a `*_DISABLE` env and a
   harness-log kind (`tools/sessionstats.py` counts them; `--tokens` lists never-fired extensions).
 - **Permissions**: new allow/ask rows come from `sessionstats --propose-allow` data; edit patterns yourself (no
