@@ -56,6 +56,11 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   .agent/notes/<topic>.md read on demand (Claude Code's MEMORY.md + files, without its per-message picker).
 - **Staleness**: lines carry date + session; a /memory-tidy pass (parked above) can re-check old lines against the
   code. Claude Code: "verify a recalled fact before relying on it" (already in our rule).
+- **When a "dream" could run** (no built-in scheduler in pi): (a) inside pi, an idle timer like compaction-manager's
+  (5 min idle + Tabby queue empty), as a separate request that never touches the session; (b) outside pi, a systemd
+  user timer at night running `pi -p` with a fixed prompt over the day's sessions, when nobody needs the GPU.
+  Prior art to check first: `pi-cc-loop` (Claude Code-compatible /loop), `pi-reactor` (cron/webhook triggers,
+  durable queue, spend caps), `@amaster.ai/pi-task-scheduler`, `agents-cron` (each run in an isolated session).
 - Rejected for local: per-message side-model picker, background consolidation agents (GPU cost).
 - To review before deciding on automatic capture (source not read yet): `pi-hermes-memory` (token-aware,
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
