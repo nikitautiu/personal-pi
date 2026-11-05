@@ -61,7 +61,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `shellCommandPrefix` | NO_COLOR, no pagers, no progress bars: less junk in tool output; GIT_EDITOR=true, GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0: git never opens an editor or asks for credentials (a bash call would hang) | `settings.json` |
 | `web-search.json` | 6K-char page preview (full page saved by web-save), no images, no source_check tool, fetch modes readable + answer (no raw) | delete keys |
 | `keybindings.json` | ctrl+backspace also deletes a word (as in Claude Code; needs a terminal that sends it distinctly, see below) | delete the file |
-| `defaultThinkingLevel: medium` | per-request budget via thinking-budget (below) | - |
+| `defaultThinkingLevel: high` (= Qwen xhigh, the template's own default; user 2026-11-05: fine with Swift) | per-request budget via thinking-budget (below) | - |
 | `pi-prefix-cache-compaction@0.6.0` (+ 3 patches) | summary served from the prefix cache; our patches: custom instructions, omit harness notes, warm-up runs harness:finalize | packages list |
 | `pi-handoff@1.1.9` | `/handoff <task>`: summary into a fresh session | packages list |
 | `pi-death-loop-guard@0.1.2` | warn at 3, block at 5 identical calls (tagged by harness-guard) | packages list |
