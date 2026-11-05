@@ -191,7 +191,10 @@
     },
     "interactive_shell": {
       "*": "ask",
-      "pi-child": "allow"
+      "pi-child": "allow",
+      "tail": "allow",
+      "rg": "allow",
+      "grep": "allow"
     }
   }
 }

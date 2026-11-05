@@ -25,7 +25,8 @@ Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guar
 - **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
   read-only commands and common dev commands (python, pytest, .venv/bin/python|pytest, node, npm test/run,
   pnpm/yarn/bun test/run, npx tsc/vitest/jest, ruff, mypy, tsc, make, cargo/go build/test, git add/stash/branch/
-  switch, `pi-child`, ...).
+  switch, `pi-child`, ...); interactive_shell monitors of `tail`, `rg`, `grep` (no `curl`: rules match words in order,
+  so a localhost rule would also match a second URL).
 - **Asked:**
   - everything else in bash (rm, mv, cp, git commit/push/reset/checkout, sudo, installs, curl, ...);
   - writes outside the project and to `.git/`, `.pi/`, `~/.config`, `~/bin` and shell rc files;

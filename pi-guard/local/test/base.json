@@ -343,5 +343,67 @@
    "command": "cat ~/.ssh/config"
   },
   "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "tail -F app.log",
+   "mode": "monitor",
+   "monitor": {
+    "strategy": "stream",
+    "triggers": [
+     {
+      "id": "ready",
+      "literal": "READY"
+     }
+    ]
+   }
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "rg -n ERROR logs/",
+   "mode": "monitor"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "mode": "monitor",
+   "monitor": {
+    "strategy": "file-watch",
+    "fileWatch": {
+     "path": "src"
+    }
+   }
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "curl -sf http://localhost:3000/health",
+   "mode": "monitor"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "tail -F ~/.ssh/known_hosts",
+   "mode": "monitor"
+  },
+  "want": "Protected path",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "tail -F app.log | sh",
+   "mode": "monitor"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
  }
 ]
