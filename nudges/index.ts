@@ -4,25 +4,13 @@
 // 3) git inspection streak: git status/diff/log/show x8 in a row (Qwen Code loop protection)
 // Env: NUDGE_EXPLORE (12), NUDGE_GIT (8), NUDGES_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { HT, LOG } from "../_lib/harness.ts";
 
 const EXPLORE = Number(process.env.NUDGE_EXPLORE ?? 12);
 const GIT = Number(process.env.NUDGE_GIT ?? 8);
 const READONLY_BASH = /^\s*(cat|head|tail|less|grep|rg|ag|find|fd|ls|tree|wc|file|stat|sed -n|awk|git (status|diff|log|show|grep|ls-files|blame))\b/;
 const CHECK = /\b(pytest|run_tests|unittest|npm (run )?test|yarn test|pnpm test|cargo (test|check|build)|go (test|vet|build)|make( \w+)?|tsc|ruff|mypy|eslint|python3? -m (pytest|unittest|py_compile)|node --check|bash -n)\b/;
 const FAILED = /\b(FAIL|FAILED|Error|Traceback|AssertionError|error:)\b/;
-
-// [harness:xxxx] tag: stable per session, so ours can be told apart from "[harness" text inside tool output
-// (harness-guard neutralises the latter). Same function in every extension (no shared module).
-const HT = (ctx: any): string => {
-  const id = String(ctx?.sessionManager?.getSessionId?.() ?? "x"); let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return `[harness:${(h >>> 0).toString(36).slice(-4)}]`;
-};
-
-// harness-log: one session entry per firing (pi.appendEntry: saved in the session file, never sent to the model).
-const LOG = (pi: any, ext: string, kind: string, data: Record<string, unknown> = {}) => {
-  try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.NUDGES_DISABLE === "1") return;

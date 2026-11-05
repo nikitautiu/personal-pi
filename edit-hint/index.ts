@@ -3,6 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { HT, LOG } from "../_lib/harness.ts";
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ");
 // character-bigram Dice similarity (0..1), for "almost the same line" matches
@@ -14,19 +15,6 @@ function dice(a: string, b: string): number {
   for (const [k, n] of A) inter += Math.min(n, B.get(k) ?? 0);
   return (2 * inter) / (a.length - 1 + b.length - 1);
 }
-
-// [harness:xxxx] tag: stable per session, so ours can be told apart from "[harness" text inside tool output
-// (harness-guard neutralises the latter). Same function in every extension (no shared module).
-const HT = (ctx: any): string => {
-  const id = String(ctx?.sessionManager?.getSessionId?.() ?? "x"); let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return `[harness:${(h >>> 0).toString(36).slice(-4)}]`;
-};
-
-// harness-log: one session entry per firing (pi.appendEntry: saved in the session file, never sent to the model).
-const LOG = (pi: any, ext: string, kind: string, data: Record<string, unknown> = {}) => {
-  try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.EDIT_HINT_DISABLE === "1") return;

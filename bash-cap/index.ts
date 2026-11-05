@@ -3,23 +3,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { HT, LOG } from "../_lib/harness.ts";
 
 const HEAD = Number(process.env.BASH_CAP_HEAD ?? 40);
 const TAIL = Number(process.env.BASH_CAP_TAIL ?? 110);
 const BYTES = Number(process.env.BASH_CAP_BYTES ?? 12288);
-
-// [harness:xxxx] tag: stable per session, so ours can be told apart from "[harness" text inside tool output
-// (harness-guard neutralises the latter). Same function in every extension (no shared module).
-const HT = (ctx: any): string => {
-  const id = String(ctx?.sessionManager?.getSessionId?.() ?? "x"); let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return `[harness:${(h >>> 0).toString(36).slice(-4)}]`;
-};
-
-// harness-log: one session entry per firing (pi.appendEntry: saved in the session file, never sent to the model).
-const LOG = (pi: any, ext: string, kind: string, data: Record<string, unknown> = {}) => {
-  try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.BASH_CAP_DISABLE === "1") return;

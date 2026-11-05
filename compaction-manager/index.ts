@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
+import { HT } from "../_lib/harness.ts";
 
 const SCALE = Number(process.env.COMPACT_TEST_SCALE ?? 1);
 const IDLE_MS = Number(process.env.COMPACT_IDLE_MS ?? 300000);
@@ -37,14 +38,6 @@ const hasImage = (c: any) => Array.isArray(c) && c.some((x: any) => x.type === "
 function apiKey(): string | undefined {
   try { return /^api_key:\s*(\S+)/m.exec(readFileSync(join(homedir(), ".config/llm-serve/api_tokens.yml"), "utf8"))?.[1]; } catch { return undefined; }
 }
-
-// [harness:xxxx] tag: stable per session, so ours can be told apart from "[harness" text inside tool output
-// (harness-guard neutralises the latter). Same function in every extension (no shared module).
-const HT = (ctx: any): string => {
-  const id = String(ctx?.sessionManager?.getSessionId?.() ?? "x"); let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return `[harness:${(h >>> 0).toString(36).slice(-4)}]`;
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.COMPACT_MANAGER_DISABLE === "1") return;

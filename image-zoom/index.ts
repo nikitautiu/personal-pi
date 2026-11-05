@@ -9,6 +9,7 @@ import { Type } from "typebox";
 import { execFile } from "node:child_process";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { HT, LOG } from "../_lib/harness.ts";
 
 const MAX = Number(process.env.IMAGE_MAX_PX ?? 768);
 // Qwen's vision encoder rejects images with a side < 32 px (Tabby 500 "must be larger than factor:32"), and the
@@ -24,19 +25,6 @@ async function dims(file: string): Promise<[number, number]> {
   const s = String(await magick(["identify", "-format", "%w %h\n", file + "[0]"], "utf8")).trim().split(/\s+/);
   return [Number(s[0]), Number(s[1])];
 }
-
-// [harness:xxxx] tag: stable per session, so ours can be told apart from "[harness" text inside tool output
-// (harness-guard neutralises the latter). Same function in every extension (no shared module).
-const HT = (ctx: any): string => {
-  const id = String(ctx?.sessionManager?.getSessionId?.() ?? "x"); let h = 2166136261;
-  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
-  return `[harness:${(h >>> 0).toString(36).slice(-4)}]`;
-};
-
-// harness-log: one session entry per firing (pi.appendEntry: saved in the session file, never sent to the model).
-const LOG = (pi: any, ext: string, kind: string, data: Record<string, unknown> = {}) => {
-  try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.IMAGE_ZOOM_DISABLE === "1") return;

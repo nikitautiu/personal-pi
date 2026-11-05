@@ -3,13 +3,9 @@
 // Qwen Code ships this kind of detector OFF by default (false positives) - here it's on for testing; set
 // LOOP_BREAKER_DISABLE=1 to turn off. Notifies; never resends anything. Env: LOOP_BREAKER_REPEATS (3).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { LOG } from "../_lib/harness.ts";
 
 const WIN = 80, REPEATS = Number(process.env.LOOP_BREAKER_REPEATS ?? 3), MIN_CHARS = 1500;
-
-// harness-log: one session entry per firing (pi.appendEntry: saved in the session file, never sent to the model).
-const LOG = (pi: any, ext: string, kind: string, data: Record<string, unknown> = {}) => {
-  try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
-};
 
 export default function (pi: ExtensionAPI) {
   if (process.env.LOOP_BREAKER_DISABLE === "1") return;
