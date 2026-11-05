@@ -50,7 +50,7 @@ test("interactive choices: session / project / everywhere saved to the global se
   const { h, S } = await run("inter.json");
   const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
   assert.equal(g.theme, "x", "other settings kept");
-  assert.deepEqual(g.guard.projects[S + "proj"], { bash: { "rm -rf build": "allow" } });
+  assert.deepEqual(g.guard.projects[S + "proj"], { bash: { rm: "allow" } });   // the label's rule, not the exact command
   assert.equal(g.guard.rules.bash.mv, "allow");
   assert.ok(h.logsOf("pi-guard", "decision").length >= 3);
 });
@@ -69,4 +69,40 @@ test("regression: in a background agent (PI_GUARD_NO_ASK) typed !commands and /g
     const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
     assert.notEqual(g.guard.enabled, false);
   } finally { process.env.HOME = prev.HOME; if (prev.NO === undefined) delete process.env.PI_GUARD_NO_ASK; else process.env.PI_GUARD_NO_ASK = prev.NO; }
+});
+
+test("regression: 'allow for session / in project' stores what the label says (command, or command + subcommand)", async () => {
+  const S = fakeHome();
+  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+  const prev = process.env.HOME; process.env.HOME = S + "home";
+  let editorText = "";
+  const ctx = (choice) => h.ctx({ cwd: S + "proj", hasUI: true, ui: { custom: async () => choice,
+    editor: async (_t, pre) => { editorText = pre; return pre; }, confirm: async () => false, notify() {} } });
+  const quiet = h.ctx({ cwd: S + "proj", hasUI: false });
+  try {
+    // session: the label says "curl", so later curls to other URLs pass without asking
+    assert.equal((await h.toolCall("bash", { command: "curl -s -A 'X/1.0' https://example.com/a" }, ctx("Temporarily allow curl (this session only)"))).block, undefined);
+    assert.match(editorText, /^curl\n# exact command instead: curl -s -A X\/1.0 https:\/\/example.com\/a$/m);
+    assert.equal((await h.toolCall("bash", { command: "curl https://example.org/other" }, quiet)).block, undefined);
+    // project: git push -> "git push" only; other git writes still ask
+    assert.equal((await h.toolCall("bash", { command: "git push origin feature-x" }, ctx("Always allow git push in this project"))).block, undefined);
+    assert.match(editorText, /^git push$/m);
+    assert.equal((await h.toolCall("bash", { command: "git push" }, quiet)).block, undefined);
+    assert.ok((await h.toolCall("bash", { command: "git reset --hard HEAD~1" }, quiet)).block, "reset still asks");
+    const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+    assert.deepEqual(g.guard.projects[S + "proj"], { bash: { "git push": "allow" } });
+  } finally { process.env.HOME = prev; }
+});
+
+test("regression: commented lines in the approval editor are ignored; an uncommented exact command is saved as is", async () => {
+  const S = fakeHome();
+  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+  const prev = process.env.HOME; process.env.HOME = S + "home";
+  try {
+    const c = h.ctx({ cwd: S + "proj", hasUI: true, ui: { custom: async () => "Always allow curl in this project",
+      editor: async () => "# curl\ncurl -s https://example.com/a\n", confirm: async () => false, notify() {} } });
+    await h.toolCall("bash", { command: "curl -s https://example.com/a" }, c);
+    const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+    assert.deepEqual(g.guard.projects[S + "proj"], { bash: { "curl -s https://example.com/a": "allow" } });
+  } finally { process.env.HOME = prev; }
 });

@@ -488,9 +488,8 @@ async function runApprovalLoop(
 		const unauthorized = Array.from(
 			new Set([...unauthorizedCommands, ...unauthorizedRedirects]),
 		);
-		const commandNames = Array.from(
-			new Set(unauthorizedCommands.map(getCommandName)),
-		);
+		// LOCAL PATCH 0010: the label names the rule that will be saved (see ruleFor)
+		const commandNames = Array.from(new Set(unauthorizedCommands.map(ruleFor)));
 		const writeTargets = getOutputRedirectTargets(unauthorizedRedirects);
 		const choices = buildBashApprovalChoices(commandNames, writeTargets);
 		const commandLabels = commandNames.length > 0 ? choices.slice(1, 4) : [];
@@ -597,12 +596,28 @@ async function handleWriteChoice(
 	return true;
 }
 
+// LOCAL PATCH 0010: "allow for this session / in this project / everywhere" saved the exact command (every URL and
+// flag), so the next call with other arguments asked again although the label said "allow curl". The editor is now
+// prefilled with what the label says: the command, or command + subcommand for tools with subcommands (git push,
+// npm install, docker run ...), so allowing "git push" doesn't allow "git reset". The exact command follows as a
+// comment; uncomment it (and delete the line above) for a narrow rule. Lines starting with # are ignored.
+const SUBCOMMAND_TOOLS = new Set([
+	"git", "npm", "pnpm", "yarn", "bun", "npx", "cargo", "go", "docker", "podman", "kubectl", "systemctl",
+	"pip", "pip3", "uv", "gh", "apt", "brew", "poetry", "dotnet", "terraform", "helm", "conda", "rustup", "deno",
+]);
+export function ruleFor(cmd: CommandRef): string {
+	const name = getCommandName(cmd);
+	const first = getCommandArgs(cmd)[0];
+	return SUBCOMMAND_TOOLS.has(name) && first && !first.startsWith("-") ? `${name} ${first}` : name;
+}
+
 async function openCommandEditor(
 	unauthorizedCommands: CommandRef[],
 	ctx: ExtensionContext,
 	title: string,
 ): Promise<string[] | undefined> {
-	const prefillLines = Array.from(
+	const rules = Array.from(new Set(unauthorizedCommands.map(ruleFor)));
+	const exact = Array.from(
 		new Set(
 			unauthorizedCommands.map((cmd) => {
 				const name = getCommandName(cmd);
@@ -610,7 +625,8 @@ async function openCommandEditor(
 				return args.length > 0 ? `${name} ${args.join(" ")}` : name;
 			}),
 		),
-	).join("\n");
+	).filter((e) => !rules.includes(e));
+	const prefillLines = [...rules, ...exact.map((e) => `# exact command instead: ${e}`)].join("\n");
 
 	const result = await ctx.ui.editor(title, prefillLines);
 
@@ -634,7 +650,7 @@ function parseEditorLines(result: string): string[] {
 			result
 				.split("\n")
 				.map((line) => line.trim())
-				.filter((line) => line.length > 0),
+				.filter((line) => line.length > 0 && !line.startsWith("#")),
 		),
 	);
 }
