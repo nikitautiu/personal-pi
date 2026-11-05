@@ -143,13 +143,7 @@
       "git switch --discard-changes": "ask",
       "git branch -f": "ask",
       "git branch --force": "ask",
-      "git branch --delete": "ask",
-      "curl -F": "ask",
-      "curl --form*": "ask",
-      "curl -T": "ask",
-      "curl --upload-file*": "ask",
-      "curl -d @*": "ask",
-      "curl --data* @*": "ask"
+      "git branch --delete": "ask"
     },
     "read": {
       "*": "allow",

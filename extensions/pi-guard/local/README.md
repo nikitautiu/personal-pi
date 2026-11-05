@@ -21,7 +21,6 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0008 | Paths follow pi's own rules: strip `@`, expand `~`. Before, `~/x` resolved to `<cwd>/~/x`, so `./**` allowed writes to the home directory (reviewer finding, 2026-11-05). |
 | 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
 | 0010 | "Allow for session / in project / everywhere" saves what the label says: the command (`curl`), or command + subcommand for tools like git/npm/docker (`git push`). The exact command is offered as a `#` comment line (ignored unless uncommented). Before, the exact command with all arguments was saved, so approvals never matched the next call (seen in real use: 62 one-time Allows). |
-| 0011 | The global config's specific rules (bash rules with arguments, path patterns) are re-applied after session/project approvals, so "allow curl" doesn't silence `curl -F` uploads and "allow git branch" doesn't silence `git branch -D`. Approving exactly that pattern still wins; blanket test mode keeps only the denies. Config: curl uploads (`-F`, `-T`, `--upload-file`, `-d @file`) ask. |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
 - **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
