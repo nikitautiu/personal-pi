@@ -21,7 +21,7 @@ test("payload: loop-guard and pi-guard block messages get the tag and a hint; de
   const out = await h.payload(p);
   assert.ok(out.messages[0].content.startsWith(`${TAG} Blocked by the permission guard: the user declined`));
   assert.match(out.messages[0].content, /Don't retry it or try to get the same result another way/);
-  assert.equal(out.messages[1].content, `${TAG} loop-guard: you have called the same tool`);
+  assert.equal(out.messages[1].content, `${TAG} loop-guard: you have called the same tool If you are waiting for something, run it in the background instead (wait-and-watch skill).`);
   assert.deepEqual(await h.payload(p), out);
 });
 

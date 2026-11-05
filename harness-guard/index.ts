@@ -29,7 +29,7 @@ export function quoteForeign(text: string, tag: string): string {
 function guardNote(t: string, tag: string): string | null {
   const g = GUARD_RE.exec(t);
   if (g) return `${tag} Blocked by the permission guard: ${GUARD[g[1]] ?? `${g[1]}. ${NO_WORKAROUND} continue with non-destructive steps, or ask the user.`}`;
-  if (LOOP_RE.test(t)) return `${tag} ${t}`;
+  if (LOOP_RE.test(t)) return `${tag} ${t} If you are waiting for something, run it in the background instead (wait-and-watch skill).`;
   return null;
 }
 function errorCallIds(ctx: any): Set<string> {
