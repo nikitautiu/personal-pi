@@ -112,7 +112,7 @@ echo "installed config into $AGENT (server: $BASE_URL)"
 echo "installing packages (pi update --extensions)..."
 pi update --extensions </dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
 for d in "$HERE"/pi-ext/npm-patches/*/; do
-  "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied (package missing or another version)" >&2
+  PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied (package missing or another version)" >&2
 done
 
 echo "testing $BASE_URL ..."
