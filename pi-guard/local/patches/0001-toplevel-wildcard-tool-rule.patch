@@ -1,0 +1,17 @@
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-05 10:41:42.910089849 +0100
++++ b/src/index.ts	2026-11-05 10:41:42.910674768 +0100
+@@ -58,8 +58,12 @@
+ 	ctx: ExtensionContext,
+ 	context: GuardContext,
+ ): Promise<{ block: true; reason: string } | undefined> {
++	// LOCAL PATCH 0001: a top-level "*" entry is the rule for tools without their own entry
++	// (the README documents it; upstream 1.6.0 ignored it, so every unlisted tool asked).
+ 	const toolRules =
+-		typeof effectiveRules === "object" ? effectiveRules[tool] : effectiveRules;
++		typeof effectiveRules === "object"
++			? (effectiveRules[tool] ?? effectiveRules["*"])
++			: effectiveRules;
+ 
+ 	let action: Action = "ask";
+ 	if (typeof toolRules !== "object") {

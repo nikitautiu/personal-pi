@@ -1,0 +1,81 @@
+diff --color -ruN a/src/extract.ts b/src/extract.ts
+--- a/src/extract.ts	2026-11-05 10:41:42.931027202 +0100
++++ b/src/extract.ts	2026-11-05 10:41:42.931626662 +0100
+@@ -300,12 +300,23 @@
+ 	ctx: ExtractCtx,
+ ) {
+ 	switch (node.type) {
+-		case "Statement":
++		case "Statement": {
++			const start = commands.length;
+ 			collectNode(node.command, source, commands, groupId, ctx);
++			// LOCAL PATCH 0004: redirects on a compound command ({ ...; } > f, ( ... ) >> f, loops) sit on the
++			// Statement; copy them onto every command inside so the write check sees them (upstream: unchecked).
++			if (node.redirects.length > 0) {
++				for (let i = start; i < commands.length; i++) {
++					const c = commands[i];
++					if (c && !node.redirects.every((r) => c.node.redirects.includes(r)))
++						c.node = { ...c.node, redirects: [...c.node.redirects, ...node.redirects] };
++				}
++			}
+ 			for (const redirect of node.redirects) {
+ 				collectRedirect(redirect, source, commands, groupId, ctx);
+ 			}
+ 			return;
++		}
+ 
+ 		case "Command":
+ 			collectCommand(node, source, commands, groupId, ctx);
+@@ -395,7 +406,8 @@
+ 	groupId: number,
+ 	ctx: ExtractCtx,
+ ) {
+-	if (node.name || node.prefix.length > 0) {
++	// LOCAL PATCH 0004: also a bare redirect ("> f" truncates f), so its target is checked as a write.
++	if (node.name || node.prefix.length > 0 || node.redirects.length > 0) {
+ 		const parentGroup = ctx.groupParents.get(groupId);
+ 		commands.push({
+ 			node,
+diff --color -ruN a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-11-05 10:41:42.931042115 +0100
++++ b/src/handlers.ts	2026-11-05 10:41:42.931642435 +0100
+@@ -274,6 +274,13 @@
+ 	writeRules: Record<string, Action>,
+ 	cwd: string,
+ ): CommandRef[] {
++	// LOCAL PATCH 0004: a target with $VAR / `..` can't be resolved here, and after cd/pushd a relative
++	// target isn't relative to cwd any more: both always ask (upstream matched them as cwd-relative paths).
++	const moved = allCommands.some((c) =>
++		["cd", "pushd", "popd"].includes(getCommandName(c)),
++	);
++	const unresolvable = (t: string) =>
++		/[$`]/.test(t) || (moved && !t.startsWith("/") && !t.startsWith("~"));
+ 	return allCommands.filter((cmd) =>
+ 		cmd.node.redirects.some(
+ 			(redirect) =>
+@@ -282,11 +289,12 @@
+ 					redirect.target?.value ?? redirect.target?.text,
+ 				) &&
+ 				redirect.target &&
+-				resolveGlobAction(
+-					redirect.target.value ?? redirect.target.text,
+-					writeRules,
+-					cwd,
+-				) !== "allow",
++				(unresolvable(redirect.target.value ?? redirect.target.text) ||
++					resolveGlobAction(
++						redirect.target.value ?? redirect.target.text,
++						writeRules,
++						cwd,
++					) !== "allow"),
+ 		),
+ 	);
+ }
+@@ -348,6 +356,7 @@
+ 	const unauthorized: CommandRef[] = [];
+ 	for (const cmd of allCommands) {
+ 		if (isBareAssignment(cmd)) continue;
++		if (!cmd.node.name) continue; // LOCAL PATCH 0004: bare redirect: only its target is checked
+ 		const name = getCommandName(cmd);
+ 		const args = getCommandArgs(cmd);
+ 		if (

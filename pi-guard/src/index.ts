@@ -1,0 +1,410 @@
+import type {
+	ExtensionAPI,
+	ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import type { GuardContext } from "./commands.ts";
+import { handleGuardCommand, parseGuardArgs } from "./commands.ts";
+import {
+	buildEffectiveRules,
+	loadConfig,
+	loadProjectConfig,
+	projectRoot,
+	saveConfig,
+	savedProjectRules,
+} from "./config.ts";
+import {
+	handleBashTool,
+	handleExactTool,
+	handleGlobTool,
+	handleInteractiveApproval,
+	canAsk,
+	setDecisionLog,
+} from "./handlers.ts";
+import type {
+	Action,
+	Matchers,
+	Rules,
+	ToolCallInput,
+	ToolRules,
+} from "./types.ts";
+
+const block = (reason: string): { block: true; reason: string } => ({
+	block: true,
+	reason: `[Blocked by pi-guard: ${reason}]`,
+});
+
+export { parseGuardArgs };
+
+/** LOCAL PATCH 0002: where an "always allow" goes. */
+export type SaveScope = "project" | "user";
+
+function getEffectiveRulesForEvent(
+	userRules: Rules,
+	projectRules: Rules[],
+	envRules: Rules | undefined,
+	context: GuardContext,
+): Rules {
+	const profiles = context.config.profiles ?? {};
+	const profileRules = context.activeProfile
+		? profiles[context.activeProfile]
+		: undefined;
+	return buildEffectiveRules(
+		userRules,
+		projectRules,
+		envRules,
+		profileRules,
+		context.sessionRules,
+	);
+}
+
+async function handleToolCall(
+	pi: ExtensionAPI,
+	tool: string,
+	input: ToolCallInput,
+	effectiveRules: Rules,
+	ctx: ExtensionContext,
+	context: GuardContext,
+): Promise<{ block: true; reason: string } | undefined> {
+	// LOCAL PATCH 0001: a top-level "*" entry is the rule for tools without their own entry
+	// (the README documents it; upstream 1.6.0 ignored it, so every unlisted tool asked).
+	const toolRules =
+		typeof effectiveRules === "object"
+			? (effectiveRules[tool] ?? effectiveRules["*"])
+			: effectiveRules;
+
+	let action: Action = "ask";
+	if (typeof toolRules !== "object") {
+		action = toolRules ?? "ask";
+	} else {
+		return handleMatchedTool(
+			pi,
+			tool,
+			input,
+			toolRules,
+			effectiveRules,
+			ctx,
+			context,
+		);
+	}
+
+	const onSave = (scope: SaveScope) =>
+		saveToolRule(tool, context, scope, ctx.cwd);
+	return applyToolAction(
+		pi,
+		tool,
+		input,
+		action,
+		ctx,
+		context.sessionRules,
+		onSave,
+	);
+}
+
+async function handleMatchedTool(
+	pi: ExtensionAPI,
+	tool: string,
+	input: ToolCallInput,
+	toolRules: Record<string, Action>,
+	effectiveRules: Rules,
+	ctx: ExtensionContext,
+	context: GuardContext,
+): Promise<{ block: true; reason: string } | undefined> {
+	const matchers: Matchers | undefined = context.config.matchers;
+	const matcher = matchers?.[tool];
+	if (!matcher) {
+		const action = toolRules["*"] ?? "ask";
+		const onSave = (scope: SaveScope) =>
+			saveToolRule(tool, context, scope, ctx.cwd);
+		return applyToolAction(
+			pi,
+			tool,
+			input,
+			action,
+			ctx,
+			context.sessionRules,
+			onSave,
+		);
+	}
+
+	const value = input[matcher.param];
+	if (typeof value !== "string" || value.trim() === "") return;
+
+	switch (matcher.type) {
+		case "bash": {
+			const writeRules =
+				effectiveRules && typeof effectiveRules === "object"
+					? effectiveRules.write
+					: undefined;
+			const resolvedWriteRules =
+				typeof writeRules === "object"
+					? writeRules
+					: { "*": writeRules ?? "ask" };
+			return handleBashTool(
+				pi,
+				tool,
+				value,
+				toolRules,
+				resolvedWriteRules,
+				ctx,
+				context.sessionRules,
+				(patterns, scope) =>
+					saveBashRules(tool, patterns, context, scope, ctx.cwd),
+				(patterns, scope) => saveWriteRules(patterns, context, scope, ctx.cwd),
+			);
+		}
+		case "glob":
+			return handleGlobTool(
+				pi,
+				tool,
+				value,
+				toolRules,
+				ctx,
+				context.sessionRules,
+			);
+		case "exact":
+			return handleExactTool(
+				pi,
+				tool,
+				value,
+				toolRules,
+				ctx,
+				context.sessionRules,
+				input,
+			);
+	}
+}
+
+// LOCAL PATCH 0002: saves go to guard.rules ("everywhere", upstream) or guard.projects[<project root>]
+// ("in this project"; kept in the global settings.json, so a repo can't ship its own approvals).
+async function saveRules(
+	context: GuardContext,
+	scope: SaveScope,
+	cwd: string,
+	update: (rules: Record<string, ToolRules>) => void,
+) {
+	if (scope === "project") {
+		const root = projectRoot(cwd);
+		const projects = { ...(context.config.projects ?? {}) };
+		const cur = projects[root];
+		const rules: Record<string, ToolRules> =
+			cur && typeof cur === "object" ? { ...cur } : {};
+		update(rules);
+		projects[root] = rules;
+		context.config.projects = projects;
+	} else {
+		const cur = context.config.rules;
+		const rules: Record<string, ToolRules> =
+			typeof cur === "string" ? {} : { ...cur };
+		update(rules);
+		context.config.rules = rules;
+	}
+	await saveConfig(context.config);
+}
+
+async function saveToolRule(
+	tool: string,
+	context: GuardContext,
+	scope: SaveScope,
+	cwd: string,
+) {
+	await saveRules(context, scope, cwd, (rules) => {
+		rules[tool] = "allow";
+	});
+}
+
+async function saveBashRules(
+	tool: string,
+	patterns: string[],
+	context: GuardContext,
+	scope: SaveScope,
+	cwd: string,
+) {
+	await saveRules(context, scope, cwd, (rules) => {
+		const toolRules: Record<string, Action> =
+			rules[tool] && typeof rules[tool] === "object"
+				? { ...(rules[tool] as Record<string, Action>) }
+				: {};
+		for (const pattern of patterns) toolRules[pattern] = "allow";
+		rules[tool] = toolRules;
+	});
+}
+
+async function saveWriteRules(
+	patterns: string[],
+	context: GuardContext,
+	scope: SaveScope,
+	cwd: string,
+) {
+	await saveRules(context, scope, cwd, (rules) => {
+		const writeRules: Record<string, Action> =
+			rules.write && typeof rules.write === "object"
+				? { ...(rules.write as Record<string, Action>) }
+				: scope === "user"
+					? { "*": "ask" }
+					: {};
+		for (const pattern of patterns) writeRules[pattern] = "allow";
+		rules.write = writeRules;
+	});
+}
+
+async function applyToolAction(
+	pi: ExtensionAPI,
+	tool: string,
+	input: ToolCallInput,
+	action: Action,
+	ctx: ExtensionContext,
+	sessionRules: Record<string, Record<string, Action>>,
+	onSave?: (scope: SaveScope) => Promise<void>,
+): Promise<{ block: true; reason: string } | undefined> {
+	if (action === "allow") return;
+	if (action === "deny") return block("Security policy");
+	if (!canAsk(ctx)) return block("No interactive session available");
+	return handleInteractiveApproval(pi, tool, input, ctx, sessionRules, onSave);
+}
+
+export default function (pi: ExtensionAPI) {
+	// Load all static config once at startup
+	// LOCAL PATCH 0005: decisions and blocks -> session entries (customType harness-log, ext pi-guard), read
+	// by ~/models/bench/sessionstats.py. pi.appendEntry is saved in the session file, never sent to the model.
+	const LOG = (kind: string, data: Record<string, unknown>) => {
+		try {
+			pi.appendEntry("harness-log", {
+				ext: "pi-guard",
+				...data,
+				kind,
+				at: new Date().toISOString(),
+			});
+		} catch {}
+	};
+	setDecisionLog((d) => LOG(String(d.kind ?? "decision"), d));
+
+	const loaded = loadConfig();
+	const envRules: Rules | undefined = loaded.envRules;
+	if (loaded.warning) console.warn(`[pi-guard] ${loaded.warning}`);
+
+	// LOCAL PATCH 0002: project rules per call, for the session's cwd. The repo's own .pi/settings.json
+	// counts only when pi trusts the project (pi's trust prompt); upstream read it unconditionally at
+	// startup. Approvals saved "in this project" (global settings.json) apply after it.
+	const repoRules = new Map<string, Rules | undefined>();
+	const projectLayers = (ctx: ExtensionContext): Rules[] => {
+		const layers = savedProjectRules(context.config, ctx.cwd);
+		let trusted = false;
+		try {
+			trusted = ctx.isProjectTrusted();
+		} catch {}
+		if (!trusted) return layers;
+		if (!repoRules.has(ctx.cwd)) {
+			const r = loadProjectConfig(ctx.cwd);
+			if (r?.warning) console.warn(`[pi-guard] ${r.warning}`);
+			repoRules.set(ctx.cwd, r?.config.rules);
+		}
+		const repo = repoRules.get(ctx.cwd);
+		return repo === undefined ? layers : [repo, ...layers];
+	};
+
+	const inheritedProfile =
+		process.env.PI_GUARD_PROFILE &&
+		process.env.PI_GUARD_PROFILE in (loaded.config.profiles ?? {})
+			? process.env.PI_GUARD_PROFILE
+			: undefined;
+	const context: GuardContext = {
+		config: loaded.config,
+		activeProfile: inheritedProfile,
+		sessionRules: {},
+		setActiveProfile: (profile) => {
+			if (profile) {
+				process.env.PI_GUARD_PROFILE = profile;
+			} else {
+				delete process.env.PI_GUARD_PROFILE;
+			}
+		},
+	};
+
+	// Register shortcut commands
+	const shortcuts = context.config.shortcuts ?? {};
+	for (const [shortcut, subcommand] of Object.entries(shortcuts)) {
+		if (!subcommand) continue;
+		pi.registerCommand(shortcut, {
+			description: `pi-guard shortcut: ${subcommand}`,
+			handler: async (_args, ctx) => {
+				const { action, target } = parseGuardArgs(subcommand);
+				const result = await handleGuardCommand(
+					action,
+					target,
+					context,
+					ctx.cwd,
+					ctx.isProjectTrusted(),
+				);
+				ctx.ui.notify(result.message, result.type);
+			},
+		});
+	}
+
+	// Settings Management Command
+	pi.registerCommand("guard", {
+		description: "Manage pi-guard security settings",
+		handler: async (args, ctx) => {
+			const { action, target } = parseGuardArgs(args);
+			const result = await handleGuardCommand(
+				action,
+				target,
+				context,
+				ctx.cwd,
+				ctx.isProjectTrusted(),
+			);
+			ctx.ui.notify(result.message, result.type);
+		},
+	});
+
+	// Clear stale blocked indicators when reopening a session after an interrupted prompt.
+	pi.on("session_start", () => {
+		pi.events.emit("herdr:blocked", { active: false });
+	});
+
+	// The core interception hook
+	pi.on("tool_call", async (event, ctx) => {
+		if (!context.config.enabled) return;
+
+		// LOCAL PATCH 0003: protected text (secret file names/dirs) anywhere in the call is refused, whatever
+		// the command (cat, python -c, rg, interactive_shell ...). write/edit: only the path counts, so
+		// editing a script that mentions such a file still works.
+		const deny = context.config.denyText ?? [];
+		if (deny.length > 0) {
+			const inp = event.input as ToolCallInput;
+			const hay =
+				event.toolName === "write" || event.toolName === "edit"
+					? String(inp.path ?? "")
+					: JSON.stringify(inp ?? {});
+			const hit = deny.find((t) => t && hay.includes(t));
+			if (hit) {
+				LOG("block", { tool: event.toolName, reason: "Protected path", hit });
+				return block("Protected path");
+			}
+		}
+
+		const effectiveRules = getEffectiveRulesForEvent(
+			context.config.rules,
+			projectLayers(ctx),
+			envRules,
+			context,
+		);
+
+		const result = await handleToolCall(
+			pi,
+			event.toolName,
+			event.input as ToolCallInput,
+			effectiveRules,
+			ctx,
+			context,
+		);
+		if (result?.block) {
+			const inp = event.input as ToolCallInput;
+			LOG("block", {
+				tool: event.toolName,
+				reason: result.reason,
+				what: String(inp.command ?? inp.path ?? "").slice(0, 300),
+			});
+		}
+		return result;
+	});
+}

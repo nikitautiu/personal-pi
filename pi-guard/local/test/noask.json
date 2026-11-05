@@ -1,0 +1,18 @@
+[
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "No interactive session available",
+  "ui": "Allow",
+  "dialogs": 0
+ },
+ {
+  "input": {
+   "command": "ls"
+  },
+  "want": "ALLOW",
+  "ui": "Allow",
+  "dialogs": 0
+ }
+]

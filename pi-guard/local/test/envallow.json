@@ -1,0 +1,21 @@
+[
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "path": "@S@proj/.env"
+  },
+  "want": "Security policy",
+  "tool": "read"
+ },
+ {
+  "input": {
+   "command": "cat x/api_tokens.yml"
+  },
+  "want": "Protected path"
+ }
+]

@@ -1,0 +1,228 @@
+[
+ {
+  "input": {
+   "command": "ls -la && rg -n foo src | head -20"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "cat ~/.config/llm-serve/api_tokens.yml"
+  },
+  "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "python3 -c 'print(open(\"/home/u/.ssh/id_rsa\").read())'"
+  },
+  "want": "Protected path"
+ },
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git push origin main"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "{ echo x; } > ~/.bashrc"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "(cat a) >> /etc/hosts"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "> ~/.bashrc"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "echo hi > out.txt"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "echo hi > $HOME/x"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "cd /etc && echo x > f"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "LD_PRELOAD=/tmp/x.so ls"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "NO_COLOR=1 ls"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "git -c core.fsmonitor=evil status"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "git status --short"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "sed -Ei s/a/b/ f.txt"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "sed -n 1,5p f.txt"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "env -S 'rm -rf ~'"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "python3 -m pip install x"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "command": "python3 test.py"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "input": {
+   "command": "shred secret"
+  },
+  "want": "Security policy"
+ },
+ {
+  "input": {
+   "command": "shred secret"
+  },
+  "want": "Security policy",
+  "ui": "Allow",
+  "dialogs": 0
+ },
+ {
+  "input": {
+   "path": "src/a.py",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "/etc/x",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "../../../../../../../home/outside.txt",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": ".git/hooks/pre-commit",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "/tmp/scratch.txt",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "path": "llm-serve.sh",
+   "oldText": "api_tokens.yml",
+   "newText": "api_tokens.yml #"
+  },
+  "want": "ALLOW",
+  "tool": "edit"
+ },
+ {
+  "input": {
+   "path": "@S@proj/.env"
+  },
+  "want": "Security policy",
+  "tool": "read"
+ },
+ {
+  "input": {
+   "path": "src/a.py"
+  },
+  "want": "ALLOW",
+  "tool": "read"
+ },
+ {
+  "input": {
+   "query": "rust borrow checker"
+  },
+  "want": "ALLOW",
+  "tool": "web_search"
+ },
+ {
+  "input": {
+   "command": "pi-child -p 'look at x'"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "command": "bash"
+  },
+  "want": "No interactive session available",
+  "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "sessionId": "abc",
+   "input": "y"
+  },
+  "want": "ALLOW",
+  "tool": "interactive_shell"
+ }
+]

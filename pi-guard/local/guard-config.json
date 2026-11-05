@@ -1,0 +1,174 @@
+{
+  "enabled": true,
+  "matchers": {
+    "bash": {
+      "param": "command",
+      "type": "bash"
+    },
+    "read": {
+      "param": "path",
+      "type": "glob"
+    },
+    "write": {
+      "param": "path",
+      "type": "glob"
+    },
+    "edit": {
+      "param": "path",
+      "type": "glob"
+    },
+    "grep": {
+      "param": "path",
+      "type": "glob"
+    },
+    "find": {
+      "param": "path",
+      "type": "glob"
+    },
+    "ls": {
+      "param": "path",
+      "type": "glob"
+    },
+    "interactive_shell": {
+      "param": "command",
+      "type": "bash"
+    }
+  },
+  "denyText": [
+    "api_tokens.yml",
+    "pi-local-llm/api_key",
+    ".pi/agent/auth.json",
+    ".ssh",
+    ".gnupg",
+    ".git-credentials",
+    ".netrc",
+    "gh/hosts.yml",
+    ".aws/credentials",
+    ".claude/.credentials.json",
+    ".config/anthropic",
+    "kwalletd"
+  ],
+  "rules": {
+    "*": "allow",
+    "bash": {
+      "*": "ask",
+      "python": "allow",
+      "python3": "allow",
+      "pytest": "allow",
+      "uv run": "allow",
+      "node": "allow",
+      "npm test": "allow",
+      "npm run": "allow",
+      "npx tsc": "allow",
+      "make": "allow",
+      "cargo build": "allow",
+      "cargo test": "allow",
+      "cargo check": "allow",
+      "cargo clippy": "allow",
+      "cargo run": "allow",
+      "cargo fmt": "allow",
+      "go build": "allow",
+      "go test": "allow",
+      "go vet": "allow",
+      "go run": "allow",
+      "mkdir": "allow",
+      "touch": "allow",
+      "diff": "allow",
+      "cmp": "allow",
+      "tree": "allow",
+      "du": "allow",
+      "df": "allow",
+      "free": "allow",
+      "ps": "allow",
+      "pgrep": "allow",
+      "nvidia-smi": "allow",
+      "awk": "allow",
+      "printf": "allow",
+      "sleep": "allow",
+      "git add": "allow",
+      "git stash": "allow",
+      "git switch": "allow",
+      "git branch": "allow",
+      "git checkout -b": "allow",
+      "git remote -v": "allow",
+      "git config --get": "allow",
+      "systemctl --user status": "allow",
+      "journalctl --user": "allow",
+      "pi-local": "allow",
+      "pi-child": "allow",
+      "python -m pip": "ask",
+      "python3 -m pip": "ask",
+      "uv pip": "ask",
+      "uv add": "ask",
+      "git -c": "ask",
+      "git --config-env*": "ask",
+      "git clean": "ask",
+      "git branch -D": "ask",
+      "git branch -d": "ask",
+      "git branch -m": "ask",
+      "git branch -M": "ask",
+      "git diff --output*": "ask",
+      "git stash drop": "ask",
+      "git stash clear": "ask",
+      "rg --pre*": "ask",
+      "find -delete": "ask",
+      "find -fprint*": "ask",
+      "find -fls": "ask",
+      "sort -o*": "ask",
+      "sort --output*": "ask",
+      "shuf -o*": "ask",
+      "yq -i*": "ask",
+      "sed -*i*": "ask",
+      "env -S*": "ask",
+      "env --split-string*": "ask",
+      "gh pr close": "ask",
+      "gh pr merge": "ask",
+      "gh issue close": "ask"
+    },
+    "read": {
+      "*": "allow",
+      "**/.env": "deny",
+      "**/.env.local": "deny",
+      "**/.env.*.local": "deny",
+      "**/.env.production": "deny",
+      "**/*.pem": "deny",
+      "**/id_rsa*": "deny",
+      "**/id_ed25519*": "deny",
+      "**/id_ecdsa*": "deny"
+    },
+    "write": {
+      "*": "ask",
+      "./**": "allow",
+      "/tmp/**": "allow",
+      "/dev/null": "allow",
+      "**/.git/**": "ask",
+      "**/.pi/**": "ask",
+      "~/.pi/**": "ask",
+      "~/.config/**": "ask",
+      "~/bin/**": "ask",
+      "**/.bashrc": "ask",
+      "**/.zshrc": "ask",
+      "**/.profile": "ask",
+      "~/.config/fish/**": "ask"
+    },
+    "edit": {
+      "*": "ask",
+      "./**": "allow",
+      "/tmp/**": "allow",
+      "**/.git/**": "ask",
+      "**/.pi/**": "ask",
+      "~/.pi/**": "ask",
+      "~/.config/**": "ask",
+      "~/bin/**": "ask",
+      "**/.bashrc": "ask",
+      "**/.zshrc": "ask",
+      "**/.profile": "ask",
+      "~/.config/fish/**": "ask"
+    },
+    "interactive_shell": {
+      "*": "ask",
+      "pi-local": "allow",
+      "pi-child": "allow"
+    }
+  }
+}

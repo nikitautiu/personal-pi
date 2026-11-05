@@ -1,0 +1,49 @@
+[
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "ALLOW",
+  "ui": "Always allow rm in this project",
+  "dialogs": 1
+ },
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "ALLOW",
+  "dialogs": 0
+ },
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "No interactive session available",
+  "cwd": "@S@home"
+ },
+ {
+  "input": {
+   "command": "git push"
+  },
+  "want": "User rejected this invocation",
+  "ui": "Reject",
+  "dialogs": 1
+ },
+ {
+  "input": {
+   "command": "mv a b"
+  },
+  "want": "ALLOW",
+  "ui": "Permanently allow mv everywhere (save to settings.json)",
+  "edit": "mv",
+  "dialogs": 1
+ },
+ {
+  "input": {
+   "command": "mv x y"
+  },
+  "want": "ALLOW",
+  "cwd": "@S@home",
+  "dialogs": 0
+ }
+]
