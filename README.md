@@ -113,6 +113,23 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 Cross-cutting, `test/unit/invariants.test.mjs`: the stack loads together; payload rewrites are deterministic and
 append-only; every extension logs; every extension has a row above.
 
+### Conventions (how new tweaks are added)
+- **Pick the cheapest form that works**, in this order: a harness mechanism (tool shape, limit, guard) > a note at
+  the moment it matters > a user command (0 tokens until typed) > a model-invoked skill (description <= ~35 tokens;
+  the body loads on demand) > a rule line in AGENTS.md (always on, every request).
+- **Notes**: tagged `[harness:xxxx]`, appended to the newest tool result or sent as a message (never a mid-session
+  system-prompt change: prefix cache, and the Qwen template allows a system message only at the start). Each says
+  what happened and one next move. No exit cues ("report", "handoff", "fresh session") unless it really means
+  stop; no "try another way" after a block (say "don't retry or get the same result another way").
+- **Detectors**: mechanical signatures with near-zero false positives; every one has a `*_DISABLE` env and a
+  harness-log kind (`tools/sessionstats.py` counts them; `--tokens` lists never-fired extensions).
+- **Permissions**: new allow/ask rows come from `sessionstats --propose-allow` data; edit patterns yourself (no
+  approval-guessing patches in vendored pi-guard).
+- **Always-on budget**: first-request prefix ~7.7K tokens (2026-11-05, `--tokens`): rules 1.7K, skills 0.7K, pi
+  sections ~1.2K, tool schemas 4.0K (interactive_shell 1.5K). Memory adds up to ~400 when its files exist.
+- **Evidence**: items waiting for evidence are in `~/models/plans/cc-steering-backlog-2026-11-05.md` (section 4, each
+  with a countable trigger); re-score with `.claude/workflows/pi-steering-review.js` after ~10 real sessions.
+
 ## Use
 ```sh
 ./install.sh                          # settings, models, rules link, harness tag, npm patches (backup first)
