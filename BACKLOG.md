@@ -6,19 +6,11 @@ History and research notes, not kept current: `~/models/plans/tweaks-backlog.md`
 Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... = checklist J of the tweaks backlog.
 
 ## Next (approved, not built)
-- [ ] **YAML/TOML parse check** in syntax-check (PyYAML, tomllib). Reports only when the file parsed before the edit,
-      so a file that was already broken never gives a note. No INI (too loose: systemd/.desktop files would misfire).
 - [ ] **Planning bridge** (B16): an approved `/plan` is written to `.agent/plan.md` as `- [ ]` steps plus a
       "done when" line, so it comes back after a compaction like the rule-based plan. Local pi-plan patch.
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. context-guard
       already tracks mtimes.
-- [ ] **Keep interactive-shell output logs** (signal for the improvement loop). pi-interactive-shell saves a finished
-      dispatch/monitor session's full output to `~/.pi/agent/cache/interactive-shell/`, but deletes logs older than
-      24 h on the next write (not configurable). Small extension of ours: when a completion notice names a saved
-      log, copy it gzipped to `~/.pi/agent/shell-logs/` (next to the sessions; user 2026-11-05), size cap per file,
-      30 days / ~500 MB total by default (env-adjustable), plus a harness-log entry (path, session id, exit) so
-      sessionstats and reviews can find it. Interactive overlays have no file; a spawned pi has its own session file.
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
@@ -27,6 +19,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 Coding
 - Per-edit checker runs (ruff/pyright/tsc/cargo, new errors only, project tools only). Trigger: broken code reaches
   the end of a task in >= 2 sessions despite `/done-when`. Meanwhile: `/done-when ruff check . && pytest -q`.
+- YAML/TOML parse check in syntax-check (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
+  Claude Code mechanism (it only relays IDE diagnostics); syntax-check is SWE-agent's measured idea for code. Trigger:
+  a YAML/TOML file left unparseable by an edit, in >= 2 sessions.
 - B35 "I'll do X next" with no tool call, treated as unfinished. Trigger: >= 3 such final turns in unfinished tasks.
 - B17 a question gets an assessment, not an edit. Trigger: >= 2 unrequested edits after a question.
 - N-L3-4 note to use rg/read instead of bash cat/head/sed for project files. Trigger: >= 5 such reads in one session.
@@ -38,6 +33,9 @@ Planning and continuity
 - N-L4-3 todo-file workflow beyond `.agent/plan.md`. Trigger: >= 2 sessions with steps redone or dropped after a
   compaction.
 - N-L2-5 re-state top rules after compaction: likely never (rules live in the system prompt, which survives).
+- Memory over budget (parked 2026-11-05): today the newest lines are the ones cut and shared memory is loaded first.
+  Fixes: split the budget (shared <= 1/3), drop the oldest lines instead, and a `/memory-tidy` command (one model
+  turn, you approve the diff; Claude Code's "dream" on demand). Trigger: the memory over-budget notice fires.
 - B98 offline correction mining -> memory lines for you to approve. Trigger: >= 5 real sessions of 20+ turns with a
   correction or abort.
 Context and thinking
@@ -83,6 +81,7 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- (this commit) shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
 - eb19c60 ctrl+backspace deletes a word; 26cbe4b improvement-loop runbook; d87ca20 skill conventions
 - fed2d2a live tests: memory, recall, HTTP error page
 - cbf120b README conventions + prefix budget (~7.7K: rules 1.7K, skills 0.7K, tool schemas 4.0K)

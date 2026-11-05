@@ -109,6 +109,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `coding` | user commands, 0 always-on tokens: `/review [focus]` (uncommitted diff + untracked files pre-loaded, findings as `file:line - what breaks + trigger` or `(none)`, read-only), `/commit [hint]` (status/diff/log + recipe: named files, Conventional Commit, never push/--no-verify), `/done-when <cmd>\|off` (check runs before the agent stops; failure sends it back with the output tail, max 3 rounds per prompt; Claude Code's Stop-hook idea), `/memory-init` (<= 10 checked facts into `.agent/memory.md`) | `CODING_DISABLE` | coding |
 | `pi-guard` | permission prompts: allow / session / this project / everywhere; denies for secrets; children never ask | `/guard disable` | pi-guard |
 | `harness-guard` | foreign `[harness:..]` tokens -> `[quoted-harness:..]`; tags pi-guard / loop-guard blocks with a hint | `HARNESS_GUARD_DISABLE` | harness-guard |
+| `shell-archive` | pi-interactive-shell deletes its saved session output after 24 h: each new `session-*`/`snapshot-*` log is copied gzipped (mode 600) to `~/.pi/agent/shell-logs/<date>/` with a harness-log entry in the active session; 30 days / 500 MB, oldest first | `SHELL_ARCHIVE_DISABLE` | shell-archive |
 | `prefix-audit` | logs every prefix-cache break (expected = stub/compaction, else UNEXPECTED) | `PREFIX_AUDIT_DISABLE` | prefix-audit |
 
 Cross-cutting, `test/unit/invariants.test.mjs`: the stack loads together; payload rewrites are deterministic and
