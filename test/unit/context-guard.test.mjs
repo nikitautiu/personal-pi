@@ -76,3 +76,11 @@ test("regression: | head is only added to a single plain rg command", async () =
   }
   assert.equal((await h.toolCall("bash", { command: "rg -n 'a|b' src/" })).input.command, "rg -n 'a|b' src/ | head -60");
 });
+
+test("regression: context-lost for one path re-allows only that file", async () => {
+  const h = await load(["context-guard"]);
+  for (const f of ["a.py", "b.py"]) { fs.writeFileSync(path.join(h.cwd, f), "x\n"); await h.call("read", { path: f }, "x"); }
+  h.bus.emit("harness:context-lost", { paths: ["a.py"], cwd: h.cwd });
+  assert.equal((await h.toolCall("read", { path: "a.py" })).block, undefined);
+  assert.equal((await h.toolCall("read", { path: "b.py" })).block, true);
+});

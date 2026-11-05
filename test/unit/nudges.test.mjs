@@ -27,3 +27,12 @@ test("8 git inspection calls in a row -> streak note", async () => {
   for (let i = 0; i < 8; i++) last = await h.toolResult("bash", { command: "git status" }, "clean");
   assert.match(note(last), /8 git inspection calls/);
 });
+
+test("regression: after a compaction the exploration count starts over", async () => {
+  const h = await load(["nudges"]);
+  for (let i = 0; i < 11; i++) await h.toolResult("read", { path: `f${i}` }, "x");
+  h.bus.emit("harness:context-lost", { paths: "all" });
+  const notes = [];
+  for (let i = 0; i < 11; i++) notes.push(note(await h.toolResult("read", { path: `g${i}` }, "x")));
+  assert.deepEqual(notes.filter(Boolean), [], "11 + 11 reads around a compaction: no checkpoint yet");
+});

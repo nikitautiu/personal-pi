@@ -33,7 +33,7 @@ import { resolve } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { HT, LOG, normPath } from "../_lib/harness.ts";
+import { CONTEXT_LOST, HT, LOG, normPath } from "../_lib/harness.ts";
 
 // ---------------------------------------------------------------------------
 // Defaults
@@ -184,6 +184,12 @@ export default function (pi: ExtensionAPI): void {
 	// -------------------------------------------------------------------------
 	pi.events.on("context-guard:clear-cache", () => {
 		readCache.clear();
+	});
+	// Local: compaction-manager reports which read outputs were stubbed ({paths, cwd}) or "all" (compaction).
+	pi.events.on(CONTEXT_LOST, (data: unknown) => {
+		const d = data as { paths?: string[] | "all"; cwd?: string };
+		if (d.paths === "all") readCache.clear();
+		else for (const p of d.paths ?? []) readCache.delete(normPath(d.cwd ?? "", p));
 	});
 
 	// -------------------------------------------------------------------------

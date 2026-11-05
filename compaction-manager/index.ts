@@ -9,7 +9,8 @@
 // harness:finalize step (_lib), which the idle pre-warm runs too: so the pre-warm gets the same stubs AND the later
 // transforms (harness-guard's tags) as the live request, byte-identical. The set of stubbed messages is persisted with appendEntry,
 // so every later request stubs exactly the same messages (prefix stays stable). The session file keeps the
-// full outputs. After a stub event the read cache of context-guard is cleared (stubbed files may be re-read).
+// full outputs. Each stub batch emits harness:context-lost {paths, cwd} (the read paths whose output went),
+// and a compaction emits {paths: "all"}: context-guard, write-guard and nudges reset their per-file state.
 // One-time notice at HANDOFF tokens.
 // Env: COMPACT_TEST_SCALE (1; e.g. 0.1 to test), COMPACT_IDLE_MS (300000), COMPACT_KEEP_TOOL (10),
 //      COMPACT_KEEP_IMG (2), COMPACT_MIN_FREE (20000), COMPACT_HANDOFF (100000), COMPACT_MANAGER_DISABLE=1.
@@ -18,7 +19,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { FINALIZE, finalizePayload, HT } from "../_lib/harness.ts";
+import { CONTEXT_LOST, FINALIZE, finalizePayload, HT } from "../_lib/harness.ts";
 
 const SCALE = Number(process.env.COMPACT_TEST_SCALE ?? 1);
 const IDLE_MS = Number(process.env.COMPACT_IDLE_MS ?? 300000);
@@ -70,7 +71,7 @@ export default function (pi: ExtensionAPI) {
   function stubText(m: any, info: Map<string, string>, tag: string): any {
     if (m.role === "tool") {
       const t = textOf(m.content);
-      return `${tag} old output of ${info.get(m.tool_call_id) ?? "tool"} removed to save context (${t.split("\n").length} lines). Re-run it if you need it again.`;
+      return `${tag} old output of ${info.get(m.tool_call_id) ?? "tool"} removed to save context (${t.split("\n").length} lines). If you need it again, re-read the file or re-run a read-only command.`;
     }
     // image-bearing message: keep text parts, replace images
     return m.content.map((x: any) => (x.type === "image_url" ? { type: "text", text: `${tag} old image removed to save context; read the file again if needed.` } : x));
@@ -85,7 +86,7 @@ export default function (pi: ExtensionAPI) {
     return { ...p, messages };
   }
   // choose a new batch to stub; returns tokens freed (0 = nothing done)
-  function choose(p: any): number {
+  function choose(p: any, ctx: any): number {
     const msgs = p.messages;
     const tools = msgs.map((m: any, i: number) => [m, i]).filter(([m]: any) => m.role === "tool");
     const keepTool = new Set(tools.slice(-KEEP_TOOL).map(([, i]: any) => i));
@@ -101,7 +102,14 @@ export default function (pi: ExtensionAPI) {
     if (freed < MIN_FREE) return 0;
     for (const k of add) stubbed.add(k);
     pi.appendEntry(TAG, { stubbed: add, freed, at: new Date().toISOString() });
-    try { (pi as any).events?.emit?.("context-guard:clear-cache"); } catch {}
+    // which files' contents the model no longer has (read calls whose output was stubbed)
+    const readPaths = new Map<string, string>();
+    for (const m of msgs) for (const tc of m.tool_calls ?? []) {
+      if (tc.function?.name !== "read") continue;
+      try { const a = JSON.parse(tc.function.arguments ?? "{}"); if (a.path) readPaths.set(tc.id, String(a.path)); } catch {}
+    }
+    const paths = [...new Set(add.filter((k) => k.startsWith("t:")).map((k) => readPaths.get(k.slice(2))).filter(Boolean))];
+    try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths, cwd: ctx?.cwd }); } catch {}
     console.error(`[${TAG}] stubbed ${add.length} old tool outputs/images, ~${Math.round(freed / 1000)}K tokens freed`);
     return freed;
   }
@@ -118,7 +126,7 @@ export default function (pi: ExtensionAPI) {
     if (!isLocal(ctx) || !Array.isArray(event.payload?.messages)) return;
     lastRaw = event.payload; lastCtx = ctx;
     const pt = points(ctx);
-    if (forceStub || usage(ctx) >= pt.stub) { forceStub = false; choose(event.payload); }
+    if (forceStub || usage(ctx) >= pt.stub) { forceStub = false; choose(event.payload, ctx); }
     const out = apply(event.payload, ctx);
     return out === event.payload ? undefined : out;
   });
@@ -126,6 +134,9 @@ export default function (pi: ExtensionAPI) {
   // ---- idle handling -----------------------------------------------------------------------------------
   const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
   pi.on("agent_start", async () => clear());
+  pi.on("session_compact", async (_e: any, ctx: any) => {
+    try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths: "all", cwd: ctx?.cwd }); } catch {}
+  });
   pi.on("session_shutdown", async () => clear());   // /new, /handoff, /resume: no idle work on a stale ctx
   pi.on("turn_start", async () => clear());
   pi.on("turn_end", async (_e: any, ctx: any) => {
@@ -161,7 +172,7 @@ export default function (pi: ExtensionAPI) {
       ctx.compact({ customInstructions: SUMMARY, onError: (e: any) => console.error(`[${TAG}] compact failed: ${e?.message}`) });
       return;
     }
-    if (u >= pt.idleStub && lastRaw && choose(lastRaw) > 0) {
+    if (u >= pt.idleStub && lastRaw && choose(lastRaw, lastCtx) > 0) {
       // pre-warm: same payload as the next real request's prefix, 1 output token, while nobody is waiting
       const body = { ...finalizePayload(pi, lastRaw, lastCtx), max_tokens: 1, stream: false };
       delete (body as any).stream_options;

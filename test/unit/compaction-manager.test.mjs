@@ -23,8 +23,8 @@ test("below the stub point nothing changes", async () => {
 
 test("stage 1: oldest outputs stubbed with a tagged note, batch persisted, same stubs on the next request", async () => {
   const h = await load(["compaction-manager"], { env: ENV });
-  let cleared = 0;
-  h.bus.on("context-guard:clear-cache", () => cleared++);
+  let lostEvents = 0;
+  h.bus.on("harness:context-lost", () => lostEvents++);
   h.usage = 8000;
   const out = await h.payload(payload());
   const tools = out.messages.filter((m) => m.role === "tool");
@@ -35,7 +35,7 @@ test("stage 1: oldest outputs stubbed with a tagged note, batch persisted, same 
   const batch = h.entries.filter((e) => e.customType === "compaction-manager");
   assert.equal(batch.length, 1);
   assert.deepEqual(batch[0].data.stubbed, ["t:c0", "t:c1", "t:c2", "t:c3", "t:c4"]);
-  assert.equal(cleared, 1);
+  assert.equal(lostEvents, 1);
   // next request (one more tool output, still above the point): the same 5 stubs, nothing new (freed < min)
   const p2 = payload(16);
   const out2 = await h.payload(p2);
@@ -77,4 +77,17 @@ test("regression: idle pre-warm body == the live payload (stubs + harness-guard 
     assert.ok(live.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG + " old output")), "stubbed");
     assert.deepEqual(sent[0].messages, live.messages);
   } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
+
+test("regression: a stub batch announces the lost paths; compaction announces 'all'; stub text says read-only", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  const lost = [];
+  h.bus.on("harness:context-lost", (d) => lost.push(d));
+  h.usage = 8000;
+  const out = await h.payload(payload());
+  assert.deepEqual(lost[0].paths, ["f0.py", "f1.py", "f2.py", "f3.py", "f4.py"]);
+  assert.equal(lost[0].cwd, h.cwd);
+  assert.match(out.messages.find((m) => m.role === "tool").content, /If you need it again, re-read the file or re-run a read-only command\.$/);
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.equal(lost[1].paths, "all");
 });

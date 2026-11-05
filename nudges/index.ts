@@ -4,7 +4,7 @@
 // 3) git inspection streak: git status/diff/log/show x8 in a row (Qwen Code loop protection)
 // Env: NUDGE_EXPLORE (12), NUDGE_GIT (8), NUDGES_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { HT, LOG } from "../_lib/harness.ts";
+import { CONTEXT_LOST, HT, LOG } from "../_lib/harness.ts";
 
 const EXPLORE = Number(process.env.NUDGE_EXPLORE ?? 12);
 const GIT = Number(process.env.NUDGE_GIT ?? 8);
@@ -17,6 +17,8 @@ export default function (pi: ExtensionAPI) {
   let readOnly = 0, explored = false, gitStreak = 0, edits = 0;
   const passed = new Map<string, number>(); // check command -> edit counter when it passed
   pi.on("session_start", async () => { readOnly = 0; explored = false; gitStreak = 0; edits = 0; passed.clear(); });
+  // after a compaction re-reading is expected: the exploration count starts over
+  pi.events.on(CONTEXT_LOST, (d: any) => { if (d?.paths === "all") { readOnly = 0; explored = false; gitStreak = 0; } });
   pi.on("tool_result", async (event: any, ctx: any) => {
     const t = event.toolName, cmd = String(event.input?.command ?? "").trim();
     const notes: string[] = [];

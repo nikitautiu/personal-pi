@@ -21,3 +21,14 @@ test("new files are never blocked", async () => {
   const h = await load(["write-guard"]);
   assert.equal((await h.toolCall("write", { path: "new.txt", content: "x" })).block, undefined);
 });
+
+test("regression: after the read output is lost (stub/compaction) a full write is checked again", async () => {
+  const h = await load(["write-guard"]);
+  fs.writeFileSync(path.join(h.cwd, "a.txt"), "old");
+  await h.toolResult("read", { path: "a.txt" }, "old");
+  h.bus.emit("harness:context-lost", { paths: ["a.txt"], cwd: h.cwd });
+  assert.equal((await h.toolCall("write", { path: "a.txt", content: "new" })).block, true);
+  await h.toolResult("read", { path: "a.txt" }, "old");
+  h.bus.emit("harness:context-lost", { paths: "all", cwd: h.cwd });
+  assert.equal((await h.toolCall("write", { path: "a.txt", content: "new" })).block, undefined, "already warned once for this path");
+});

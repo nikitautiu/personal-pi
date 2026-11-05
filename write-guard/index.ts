@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { HT, LOG, normPath } from "../_lib/harness.ts";
+import { CONTEXT_LOST, HT, LOG, normPath } from "../_lib/harness.ts";
 
 const abs = normPath;   // pi's path rules (@, ~)
 
@@ -13,6 +13,11 @@ export default function (pi: ExtensionAPI) {
   if (process.env.WRITE_GUARD_DISABLE === "1") return;
   const known = new Set<string>(), warned = new Set<string>();
   pi.on("session_start", async () => { known.clear(); warned.clear(); });
+  // the model no longer has these files' contents (stubbed read output / compaction): check full writes again
+  pi.events.on(CONTEXT_LOST, (d: any) => {
+    if (d?.paths === "all") known.clear();
+    else for (const p of d?.paths ?? []) known.delete(abs(d.cwd ?? "", p));
+  });
   pi.on("tool_result", async (event: any, ctx: any) => {
     if (event.isError || !["read", "write", "edit"].includes(event.toolName)) return;
     const p = String(event.input?.path ?? ""); if (p) known.add(abs(ctx.cwd, p));
