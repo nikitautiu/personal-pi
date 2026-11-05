@@ -75,7 +75,7 @@ fi
 # 3. backup
 mkdir -p "$AGENT"
 BK=$AGENT/backup-$STAMP; mkdir -p "$BK"
-for f in settings.json models.json AGENTS.md web-search.json pi-prefix-cache-compaction.json interactive-shell.json; do
+for f in settings.json models.json AGENTS.md web-search.json pi-prefix-cache-compaction.json interactive-shell.json keybindings.json; do
   [ -e "$AGENT/$f" ] || [ -L "$AGENT/$f" ] && cp -P "$AGENT/$f" "$BK/" || true
 done
 echo "backup: $BK"
@@ -107,6 +107,7 @@ PY
 # 5. rules link, other config, harness tag, hooks
 ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
 cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
+cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
 if [ "$MODE" = desktop ]; then
   cp "$HERE/config/web-search.json" "$AGENT/web-search.json"
   [ -x "$HOME/bin/pi-child" ] && cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
