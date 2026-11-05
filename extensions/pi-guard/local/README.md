@@ -20,7 +20,6 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0007 | Glob patterns starting with `./` match only paths inside cwd, symlinks resolved (`./**` = in the project). Plain `**` also matches absolute paths. |
 | 0008 | Paths follow pi's own rules: strip `@`, expand `~`. Before, `~/x` resolved to `<cwd>/~/x`, so `./**` allowed writes to the home directory (reviewer finding, 2026-11-05). |
 | 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
-| 0010 | "Allow for session / in project / everywhere" saves what the label says: the command (`curl`), or command + subcommand for tools like git/npm/docker (`git push`). The exact command is offered as a `#` comment line (ignored unless uncommented). Before, the exact command with all arguments was saved, so approvals never matched the next call (seen in real use: 62 one-time Allows). |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
 - **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
