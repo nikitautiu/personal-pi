@@ -14,9 +14,12 @@ function dirs() {
 }
 const day = (t = Date.now()) => new Date(t).toLocaleDateString("sv-SE");
 
-test("new session/snapshot logs are archived gzipped (mode 600) once each, logged in the pi session", async () => {
+test("archived gzipped (mode 600) once each; indexed; logged only in the pi session that ran the shell", async () => {
   const { src, dst } = dirs();
   const h = await load(["shell-archive"]);
+  // this pi session ran shell "wild-delta" (its id is in the session's entries); "calm-reef" is a leftover
+  h.entries.push({ type: "message", message: { role: "toolResult", toolName: "interactive_shell",
+    content: [{ type: "text", text: "started, sessionId: wild-delta" }] } });
   fs.writeFileSync(path.join(src, "session-calm-reef-2026-11-05T20-00-00-000Z.log"), "build output\nFAILED test_x\n");
   fs.writeFileSync(path.join(src, "snapshot-2026-11-05T20-01-00-000Z-pid42.log"), "tail\n");
   fs.writeFileSync(path.join(src, "unrelated.txt"), "x");
@@ -26,13 +29,19 @@ test("new session/snapshot logs are archived gzipped (mode 600) once each, logge
   assert.equal(fs.statSync(out).mode & 0o777, 0o600);
   assert.ok(fs.existsSync(path.join(dst, day(), "snapshot-2026-11-05T20-01-00-000Z-pid42.log.gz")));
   assert.equal(fs.readdirSync(path.join(dst, day())).length, 2, "unrelated files ignored");
-  assert.equal(h.logsOf("shell-archive", "archived").length, 2);
-  // a later log is picked up after an interactive_shell result; already archived ones are not repeated
+  assert.equal(h.logsOf("shell-archive", "archived").length, 0, "leftovers are not logged into this session");
+  // this session's own shell finishes: archived, indexed with the pi session id, and logged here
   fs.writeFileSync(path.join(src, "session-wild-delta-2026-11-05T21-00-00-000Z.log"), "x\n");
   await h.toolResult("interactive_shell", { sessionId: "wild-delta" }, "done");
   await h.toolResult("bash", { command: "ls" }, "x");
-  assert.equal(h.logsOf("shell-archive", "archived").length, 3);
-  assert.equal(h.logsOf("shell-archive", "archived")[2].file, "session-wild-delta-2026-11-05T21-00-00-000Z.log");
+  assert.deepEqual(h.logsOf("shell-archive", "archived").map((d) => d.file), ["session-wild-delta-2026-11-05T21-00-00-000Z.log"]);
+  const idx = fs.readFileSync(path.join(dst, "index.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.equal(idx.length, 3);
+  const by = Object.fromEntries(idx.map((r) => [path.basename(r.file), r]));
+  assert.equal(by["session-calm-reef-2026-11-05T20-00-00-000Z.log.gz"].shellId, "calm-reef");
+  assert.equal(by["session-calm-reef-2026-11-05T20-00-00-000Z.log.gz"].piSession, null);
+  assert.equal(by["session-wild-delta-2026-11-05T21-00-00-000Z.log.gz"].piSession, h.sessionId);
+  assert.equal(by["snapshot-2026-11-05T20-01-00-000Z-pid42.log.gz"].shellId, null);
 });
 
 test("retention: days past SHELL_ARCHIVE_DAYS are deleted, then the oldest files over the size cap", async () => {
