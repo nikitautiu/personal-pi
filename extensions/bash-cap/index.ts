@@ -63,9 +63,9 @@ export default function (pi: ExtensionAPI) {
     let full = event.details?.fullOutputPath as string | undefined;
     if (!full) {
       const dir = join(tmpdir(), "pi-bash-cap");
-      await mkdir(dir, { recursive: true });
+      await mkdir(dir, { recursive: true, mode: 0o700 });
       full = join(dir, `${createHash("sha1").update(text).digest("hex").slice(0, 16)}.log`);
-      await writeFile(full, text);
+      await writeFile(full, text, { mode: 0o600 });   // only the user can read saved outputs
     }
     // pi may already have kept only the last part (details.truncation): number lines like the real output
     const tr = event.details?.truncation;

@@ -19,6 +19,7 @@
       "./extensions/write-guard/index.ts",
       "./extensions/context-guard/index.ts",
       "./extensions/bash-cap/index.ts",
+      "./extensions/bash-hints/index.ts",
       "./extensions/edit-hint/index.ts",
       "./extensions/syntax-check/index.ts",
       "./extensions/image-zoom/index.ts",

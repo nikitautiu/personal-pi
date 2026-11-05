@@ -47,11 +47,11 @@ export default function (pi: ExtensionAPI) {
     const long = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string" && u.content.length > limit);
     if (!long.length) return;
     const dir = join(tmpdir(), "pi-web");
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir, { recursive: true, mode: 0o700 });
     const saved: string[] = [];
     for (const u of long) {
       const file = join(dir, fileName(String(u.url ?? "page")));
-      await writeFile(file, `# ${u.title ?? u.url}\nSource: ${u.url}\n\n${u.content}`);
+      await writeFile(file, `# ${u.title ?? u.url}\nSource: ${u.url}\n\n${u.content}`, { mode: 0o600 });
       saved.push(`page shown up to ${n(limit)} of ${n(u.content.length)} chars. Full text: ${file}.`);
       LOG(pi, "web-save", "saved", { url: String(u.url).slice(0, 200), chars: u.content.length, shown: limit });
     }
