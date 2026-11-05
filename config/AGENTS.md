@@ -42,7 +42,8 @@
   commands quick (under ~30 s); if one hangs, stop it and move on.
 - Waiting (build, server, log line, file change): up to ~30 s, one blocking command, e.g.
   `timeout 30 bash -c 'until grep -q READY app.log; do sleep 1; done'`; longer: wait-and-watch skill. Never
-  `tail -f` / `watch` in bash.
+  `tail -f` / `watch` in bash. Bash without a `timeout` stops at 300 s: for longer jobs pass one, or run them in the
+  background.
 - One task per session.
 ## Memory, scratch, web, images
 - `<memory>` in your context holds what earlier sessions saved: shared preferences (`~/.pi/agent/memory.md`) and
