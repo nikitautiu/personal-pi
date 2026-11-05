@@ -32,3 +32,10 @@ test("payload rewrite is deterministic and append-only (prefix cache): request n
   assert.deepEqual(b.messages.slice(0, shared), a.messages.slice(0, shared));
   assert.ok(a.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG)), "third-party notes tagged");
 });
+
+test("every extension in the manifest writes harness-log entries (audit trail)", () => {
+  for (const e of MANIFEST) {
+    const src = fs.readFileSync(path.join(ROOT, e), "utf8");
+    assert.ok(/\bLOG\(/.test(src) || src.includes('"harness-log"'), `${e} never logs`);
+  }
+});

@@ -22,7 +22,8 @@
       "./image-zoom/index.ts",
       "./nudges/index.ts",
       "./pi-guard/src/index.ts",
-      "./harness-guard/index.ts"
+      "./harness-guard/index.ts",
+      "./prefix-audit/index.ts"
     ]
   }
 }
