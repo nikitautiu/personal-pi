@@ -1,42 +1,48 @@
 #!/usr/bin/env bash
-# Set up pi on another Linux machine to use the Qwen3.8-27B TabbyAPI server on the desktop.
+# Install this repo as the local pi setup. Clone it anywhere, run ./install.sh; after `git pull`, run it again.
 #
-#   ./install.sh [--host 192.168.10.238] [--port 8183] [--yes]
+#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote] [--yes]
 #
-# Steps:
-#   1. installs pi (curl https://pi.dev/install.sh | sh) if it is not on PATH (asks first unless --yes)
-#   2. asks for the TabbyAPI api_key (or reads $LLM_API_KEY) and stores it in
-#      ~/.config/pi-local-llm/api_key (mode 600) - the key is never part of this bundle
-#   3. backs up any existing ~/.pi/agent config (settings, models, AGENTS.md, web-search.json,
-#      pi-prefix-cache-compaction.json, extensions/pi-plan, extensions/pi-ext)
-#   4. installs settings.json (packages + pi-guard rules; this machine's "always allow in this project" approvals are
-#      kept), models.json (pointing at the desktop), the patched pi-plan, the local rules, and the harness
-#      extensions from the pi-ext submodule (one link; its own random harness tag)
-#   5. installs the packages (pi update --extensions), re-applies the local npm patches (pi-ext/npm-patches) and
-#      tests the connection to the server
+# The repo is one pi package (package.json: extensions in load order + skills). settings.json lists it as a local
+# package ("~/<path to this repo>"), so pi loads it in place: no copies, no extension links. What it does:
+#   1. installs pi if missing (asks first unless --yes)
+#   2. backs up ~/.pi/agent config files into ~/.pi/agent/backup-<time>/
+#   3. settings.json = config/settings.json + this repo as the FIRST package (its request hooks must run before the
+#      npm packages', e.g. pi-prefix-cache-compaction captures the final request); keeps this machine's pi-guard
+#      project approvals and pi's changelog state
+#   4. models.json from config/models.json.template: server address + API key command for this machine
+#   5. ~/.pi/agent/AGENTS.md -> config/AGENTS.md (the rules; one link, edits are live), web-search.json,
+#      pi-prefix-cache-compaction.json, interactive-shell.json (desktop), harness tag, git hooks
+#   6. removes the old layout (extension/skill links, the copied pi-plan), installs packages, applies npm patches,
+#      tests the connection
+# Desktop = the machine running llm-serve (has ~/.config/llm-serve/api_tokens.yml): server 127.0.0.1, key read from
+# that file at request time, SearXNG on, /spawn children via ~/bin/pi-child. Other machines: --host, key stored once
+# in ~/.config/pi-local-llm/api_key (mode 600; asked for, or $LLM_API_KEY). No key is ever written into this repo.
 set -euo pipefail
 
-HOST=192.168.10.238
-PORT=8183
-YES=0
+HERE=$(cd "$(dirname "$0")" && pwd)
+AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
+SERVER_KEYS=$HOME/.config/llm-serve/api_tokens.yml
+HOST=""; PORT=8183; YES=0; MODE=auto
 while [ $# -gt 0 ]; do
   case $1 in
     --host) HOST=$2; shift 2 ;;
     --port) PORT=$2; shift 2 ;;
+    --desktop) MODE=desktop; shift ;;
+    --remote) MODE=remote; shift ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
-
-HERE=$(cd "$(dirname "$0")" && pwd)
-AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
-KEYDIR=$HOME/.config/pi-local-llm
-KEYFILE=$KEYDIR/api_key
+if [ "$MODE" = auto ]; then
+  if [ -z "$HOST" ] && [ -f "$SERVER_KEYS" ]; then MODE=desktop; else MODE=remote; fi
+fi
+[ "$MODE" = desktop ] && HOST=${HOST:-127.0.0.1} || HOST=${HOST:-192.168.10.238}
 BASE_URL=http://$HOST:$PORT/v1
 STAMP=$(date +%Y%m%dT%H%M%S)
-
 confirm() { [ "$YES" = 1 ] && return 0; read -r -p "$1 [y/N] " a; [[ $a =~ ^[Yy] ]]; }
+echo "mode: $MODE, server: $BASE_URL, repo: $HERE"
 
 # 1. pi
 export PATH=$HOME/.local/bin:$PATH
@@ -51,86 +57,105 @@ if ! command -v pi >/dev/null 2>&1; then
 fi
 echo "pi $(pi --version)"
 
-# 2. API key
-mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"
-if [ -n "${LLM_API_KEY:-}" ]; then
-  KEY=$LLM_API_KEY
-elif [ -s "$KEYFILE" ] && ! confirm "API key already stored in $KEYFILE. Replace it?"; then
-  KEY=$(cat "$KEYFILE")
+# 2. API key: desktop reads the server's key file at request time; elsewhere it's stored once
+if [ "$MODE" = desktop ]; then
+  KEY_CMD="!sed -n 's/^api_key: *//p' $SERVER_KEYS"
+  KEY=$(sed -n 's/^api_key: *//p' "$SERVER_KEYS")
 else
-  read -r -s -p "TabbyAPI api_key (from ~/.config/llm-serve/api_tokens.yml on the desktop): " KEY; echo
+  KEYDIR=$HOME/.config/pi-local-llm; KEYFILE=$KEYDIR/api_key
+  mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"
+  if [ -n "${LLM_API_KEY:-}" ]; then KEY=$LLM_API_KEY
+  elif [ -s "$KEYFILE" ] && ! { [ "$YES" = 0 ] && confirm "API key already stored in $KEYFILE. Replace it?"; }; then KEY=$(cat "$KEYFILE")
+  else read -r -s -p "TabbyAPI api_key (from ~/.config/llm-serve/api_tokens.yml on the desktop): " KEY; echo; fi
+  [ -n "$KEY" ] || { echo "empty key; aborting" >&2; exit 1; }
+  ( umask 077; printf '%s\n' "$KEY" > "$KEYFILE" )
+  KEY_CMD="!cat $KEYFILE"
 fi
-[ -n "$KEY" ] || { echo "empty key; aborting" >&2; exit 1; }
-( umask 077; printf '%s\n' "$KEY" > "$KEYFILE" )
 
-# 3. backups (the current guard.projects approvals are carried over in step 4)
-mkdir -p "$AGENT/extensions"
-OLD_SETTINGS=""
-[ -e "$AGENT/settings.json" ] && OLD_SETTINGS="$AGENT/settings.json.bak-$STAMP"
-for f in settings.json models.json AGENTS.md web-search.json pi-prefix-cache-compaction.json \
-         extensions/pi-plan extensions/subagent extensions/pi-ext; do
-  if [ -e "$AGENT/$f" ]; then
-    mv "$AGENT/$f" "$AGENT/$f.bak-$STAMP"
-    echo "backed up $AGENT/$f -> $f.bak-$STAMP"
-  fi
+# 3. backup
+mkdir -p "$AGENT"
+BK=$AGENT/backup-$STAMP; mkdir -p "$BK"
+for f in settings.json models.json AGENTS.md web-search.json pi-prefix-cache-compaction.json interactive-shell.json; do
+  [ -e "$AGENT/$f" ] || [ -L "$AGENT/$f" ] && cp -P "$AGENT/$f" "$BK/" || true
 done
+echo "backup: $BK"
 
-# 4. config
-if [ -e "$HERE/.git" ] || [ -f "$HERE/.gitmodules" ]; then
-  git -C "$HERE" submodule update --init pi-ext
-fi
-[ -f "$HERE/pi-ext/package.json" ] || { echo "pi-ext submodule missing (git submodule update --init)" >&2; exit 1; }
-python3 -I - "$HERE/config/settings.json" "$AGENT/settings.json" "$OLD_SETTINGS" <<'PY'
-import json, sys
-new, out, old = sys.argv[1], sys.argv[2], sys.argv[3]
-s = json.load(open(new))
-if old:
-    try:
-        projects = json.load(open(old)).get("guard", {}).get("projects")
-        if projects:
-            s.setdefault("guard", {})["projects"] = projects
-            print(f"kept {len(projects)} project approval set(s) from the previous settings")
-    except (OSError, ValueError):
-        pass
-json.dump(s, open(out, "w"), indent=2); open(out, "a").write("\n")
+# 4. settings.json + models.json
+REPO_REF=$HERE; case $HERE in "$HOME"/*) REPO_REF="~/${HERE#"$HOME"/}" ;; esac
+python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" <<'PY'
+import json, os, sys
+here, agent, bk, repo_ref, base_url, key_cmd = sys.argv[1:7]
+s = json.load(open(f"{here}/config/settings.json"))
+old = {}
+try: old = json.load(open(f"{bk}/settings.json"))
+except (OSError, ValueError): pass
+for k in ("lastChangelogVersion", "extensionChangelogVersions"):          # pi's own state on this machine
+    if k in old: s[k] = old[k]
+projects = old.get("guard", {}).get("projects")                         # "always allow in this project"
+if projects: s.setdefault("guard", {})["projects"] = projects
+local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "github:", "http:", "https:", "ssh:"))
+s["packages"] = [repo_ref] + [p for p in s.get("packages", []) if not local(p)]
+json.dump(s, open(f"{agent}/settings.json", "w"), indent=2); open(f"{agent}/settings.json", "a").write("\n")
+m = json.load(open(f"{here}/config/models.json.template"))
+for p in m["providers"].values():
+    p["baseUrl"] = base_url; p["apiKey"] = key_cmd
+json.dump(m, open(f"{agent}/models.json", "w"), indent=2); open(f"{agent}/models.json", "a").write("\n")
+os.chmod(f"{agent}/settings.json", 0o600); os.chmod(f"{agent}/models.json", 0o600)
+print(f"settings: package {repo_ref} first; kept {len(projects or {})} project approval set(s)")
 PY
-sed -e "s|__BASE_URL__|$BASE_URL|g" -e "s|__KEY_FILE__|$KEYFILE|g" \
-  "$HERE/config/models.json.template" > "$AGENT/models.json"
-chmod 600 "$AGENT/settings.json" "$AGENT/models.json"
-cp -r "$HERE/config/extensions/pi-plan" "$AGENT/extensions/pi-plan"
-cp "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"                          # local-model rules, loaded by every pi session
-cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
-# web search: the desktop's SearXNG listens on 127.0.0.1 only, so other machines use pi-web-access's own providers
-python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));d.pop('searxngBaseUrl',None);json.dump(d,open(sys.argv[2],'w'),indent=2)" \
-  "$HERE/config/web-search.json" "$AGENT/web-search.json"
-# harness extensions: one link to the submodule (package.json sets the load order); install-wide note tag
-ln -sfn "$HERE/pi-ext" "$AGENT/extensions/pi-ext"
-[ -s "$AGENT/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$AGENT/harness-tag"
-echo "installed config into $AGENT (server: $BASE_URL)"
 
-# 5. packages + connection test
-echo "installing packages (pi update --extensions)..."
-pi update --extensions </dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
-for d in "$HERE"/pi-ext/npm-patches/*/; do
-  PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied (package missing or another version)" >&2
+# 5. rules link, other config, harness tag, hooks
+ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
+cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
+if [ "$MODE" = desktop ]; then
+  cp "$HERE/config/web-search.json" "$AGENT/web-search.json"
+  [ -x "$HOME/bin/pi-child" ] && cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
+else   # SearXNG listens on the desktop's localhost only
+  python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));d.pop('searxngBaseUrl',None);json.dump(d,open(sys.argv[2],'w'),indent=2)" \
+    "$HERE/config/web-search.json" "$AGENT/web-search.json"
+fi
+[ -s "$AGENT/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$AGENT/harness-tag"
+[ -d "$HERE/.git" ] && git -C "$HERE" config core.hooksPath .githooks
+
+# 6. old layout: extension/skill links and the copied pi-plan (all now inside the package)
+for l in "$AGENT"/extensions/* "$AGENT"/skills/*; do
+  [ -L "$l" ] || continue
+  case $(readlink "$l") in */pi-ext|*/pi-ext/*|"$HERE"|"$HERE"/*) rm "$l"; echo "removed old link $l" ;; esac
+done
+if [ -d "$AGENT/extensions/pi-plan" ] && [ ! -L "$AGENT/extensions/pi-plan" ]; then
+  mv "$AGENT/extensions/pi-plan" "$BK/extensions-pi-plan"; echo "moved the old pi-plan copy to $BK"
+fi
+
+# packages: only when one is missing (pi update would also move unpinned packages to new, unreviewed versions)
+MISSING=$(python3 -I - "$AGENT" <<'PY'
+import json, os, re, sys
+agent = sys.argv[1]
+for p in json.load(open(f"{agent}/settings.json")).get("packages", []):
+    if isinstance(p, str) and p.startswith("npm:"):
+        name = re.sub(r"(?<=.)@[^/@]*$", "", p[4:])
+        if not os.path.exists(f"{agent}/npm/node_modules/{name}/package.json"): print(name)
+PY
+)
+if [ -n "$MISSING" ]; then
+  echo "installing missing packages: $(echo $MISSING) (pi update --extensions)..."
+  pi update --extensions </dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
+else
+  echo "packages: all installed (update them deliberately with: pi update --extensions)"
+fi
+for d in "$HERE"/npm-patches/*/; do
+  PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied" >&2
 done
 
 echo "testing $BASE_URL ..."
 if curl -fsS -m 5 -H "Authorization: Bearer $KEY" "$BASE_URL/models" >/dev/null; then
   echo "OK: server reachable and key accepted."
 else
-  cat >&2 <<EOF
-WARNING: could not reach $BASE_URL with that key. Check that:
-  - the desktop server is running and listens on the LAN (llm-serve.sh: -p 0.0.0.0:$PORT:5000)
-  - $HOST is the desktop's current address (rerun with --host <ip> otherwise)
-  - the key matches api_key in the desktop's ~/.config/llm-serve/api_tokens.yml
-EOF
+  echo "WARNING: could not reach $BASE_URL with that key (server running? LAN address? key?)" >&2
 fi
-
 cat <<EOF
 
 Done. Start pi with:
   pi --provider local-128k --model qwen3.8-27b    # desktop tiers swift-128k / swiftheretic-128k (daily)
   pi --provider local-224k --model qwen3.8-27b    # desktop tiers 224k / swiftheretic-224k
-Harness extensions: $HERE/pi-ext (update with: git pull && git submodule update && ./install.sh)
+Update: git -C $HERE pull && $HERE/install.sh
 EOF
