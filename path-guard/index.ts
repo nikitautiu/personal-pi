@@ -4,7 +4,7 @@
 // Env: PATH_GUARD_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { resolve, relative, isAbsolute } from "node:path";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 export default function (pi: ExtensionAPI) {
   if (process.env.PATH_GUARD_DISABLE === "1") return;
@@ -13,7 +13,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event: any, ctx: any) => {
     if (event.toolName !== "write" && event.toolName !== "edit") return;
     const p = String(event.input?.path ?? ""); if (!p) return;
-    const abs = resolve(ctx.cwd, p), rel = relative(ctx.cwd, abs);
+    const abs = normPath(ctx.cwd, p), rel = relative(ctx.cwd, abs);
     const inside = rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
     if (inside || abs.startsWith("/tmp/")) return;
     const key = `${event.toolName}|${abs}`;

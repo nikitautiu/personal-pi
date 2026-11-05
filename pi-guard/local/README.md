@@ -18,6 +18,7 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0005 | Approval decisions and blocks are logged to the session (`harness-log`, ext `pi-guard`; never sent to the model). Read them with `~/models/bench/sessionstats.py [--details pi-guard]`. |
 | 0006 | `PI_GUARD_NO_ASK=1`: "ask" is blocked with a reason instead of opening a dialog. `~/bin/pi-child` (spawned agents) sets it. |
 | 0007 | Glob patterns starting with `./` match only paths inside cwd, symlinks resolved (`./**` = in the project). Plain `**` also matches absolute paths. |
+| 0008 | Paths follow pi's own rules: strip `@`, expand `~`. Before, `~/x` resolved to `<cwd>/~/x`, so `./**` allowed writes to the home directory (reviewer finding, 2026-11-05). |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
 - **Allowed:** reads, writes and edits inside the project and /tmp, read-only commands and common dev commands

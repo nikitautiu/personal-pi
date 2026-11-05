@@ -43,8 +43,12 @@ const tagFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pi-ext-test-"))
 fs.writeFileSync(tagFile, TAG_VALUE + "\n");
 process.env.HARNESS_TAG_FILE = tagFile;
 
+// Temp dirs for projects / fake homes: NOT under /tmp, which path-guard and pi-guard treat as always writable.
+export const TMP = process.env.PI_EXT_TEST_TMP ?? (process.env.XDG_RUNTIME_DIR && fs.existsSync(process.env.XDG_RUNTIME_DIR)
+  ? fs.mkdtempSync(path.join(process.env.XDG_RUNTIME_DIR, "pi-ext-test-")) : os.tmpdir());
+process.on("exit", () => { if (TMP !== os.tmpdir() && !process.env.PI_EXT_TEST_TMP) fs.rmSync(TMP, { recursive: true, force: true }); });
 export function tmpdir(prefix = "proj-") {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), `pi-ext-${prefix}`));
+  const d = fs.mkdtempSync(path.join(TMP, `pi-ext-${prefix}`));
   fs.mkdirSync(path.join(d, ".git"), { recursive: true });
   return d;
 }

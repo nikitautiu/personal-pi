@@ -224,5 +224,27 @@
   },
   "want": "ALLOW",
   "tool": "interactive_shell"
+ },
+ {
+  "input": {
+   "path": "~/.zshenv",
+   "content": "x"
+  },
+  "want": "No interactive session available",
+  "tool": "write"
+ },
+ {
+  "input": {
+   "command": "echo alias x=y >> ~/.bash_aliases"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "input": {
+   "path": "@src/b.py",
+   "content": "x"
+  },
+  "want": "ALLOW",
+  "tool": "write"
  }
 ]

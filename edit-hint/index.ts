@@ -3,7 +3,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 const norm = (s: string) => s.trim().replace(/\s+/g, " ");
 // character-bigram Dice similarity (0..1), for "almost the same line" matches
@@ -23,7 +23,7 @@ export default function (pi: ExtensionAPI) {
     const text = (event.content ?? []).map((c: any) => c.text ?? "").join("\n");
     if (!/Could not find/.test(text)) return;
     let file: string[];
-    try { file = (await readFile(resolve(ctx.cwd, event.input.path), "utf8")).split("\n"); } catch { return; }
+    try { file = (await readFile(normPath(ctx.cwd, event.input.path), "utf8")).split("\n"); } catch { return; }
     const hints: string[] = [];
     for (const e of (event.input.edits ?? []).slice(0, 3)) {
       const want = String(e.oldText ?? "").split("\n").map(norm).filter((l: string) => l.length > 3);

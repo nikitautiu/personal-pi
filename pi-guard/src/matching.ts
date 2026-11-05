@@ -108,6 +108,10 @@ export function resolveGlobAction(
 	cwd?: string,
 ): Action | undefined {
 	let result: Action | undefined;
+	// LOCAL PATCH 0008: same path rules as pi's tools: strip "@", expand "~". Upstream resolved "~/x" as
+	// "<cwd>/~/x", so patch 0007's "./**" (inside the project) allowed writes to the home directory.
+	if (input.startsWith("@")) input = input.slice(1);
+	if (input === "~" || input.startsWith("~/")) input = (process.env.HOME ?? "") + input.slice(1);
 	const inputs = [path.normalize(input)];
 	if (cwd) {
 		const absolute = path.resolve(cwd, input);

@@ -33,7 +33,7 @@ import { resolve } from "node:path";
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 // ---------------------------------------------------------------------------
 // Defaults
@@ -128,7 +128,7 @@ function describe(ranges: Range[]): string {
  * the base directory silently disables dedup.
  */
 function cacheKey(cwd: string, rawPath: string): string {
-	return resolve(cwd, rawPath.startsWith("@") ? rawPath.slice(1) : rawPath);
+	return normPath(cwd, rawPath);   // local: pi's rules (@ and ~), like the read tool itself
 }
 
 // Local 2026-11-05: only a single plain rg command (quoted args may contain anything). Appending "| head" to

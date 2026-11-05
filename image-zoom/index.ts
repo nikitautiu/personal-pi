@@ -9,7 +9,7 @@ import { Type } from "typebox";
 import { execFile } from "node:child_process";
 import { appendFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 const MAX = Number(process.env.IMAGE_MAX_PX ?? 768);
 // Qwen's vision encoder rejects images with a side < 32 px (Tabby 500 "must be larger than factor:32"), and the
@@ -34,7 +34,7 @@ export default function (pi: ExtensionAPI) {
     const parts = event.content ?? [];
     const img = parts.findIndex((c: any) => c.type === "image");
     if (img < 0) return;
-    const file = resolve(ctx.cwd, event.input.path);
+    const file = normPath(ctx.cwd, event.input.path);
     let W: number, H: number;
     try { [W, H] = await dims(file); } catch { return; }
     if (W <= MAX && H <= MAX && W >= MIN_SIDE && H >= MIN_SIDE) return;
@@ -73,7 +73,7 @@ export default function (pi: ExtensionAPI) {
       width: Type.Optional(Type.Integer({ minimum: 1 })), height: Type.Optional(Type.Integer({ minimum: 1 })),
     }),
     async execute(_id: string, p: any, _signal: any, _onUpdate: any, ctx: any) {
-      const file = resolve(ctx.cwd, p.path);
+      const file = normPath(ctx.cwd, p.path);
       const [W, H] = await dims(file);
       const region = p.width && p.height;
       const args = [file + "[0]"];

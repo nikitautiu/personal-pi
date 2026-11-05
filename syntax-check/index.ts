@@ -5,7 +5,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve, extname } from "node:path";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
 function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((res) => execFile(cmd, args, { timeout: 3000 }, (err, _o, stderr) => res(err ? String(stderr || err.message) : "")));
@@ -28,7 +28,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_result", async (event: any, ctx: any) => {
     if ((event.toolName !== "edit" && event.toolName !== "write") || event.isError) return;
     const p = event.input?.path; if (!p) return;
-    const abs = resolve(ctx.cwd, p);
+    const abs = normPath(ctx.cwd, p);
     const err = await check(abs).catch(() => "");
     if (!err) return;
     const key = `${abs}|${err.slice(0, 120)}`;

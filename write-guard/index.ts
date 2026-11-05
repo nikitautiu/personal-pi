@@ -5,9 +5,9 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
-import { HT, LOG } from "../_lib/harness.ts";
+import { HT, LOG, normPath } from "../_lib/harness.ts";
 
-const abs = (cwd: string, p: string) => resolve(cwd, p.replace(/^~(?=\/|$)/, homedir()));
+const abs = normPath;   // pi's path rules (@, ~)
 
 export default function (pi: ExtensionAPI) {
   if (process.env.WRITE_GUARD_DISABLE === "1") return;

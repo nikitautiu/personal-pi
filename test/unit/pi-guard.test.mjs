@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { load, ROOT } from "../harness.mjs";
+import { load, ROOT, TMP } from "../harness.mjs";
 
 const CASES = path.join(ROOT, "pi-guard/local/test");
 function fakeHome() {
-  const S = fs.mkdtempSync(path.join(os.tmpdir(), "pi-guard-test-")) + "/";
+  const S = fs.mkdtempSync(path.join(TMP, "pi-guard-test-")) + "/";
   fs.mkdirSync(S + "home/.pi/agent", { recursive: true });
   fs.mkdirSync(S + "proj/src", { recursive: true });
   fs.mkdirSync(S + "proj/.git", { recursive: true });
