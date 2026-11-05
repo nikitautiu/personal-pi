@@ -75,6 +75,7 @@ every `[harness:` note kind so the model treats them as hints, not errors to deb
 ### Skills (`skills/`)
 | Skill | What / why | Off |
 |---|---|---|
+| `recall` | earlier sessions of this project ("last time", "what did we decide"): `recall.py list / search / show --around` reads only what was said (user, assistant, summaries; never tool output or thinking), current session skipped, output capped at 10K chars; memory lines carry `s:<id>` to jump to the source (test: recall) | delete the dir |
 | `wait-and-watch` | waiting longer than ~30 s without blocking the session: interactive_shell monitor (stream / file-watch / poll-diff) or dispatch, in the background, one-shot triggers; exact calls (the tool's compact schema hides fileWatch/poll). The rules keep the short-wait one-liner; loop-guard notes point here | remove from `pi.skills` |
 
 ### Extensions (`extensions/`, load order)
