@@ -1,0 +1,7 @@
+{
+  "spawn": {
+    "commands": {
+      "pi": "/home/nikita/bin/pi-child"
+    }
+  }
+}

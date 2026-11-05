@@ -1,0 +1,8 @@
+# Unsloth's recommended sampling for Qwen3.8 in thinking mode (unsloth.ai/docs/models/qwen3.8).
+# force: true = ignore whatever the client (e.g. Claude Code) sends for that parameter.
+temperature:        {override: 1.0,  force: true}
+top_p:              {override: 0.95, force: true}
+top_k:              {override: 20,   force: true}
+min_p:              {override: 0.0,  force: true}
+presence_penalty:   {override: 0.4,  force: true}   # 2026-11-04: Qwen card: 0-2 against endless repetition (high -> language mixing); was 0.0
+repetition_penalty: {override: 1.0,  force: true}

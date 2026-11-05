@@ -1,0 +1,16 @@
+# On-demand local LLM server. NOT enabled on boot (GPU is shared with the Windows VM).
+#   systemctl --user start llm-serve@256k     (or @heretic-256k; only one at a time)
+#   systemctl --user stop  llm-serve@256k
+#   journalctl --user -u llm-serve@256k -f
+[Unit]
+Description=Local LLM server, tier %i (Qwen3.8-27B family)
+
+[Service]
+Type=simple
+ExecStart=%h/bin/llm-serve-%i.sh
+SuccessExitStatus=143
+# backstop: rootless podman's conmon may live outside this unit's cgroup
+ExecStopPost=-/usr/bin/podman stop -t 20 llm-serve
+TimeoutStartSec=30
+TimeoutStopSec=60
+Restart=no

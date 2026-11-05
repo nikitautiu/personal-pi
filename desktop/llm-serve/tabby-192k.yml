@@ -1,0 +1,37 @@
+# TabbyAPI config, tier 192k (fast: DFlash2 drafter instead of MTP; needle 3/3 @194K, pi + 5 prompts pass). Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
+# Image: ghcr.io/theroyallab/tabbyapi@sha256:220ecf15... (exllamav3 1.6.6). Option docs: /app/config_sample.yml in that image.
+network:
+  host: 0.0.0.0              # container-internal; podman publishes it on 127.0.0.1 only
+  port: 5000
+  disable_auth: false        # key in api_tokens.yml (mounted read-only)
+  allowed_origins: []        # block all browser cross-origin callers (CORS); local CLIs are unaffected
+  disable_fetch_requests: true   # never fetch image URLs from the internet on the model's behalf
+  send_tracebacks: false
+logging:
+  log_prompt: false
+  log_generation_params: false
+  log_auth_keys: false       # don't print keys into the journal
+model:
+  model_dir: models
+  model_name: Swift-1.5-Qwen3.8-27B-SC_5.00bpw_H6_V6   # ukisai Swift 1.5, erlidev EXL3 SC 5.0 bpw: MTP + 6-bit vision. Fit at 262K: 0.70 GB headroom (GUI idle)
+  backend: exllamav3
+  max_seq_len: 196608        # 192K: largest binary size DFlash2 fits (262K failed to load); fit 1.64 GB headroom
+  cache_size: 196608           # one sequence owns the whole cache
+  cache_mode: "4,4"           # 4-bit K/V: 9/9 needle at ~259K (base and Swift), tools/vision unchanged
+  max_batch_size: 1          # single user
+  chunk_size: 2048
+  vision: true
+  vision_offload: true       # vision weights in pinned RAM, read zero-copy by the GPU: same speed (~0.9 s/screenshot), -0.27 GB VRAM
+  reasoning: true            # split <think> into reasoning_content
+  tool_format: auto          # qwen3_coder parser
+  recurrent_checkpoint_interval_pp: 4096   # replay point every 4K prompt tokens (148 MiB RAM each, in sysmem_recurrent_cache); 4096 vs 8192 under test 2026-11-04
+draft_model:
+  draft_mode: model          # DFlash2 block-diffusion drafter (Mia-AiLab EXL3 5.0, trained on base Qwen3.8):
+  draft_model_name: Qwen3.8-27B-DFlash2-EXL3-5.0bpw   # +17% decode at depth 0, +20% at 64K, +27% on 10K output vs MTP (Swift, same session)
+memory:
+  sysmem_recurrent_cache: 16384   # ~110 snapshots (148 MiB each); 12288 = ~80 ran out with 3 pi windows + spawned agents (2026-11-04)
+  sysmem_kv_cache: 8192           # 2nd-tier K/V in RAM: return to a 120K main agent after 3x30K subagents 34 s -> 0.8 s (2026-11-03)
+  sysmem_multimodal_cache: 6144   # image embeddings; 1024 held ~25 web-page images, past that every turn re-read the context after the last cached image (2026-11-04 log)
+  disk_cache_dir: /app/kvcache    # 3rd tier = /mnt/data/models/kvcache (SSD), survives restarts; LRU, shared by all tiers/models
+  disk_cache_size: 40960          # MB; LRU cap, grows only with use (2026-11-04). Check free space before the Swift-heretic conversion (~72 GB temp)
+  disk_cache_checkpoint_interval: 4096   # same grid as RAM; disk space is not the constraint
