@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Pi coding agent against the local Qwen3.8-27B TabbyAPI server (OpenAI API on 127.0.0.1:8183, not the Claude bridge).
 # Provider local-224k lives in ~/.pi/agent/models.json (229,376 tokens; Swift 1.5 or Swift-heretic).
-# Compaction at ~76% of the window: ~160K (local-224k), ~150K (local-192k), ~100K (local-128k: swift-128k, swiftheretic-128k) via compaction.modelOverrides in ~/.pi/agent/settings.json.
+# Compaction at ~76% of the window: ~160K (local-224k: swift-224k, swiftheretic-224k), ~150K (local-192k: swift-192k, swiftheretic-192k), ~100K (local-128k: swift-128k, swiftheretic-128k) via compaction.modelOverrides in ~/.pi/agent/settings.json.
 # Thinking: pi levels map to the Qwen template (minimal/low->low, medium->medium, high/xhigh->xhigh [default]).
 # Same scope/stop rules as claude-local (via ~/.pi/agent/AGENTS.md). Usage: pi-local [any pi args]
 set -euo pipefail
 CONF=$HOME/.config/llm-serve
-if systemctl --user is-active -q llm-serve@192k; then PROV=local-192k
+if systemctl --user is-active -q llm-serve@swift-192k llm-serve@swiftheretic-192k; then PROV=local-192k
 elif systemctl --user is-active -q llm-serve@swift-128k llm-serve@swiftheretic-128k; then PROV=local-128k
-elif systemctl --user is-active -q llm-serve@224k llm-serve@swiftheretic-224k || podman container exists llm-serve 2>/dev/null; then PROV=local-224k
+elif systemctl --user is-active -q llm-serve@swift-224k llm-serve@swiftheretic-224k || podman container exists llm-serve 2>/dev/null; then PROV=local-224k
 else echo "local LLM server is not running: systemctl --user start llm-serve@swiftheretic-128k" >&2; exit 1; fi
 up() { [ "$(curl -s -o /dev/null -m 2 -w '%{http_code}' http://127.0.0.1:8181/v1/models)" != 000 ]; }  # bridge comes up last
 if ! up; then

@@ -23,7 +23,8 @@ After changing settings through pi on the desktop: `./sync.sh && git diff`, then
 | Provider | Desktop tier (`systemctl --user start llm-serve@<tier>`) | Context | Compacts at |
 |---|---|---|---|
 | `local-128k` | `swift-128k` / `swiftheretic-128k` (daily) | 131,072 | ~100K |
-| `local-224k` | `224k` / `swiftheretic-224k` | 229,376 | ~160K |
+| `local-192k` | `swift-192k` / `swiftheretic-192k` | 196,608 | ~150K |
+| `local-224k` | `swift-224k` / `swiftheretic-224k` | 229,376 | ~160K |
 | `local-child` | spawned agents (`/spawn`, via `~/bin/pi-child` on the desktop) | 65,536 | ~49K |
 
 ## Layout
@@ -49,7 +50,8 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | Tweak | What / why | Off |
 |---|---|---|
 | Daily tiers `swift-128k`, `swiftheretic-128k` | Swift 5.0 EXL3 + DFlash2 drafter, 128K, KV 8,6; pi provider `local-128k` | other tier |
-| Long tiers `224k`, `swiftheretic-224k` | 224K, KV 4,4 + MTP; provider `local-224k` (262K didn't fit next to the desktop) | - |
+| Long tiers `swift-192k`, `swiftheretic-192k` | 192K, KV 4,4 + DFlash2 drafter (largest size the drafter fits); provider `local-192k` | - |
+| Longest tiers `swift-224k`, `swiftheretic-224k` | 224K, KV 4,4 + MTP; provider `local-224k` (262K didn't fit next to the desktop) | - |
 | Fair scheduler `sched_proxy.py` | round-robin across sessions + aging: a short turn never waits behind a long one | `LLM_SCHED=0` |
 | Single slot (max_batch_size 1) | batch 2 OOMed on images and was slower | - |
 | SearXNG (user service, 127.0.0.1:8888) | first web-search backend (Exa fallback) | drop `searxngBaseUrl` |

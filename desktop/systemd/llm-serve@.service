@@ -1,7 +1,7 @@
 # On-demand local LLM server. NOT enabled on boot (GPU is shared with the Windows VM).
-#   systemctl --user start llm-serve@256k     (or @heretic-256k; only one at a time)
-#   systemctl --user stop  llm-serve@256k
-#   journalctl --user -u llm-serve@256k -f
+#   systemctl --user start llm-serve@swiftheretic-128k   (tiers: swift|swiftheretic-128k|192k|224k; one at a time)
+#   systemctl --user stop  llm-serve@swiftheretic-128k
+#   journalctl --user -u llm-serve@swiftheretic-128k -f
 [Unit]
 Description=Local LLM server, tier %i (Qwen3.8-27B family)
 

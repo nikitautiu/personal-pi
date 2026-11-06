@@ -7,9 +7,9 @@ set -euo pipefail
 CONF=$HOME/.config/llm-serve
 # CTX = Claude Code's context limit; it auto-compacts near it. 200K on a 262,144-token server leaves ~60K of buffer
 # for one huge tool result (decode is ~50 tok/s up to ~128K, ~34 at 256K).
-if systemctl --user is-active -q llm-serve@192k; then CTX=150000   # 196,608-token fast tier (DFlash2): compact ~150K
+if systemctl --user is-active -q llm-serve@swift-192k llm-serve@swiftheretic-192k; then CTX=150000   # 196,608-token tiers (DFlash2): compact ~150K
 elif systemctl --user is-active -q llm-serve@swift-128k llm-serve@swiftheretic-128k; then CTX=100000   # 131,072-token tiers: (8,8), swift-128k / swiftheretic-128k (8,6)
-elif systemctl --user is-active -q llm-serve@224k llm-serve@swiftheretic-224k; then CTX=160000   # 224K tiers: compact ~160K (2026-11-05: cold re-read near pi's 5-min timeout above that)
+elif systemctl --user is-active -q llm-serve@swift-224k llm-serve@swiftheretic-224k; then CTX=160000   # 224K tiers: compact ~160K (2026-11-05: cold re-read near pi's 5-min timeout above that)
 elif podman container exists llm-serve 2>/dev/null; then CTX=120000   # unknown/manual tier: be conservative
 else echo "local LLM server is not running: systemctl --user start llm-serve@swiftheretic-128k" >&2; exit 1; fi
 # The unit is "active" ~2.5 min before the bridge listens (model load + kernel warm-up); wait for it.

@@ -1,4 +1,5 @@
-# TabbyAPI config, tier 192k (fast: DFlash2 drafter instead of MTP; needle 3/3 @194K, pi + 5 prompts pass). Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
+# TabbyAPI config, tier swiftheretic-192k (made 2026-11-06 from tabby-swift-192k.yml, only model_name changed: Swift-heretic has identical shard sizes, so the same fit is expected, not yet load-tested).
+# Was: # TabbyAPI config, tier swift-192k (was 192k until 2026-11-06; fast: DFlash2 drafter instead of MTP; needle 3/3 @194K, pi + 5 prompts pass). Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
 # Image: ghcr.io/theroyallab/tabbyapi@sha256:220ecf15... (exllamav3 1.6.6). Option docs: /app/config_sample.yml in that image.
 network:
   host: 0.0.0.0              # container-internal; podman publishes it on 127.0.0.1 only
@@ -13,7 +14,7 @@ logging:
   log_auth_keys: false       # don't print keys into the journal
 model:
   model_dir: models
-  model_name: Swift-1.5-Qwen3.8-27B-SC_5.00bpw_H6_V6   # ukisai Swift 1.5, erlidev EXL3 SC 5.0 bpw: MTP + 6-bit vision. Fit at 262K: 0.70 GB headroom (GUI idle)
+  model_name: Swift-1.5-Qwen3.8-27B-heretic-5.0bpw_H6_V6   # akumaburn Swift 1.5 heretic (uncensored), own EXL3 5.0 bpw, erlidev SC_5.00 recipe; same size as Swift SC
   backend: exllamav3
   max_seq_len: 196608        # 192K: largest binary size DFlash2 fits (262K failed to load); fit 1.64 GB headroom
   cache_size: 196608           # one sequence owns the whole cache

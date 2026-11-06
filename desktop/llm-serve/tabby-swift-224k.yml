@@ -1,4 +1,4 @@
-# TabbyAPI config, tier 224k (2026-11-05: 224K for both long tiers, user; 262K did not load with the desktop holding ~0.8 GB). Was: tier 256k. Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
+# TabbyAPI config, tier swift-224k (was 224k until 2026-11-06; 2026-11-05: 224K for both long tiers, user; 262K did not load with the desktop holding ~0.8 GB). Was: tier 256k. Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
 # Image: ghcr.io/theroyallab/tabbyapi@sha256:220ecf15... (exllamav3 1.6.6). Option docs: /app/config_sample.yml in that image.
 network:
   host: 0.0.0.0              # container-internal; podman publishes it on 127.0.0.1 only

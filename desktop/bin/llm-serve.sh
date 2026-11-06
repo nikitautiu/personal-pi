@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Serve Qwen3.8-27B-family models (EXL3) on the RTX 3090 via TabbyAPI + a small Anthropic bridge for Claude Code.
-#   llm-serve.sh swiftheretic-128k | 224k | swiftheretic-224k   (or: systemctl --user start llm-serve@swiftheretic-128k)
-#   Tiers = ~/.config/llm-serve/tabby-<tier>.yml. 224k = Swift 1.5 5.0 bpw long; swiftheretic-128k = uncensored Swift-heretic 5.0 (daily), swiftheretic-224k its long tier (heretic-ara retired 2026-11-05).
+#   llm-serve.sh swift|swiftheretic-128k|192k|224k   (or: systemctl --user start llm-serve@swiftheretic-128k)
+#   Tiers = ~/.config/llm-serve/tabby-<tier>.yml. swift-* = Swift 1.5 SC 5.0 bpw, swiftheretic-* = uncensored Swift-heretic 5.0 (128k daily); 128k/192k use the DFlash2 drafter, 224k MTP (heretic-ara retired 2026-11-05).
 # Sampling: LLM_SAMPLING=unsloth (default) forces Unsloth's Qwen3.8 thinking-mode settings and ignores the
 #   client's values (sampling-unsloth.yml); LLM_SAMPLING=client uses what the client sends, with Tabby's
 #   safe_defaults filling in anything it omits. Under systemd:
@@ -16,7 +16,7 @@
 # Benchmark numbers and rationale: ~/models/README.md
 set -euo pipefail
 
-TIER=${1:?usage: llm-serve.sh swiftheretic-128k|224k|<name>   (any ~/.config/llm-serve/tabby-<name>.yml)}
+TIER=${1:?usage: llm-serve.sh swift-128k|swiftheretic-224k|<name>   (any ~/.config/llm-serve/tabby-<name>.yml)}
 [ -f "$HOME/.config/llm-serve/tabby-$TIER.yml" ] || { echo "no config ~/.config/llm-serve/tabby-$TIER.yml" >&2; exit 2; }
 
 # Official image pinned by digest (tag 'latest' as pulled 2026-11-01; exllamav3 1.6.6, torch 2.9.0)

@@ -104,7 +104,6 @@ Your decisions (parked)
   public tunnel, so check the auth (Cloudflare Access? token?), what the web UI can do (approve pi-guard asks?),
   where it runs, and whether a LAN-only / Tailscale route would do instead of a public tunnel.
 - K-E3 newer TabbyAPI image (changes the pinned digest). K-A4 add-dir tools: kept (2026-11-05).
-- `swiftheretic-192k` tier (heretic + DFlash2 at 192K): kept the current lineup (2026-11-05).
 - B58 strip a leading `cd <cwd> &&` in pi-guard, B40 git rule pack: vendored/guard config, your call.
 
 ## Rejected (with the reason; re-propose only with new evidence)
@@ -123,6 +122,7 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Tiers named model + size for every combination: `swift|swiftheretic-128k|192k|224k` (192k/224k renamed to swift-*, new `swiftheretic-192k`, not yet load-tested; 2026-11-06)
 - ebc78fe shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
 - eb19c60 ctrl+backspace deletes a word; 26cbe4b improvement-loop runbook; d87ca20 skill conventions
 - fed2d2a live tests: memory, recall, HTTP error page
