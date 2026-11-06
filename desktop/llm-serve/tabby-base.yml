@@ -1,4 +1,5 @@
-# TabbyAPI config, tier swift-224k (was 224k until 2026-11-06; 2026-11-05: 224K for both long tiers, user; 262K did not load with the desktop holding ~0.8 GB). Was: tier 256k. Rewritten 2026-11-03 after the variant/262K tests (~/models/README.md).
+# TabbyAPI base config for every llm-serve@<spec> instance (2026-11-06). llm-serve-plan.py fills in model_name,
+# max_seq_len, cache_size, cache_mode and draft_model from the spec; everything else here is shared by all tiers.
 # Image: ghcr.io/theroyallab/tabbyapi@sha256:220ecf15... (exllamav3 1.6.6). Option docs: /app/config_sample.yml in that image.
 network:
   host: 0.0.0.0              # container-internal; podman publishes it on 127.0.0.1 only
@@ -13,11 +14,11 @@ logging:
   log_auth_keys: false       # don't print keys into the journal
 model:
   model_dir: models
-  model_name: Swift-1.5-Qwen3.8-27B-SC_5.00bpw_H6_V6   # ukisai Swift 1.5, erlidev EXL3 SC 5.0 bpw: MTP + 6-bit vision. Fit at 262K: 0.70 GB headroom (GUI idle)
+  model_name: SET-BY-PLANNER
   backend: exllamav3
-  max_seq_len: 229376        # 224K (user 2026-11-05): leaves VRAM headroom for the desktop; Qwen native max is 262,144
-  cache_size: 229376           # one sequence owns the whole cache
-  cache_mode: "4,4"           # 4-bit K/V: 9/9 needle at ~259K (base and Swift), tools/vision unchanged
+  max_seq_len: 0              # set by planner
+  cache_size: 0               # set by planner (one sequence owns the whole cache)
+  cache_mode: "4,4"           # set by planner from the context (best of 8,8 > 8,6 > 8,4 > 6,4 > 4,4 that fits)
   max_batch_size: 1          # single user
   chunk_size: 2048
   vision: true
@@ -26,7 +27,8 @@ model:
   tool_format: auto          # qwen3_coder parser
   recurrent_checkpoint_interval_pp: 4096   # replay point every 4K prompt tokens (148 MiB RAM each, in sysmem_recurrent_cache); 4096 vs 8192 under test 2026-11-04
 draft_model:
-  draft_mode: mtp            # built-in MTP head: ~1.7-1.9x decode
+  draft_mode: model          # set by planner: DFlash2 drafter, or mtp with the -mtp flag
+  draft_model_name: Qwen3.8-27B-DFlash2-EXL3-5.0bpw
 memory:
   sysmem_recurrent_cache: 16384   # ~110 snapshots (148 MiB each); 12288 = ~80 ran out with 3 pi windows + spawned agents (2026-11-04)
   sysmem_kv_cache: 8192           # 2nd-tier K/V in RAM: return to a 120K main agent after 3x30K subagents 34 s -> 0.8 s (2026-11-03)

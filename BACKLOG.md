@@ -122,6 +122,7 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Dynamic tiers: `llm-serve@<model>-<ctx>k` (64-256K, 16K steps), DFlash2 always, cache picked from the context by a fitted memory model, fit check before load; pi providers local-64k..256k (2026-11-06)
 - Tiers named model + size for every combination: `swift|swiftheretic-128k|192k|224k` (192k/224k renamed to swift-*, new `swiftheretic-192k`, not yet load-tested; 2026-11-06)
 - ebc78fe shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
 - eb19c60 ctrl+backspace deletes a word; 26cbe4b improvement-loop runbook; d87ca20 skill conventions

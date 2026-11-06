@@ -1,13 +1,15 @@
 # On-demand local LLM server. NOT enabled on boot (GPU is shared with the Windows VM).
-#   systemctl --user start llm-serve@swiftheretic-128k   (tiers: swift|swiftheretic-128k|192k|224k; one at a time)
-#   systemctl --user stop  llm-serve@swiftheretic-128k
-#   journalctl --user -u llm-serve@swiftheretic-128k -f
+# The instance name is the spec: <swift|swiftheretic>-<ctx>k[-flag...], ctx 64..256 in 16K steps (llm-serve.sh,
+# llm-serve-plan.py --table). One at a time.
+#   systemctl --user start llm-serve@swiftheretic-128k      (or swift-208k, swiftheretic-256k headless, ...)
+#   systemctl --user stop  'llm-serve@*'
+#   journalctl --user -fu 'llm-serve@*'
 [Unit]
-Description=Local LLM server, tier %i (Qwen3.8-27B family)
+Description=Local LLM server %i (Qwen3.8-27B family)
 
 [Service]
 Type=simple
-ExecStart=%h/bin/llm-serve-%i.sh
+ExecStart=%h/bin/llm-serve.sh %i
 SuccessExitStatus=143
 # backstop: rootless podman's conmon may live outside this unit's cgroup
 ExecStopPost=-/usr/bin/podman stop -t 20 llm-serve

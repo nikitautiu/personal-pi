@@ -37,7 +37,7 @@ for f in web-search.json pi-prefix-cache-compaction.json; do [ -e "$AGENT/$f" ] 
 D=$HERE/desktop
 rm -rf "$D"; mkdir -p "$D"/{llm-serve,bin,systemd,bridge,pi}
 cp "$LLM"/tabby-*.yml "$LLM"/sampling-*.yml "$D/llm-serve/"
-for f in "$HOME"/bin/llm-serve*.sh "$HOME"/bin/pi-local "$HOME"/bin/claude-local "$HOME"/bin/claude-remote; do
+for f in "$HOME"/bin/llm-serve*.sh "$HOME"/bin/llm-serve-plan.py "$HOME"/bin/pi-local "$HOME"/bin/claude-local "$HOME"/bin/claude-remote; do
   [ -e "$f" ] && cp "$f" "$D/bin/"
 done
 [ -L "$HOME/bin/pi-child" ] && ln -s pi-local "$D/bin/pi-child"

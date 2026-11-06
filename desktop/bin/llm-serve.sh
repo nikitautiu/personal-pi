@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 # Serve Qwen3.8-27B-family models (EXL3) on the RTX 3090 via TabbyAPI + a small Anthropic bridge for Claude Code.
-#   llm-serve.sh swift|swiftheretic-128k|192k|224k   (or: systemctl --user start llm-serve@swiftheretic-128k)
-#   Tiers = ~/.config/llm-serve/tabby-<tier>.yml. swift-* = Swift 1.5 SC 5.0 bpw, swiftheretic-* = uncensored Swift-heretic 5.0 (128k daily); 128k/192k use the DFlash2 drafter, 224k MTP (heretic-ara retired 2026-11-05).
+#   llm-serve.sh <spec>   (or: systemctl --user start llm-serve@<spec>), spec = <swift|swiftheretic>-<ctx>k[-flag...]
+#   e.g. swift-208k, swiftheretic-128k, swift-256k (headless). ctx 64..256 in 16K steps. Always the DFlash2 drafter
+#   (flag -mtp for the built-in MTP head); the K/V cache is picked from the context by llm-serve-plan.py, which also
+#   refuses a spec that won't fit next to the desktop right now (LLM_FORCE=1 overrides). Shared settings:
+#   ~/.config/llm-serve/tabby-base.yml; extra flags: ~/.config/llm-serve/flags/<flag>.yml; a hand-written
+#   ~/.config/llm-serve/tabby-<spec>.yml is used as-is. swift = Swift 1.5 SC 5.0 bpw, swiftheretic = uncensored Swift-heretic 5.0.
+#   `llm-serve-plan.py --table [desktop MiB]` shows what each context gets.
 # Sampling: LLM_SAMPLING=unsloth (default) forces Unsloth's Qwen3.8 thinking-mode settings and ignores the
 #   client's values (sampling-unsloth.yml); LLM_SAMPLING=client uses what the client sends, with Tabby's
 #   safe_defaults filling in anything it omits. Under systemd:
@@ -16,13 +21,11 @@
 # Benchmark numbers and rationale: ~/models/README.md
 set -euo pipefail
 
-TIER=${1:?usage: llm-serve.sh swift-128k|swiftheretic-224k|<name>   (any ~/.config/llm-serve/tabby-<name>.yml)}
-[ -f "$HOME/.config/llm-serve/tabby-$TIER.yml" ] || { echo "no config ~/.config/llm-serve/tabby-$TIER.yml" >&2; exit 2; }
+TIER=${1:?usage: llm-serve.sh <swift|swiftheretic>-<ctx>k[-mtp][-kv<K><V>][-flag]   e.g. swift-208k}
 
 # Official image pinned by digest (tag 'latest' as pulled 2026-11-01; exllamav3 1.6.6, torch 2.9.0)
 IMAGE=ghcr.io/theroyallab/tabbyapi@sha256:220ecf15f202e42db16e893303ebb814f60a40267a7fba66d2f969eb28a75af1
 CONF=$HOME/.config/llm-serve
-CFG=$CONF/tabby-$TIER.yml                 # tier config: context, KV cache mode, vision, MTP
 TOKENS=$CONF/api_tokens.yml               # api_key/admin_key (mode 600)
 SAMPLING=${LLM_SAMPLING:-unsloth}
 case $SAMPLING in
@@ -32,6 +35,20 @@ case $SAMPLING in
 esac
 # runtime config = tier config + the sampling preset choice (kept in the per-user tmpfs)
 RUNCFG=${XDG_RUNTIME_DIR:-/tmp}/llm-serve-tabby.yml
+STATE=${XDG_RUNTIME_DIR:-/tmp}/llm-serve.state   # what is running, for pi-local / claude-local
+# the GPU check below reads the desktop's memory use, so refuse first if a server is already on the GPU
+for c in llmbench llm-serve; do
+  podman container exists $c 2>/dev/null && { echo "container '$c' is running - stop it first: systemctl --user stop 'llm-serve@*'" >&2; exit 1; }
+done
+if [ -f "$CONF/tabby-$TIER.yml" ]; then   # hand-written config wins (experiments)
+  CFG=$CONF/tabby-$TIER.yml
+  LLM_CTX=$(grep -oP '^\s*max_seq_len:\s*\K[0-9]+' "$CFG"); LLM_PLAN="$TIER from tabby-$TIER.yml"
+else
+  CFG=${XDG_RUNTIME_DIR:-/tmp}/llm-serve-plan.yml
+  PLAN=$(python3 -I "$HOME/bin/llm-serve-plan.py" "$TIER" "$CFG") || exit 2
+  eval "$PLAN"
+fi
+echo "plan: $LLM_PLAN"
 ( umask 077; { cat "$CFG"; printf '\nsampling:\n  override_preset: %s\n' "$PRESET"; } > "$RUNCFG" )
 WEIGHTS=/mnt/data/models/exl3             # model dirs named by model_name in the tier config
 BRIDGE=$HOME/models/bridge/anthropic_bridge.py
@@ -67,7 +84,8 @@ podman run -d --rm --name "$NAME" \
   "$IMAGE" >/dev/null
 # stop the container whenever this script exits (Ctrl-C, systemctl stop, bridge crash)
 SCHED_PID=
-trap '[ -n "$SCHED_PID" ] && kill "$SCHED_PID" 2>/dev/null; podman stop -t 20 "$NAME" >/dev/null 2>&1 || true' EXIT
+trap 'rm -f "$STATE"; [ -n "$SCHED_PID" ] && kill "$SCHED_PID" 2>/dev/null; podman stop -t 20 "$NAME" >/dev/null 2>&1 || true' EXIT
+printf 'LLM_SPEC=%s\nLLM_CTX=%s\n' "$TIER" "$LLM_CTX" > "$STATE"
 trap 'exit 143' INT TERM
 
 KEY=$(sed -n 's/^api_key: *//p' "$TOKENS")

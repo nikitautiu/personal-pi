@@ -1,106 +1,6 @@
 {
   "$schema": "https://pi.dev/schemas/models.schema.json",
   "providers": {
-    "local-192k": {
-      "name": "Local TabbyAPI 192k (DFlash2)",
-      "baseUrl": "__BASE_URL__",
-      "api": "openai-completions",
-      "apiKey": "__API_KEY_COMMAND__",
-      "authHeader": true,
-      "compat": {
-        "supportsDeveloperRole": false,
-        "supportsStore": false,
-        "supportsReasoningEffort": false,
-        "maxTokensField": "max_tokens",
-        "thinkingFormat": "chat-template",
-        "chatTemplateKwargs": {
-          "enable_thinking": {
-            "$var": "thinking.enabled"
-          },
-          "reasoning_effort": {
-            "$var": "thinking.effort",
-            "omitWhenOff": true
-          }
-        }
-      },
-      "models": [
-        {
-          "id": "qwen3.8-27b",
-          "name": "Local Qwen3.8 192k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 196608,
-          "maxTokens": 32768,
-          "thinkingLevelMap": {
-            "minimal": "low",
-            "low": "low",
-            "medium": "medium",
-            "high": "xhigh",
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        }
-      ]
-    },
-    "local-128k": {
-      "name": "Local TabbyAPI 128k (DFlash2)",
-      "baseUrl": "__BASE_URL__",
-      "api": "openai-completions",
-      "apiKey": "__API_KEY_COMMAND__",
-      "authHeader": true,
-      "compat": {
-        "supportsDeveloperRole": false,
-        "supportsStore": false,
-        "supportsReasoningEffort": false,
-        "maxTokensField": "max_tokens",
-        "thinkingFormat": "chat-template",
-        "chatTemplateKwargs": {
-          "enable_thinking": {
-            "$var": "thinking.enabled"
-          },
-          "reasoning_effort": {
-            "$var": "thinking.effort",
-            "omitWhenOff": true
-          }
-        }
-      },
-      "models": [
-        {
-          "id": "qwen3.8-27b",
-          "name": "Local Qwen3.8 128k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 131072,
-          "maxTokens": 16384,
-          "thinkingLevelMap": {
-            "minimal": "low",
-            "low": "low",
-            "medium": "medium",
-            "high": "xhigh",
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          }
-        }
-      ]
-    },
     "local-child": {
       "name": "Local TabbyAPI, small window for spawned agents",
       "baseUrl": "__BASE_URL__",
@@ -202,6 +102,506 @@
         }
       ]
     },
+    "local-64k": {
+      "name": "Local TabbyAPI 64k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 64k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 65536,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-80k": {
+      "name": "Local TabbyAPI 80k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 80k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 81920,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-96k": {
+      "name": "Local TabbyAPI 96k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 96k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 98304,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-112k": {
+      "name": "Local TabbyAPI 112k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 112k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 114688,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-128k": {
+      "name": "Local TabbyAPI 128k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 128k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 131072,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-144k": {
+      "name": "Local TabbyAPI 144k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 144k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 147456,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-160k": {
+      "name": "Local TabbyAPI 160k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 160k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 163840,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-176k": {
+      "name": "Local TabbyAPI 176k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 176k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 180224,
+          "maxTokens": 16384,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-192k": {
+      "name": "Local TabbyAPI 192k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 192k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 196608,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-208k": {
+      "name": "Local TabbyAPI 208k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 208k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 212992,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
     "local-224k": {
       "name": "Local TabbyAPI 224k",
       "baseUrl": "__BASE_URL__",
@@ -227,13 +627,113 @@
       "models": [
         {
           "id": "qwen3.8-27b",
-          "name": "Local Qwen3.8 224k (Swift 1.5 or Swift-heretic, MTP)",
+          "name": "Local Qwen3.8 224k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
           "reasoning": true,
           "input": [
             "text",
             "image"
           ],
           "contextWindow": 229376,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-240k": {
+      "name": "Local TabbyAPI 240k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 240k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 245760,
+          "maxTokens": 32768,
+          "thinkingLevelMap": {
+            "minimal": "low",
+            "low": "low",
+            "medium": "medium",
+            "high": "xhigh",
+            "xhigh": "xhigh",
+            "max": null
+          },
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "local-256k": {
+      "name": "Local TabbyAPI 256k",
+      "baseUrl": "__BASE_URL__",
+      "api": "openai-completions",
+      "apiKey": "__API_KEY_COMMAND__",
+      "authHeader": true,
+      "compat": {
+        "supportsDeveloperRole": false,
+        "supportsStore": false,
+        "supportsReasoningEffort": false,
+        "maxTokensField": "max_tokens",
+        "thinkingFormat": "chat-template",
+        "chatTemplateKwargs": {
+          "enable_thinking": {
+            "$var": "thinking.enabled"
+          },
+          "reasoning_effort": {
+            "$var": "thinking.effort",
+            "omitWhenOff": true
+          }
+        }
+      },
+      "models": [
+        {
+          "id": "qwen3.8-27b",
+          "name": "Local Qwen3.8 256k (Swift 1.5 or Swift-heretic, DFlash2 drafter)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 262144,
           "maxTokens": 32768,
           "thinkingLevelMap": {
             "minimal": "low",

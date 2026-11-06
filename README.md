@@ -20,11 +20,13 @@ is read from that file per request; elsewhere the key is stored once in `~/.conf
 SearXNG is off (desktop-local) and `/spawn` children use plain `pi`. Backups go to `~/.pi/agent/backup-<time>/`.
 After changing settings through pi on the desktop: `./sync.sh && git diff`, then commit.
 
-| Provider | Desktop tier (`systemctl --user start llm-serve@<tier>`) | Context | Compacts at |
+Desktop server: `systemctl --user start llm-serve@<model>-<ctx>k`, model `swift` or `swiftheretic`, ctx 64..256 in 16K
+steps (e.g. `swiftheretic-128k` daily, `swift-208k`, `swift-256k` headless). Always the DFlash2 drafter; the K/V cache
+comes from the context (`llm-serve-plan.py --table`), and a spec that won't fit next to the desktop is refused.
+
+| Provider | Desktop server | Context | Compacts at |
 |---|---|---|---|
-| `local-128k` | `swift-128k` / `swiftheretic-128k` (daily) | 131,072 | ~100K |
-| `local-192k` | `swift-192k` / `swiftheretic-192k` | 196,608 | ~150K |
-| `local-224k` | `swift-224k` / `swiftheretic-224k` | 229,376 | ~160K |
+| `local-<ctx>k`, 64k..256k (`tools/gen-local-providers.py`) | `llm-serve@<model>-<ctx>k`; `pi-local` picks the match | ctx × 1024 | ~76%, max 160K |
 | `local-child` | spawned agents (`/spawn`, via `~/bin/pi-child` on the desktop) | 65,536 | ~49K |
 
 ## Layout
@@ -49,9 +51,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 ### Server (desktop, `~/.config/llm-serve`, `~/bin/llm-serve.sh`)
 | Tweak | What / why | Off |
 |---|---|---|
-| Daily tiers `swift-128k`, `swiftheretic-128k` | Swift 5.0 EXL3 + DFlash2 drafter, 128K, KV 8,6; pi provider `local-128k` | other tier |
-| Long tiers `swift-192k`, `swiftheretic-192k` | 192K, KV 4,4 + DFlash2 drafter (largest size the drafter fits); provider `local-192k` | - |
-| Longest tiers `swift-224k`, `swiftheretic-224k` | 224K, KV 4,4 + MTP; provider `local-224k` (262K didn't fit next to the desktop) | - |
+| Dynamic tiers `llm-serve@<model>-<ctx>k[-flag]` | one template unit, `llm-serve-plan.py` builds the Tabby config from `tabby-base.yml`: DFlash2 drafter (+17-33% decode vs MTP), best cache of 8,8 > 8,6 > 8,4 > 6,4 > 4,4 that fits at a 1.25 GB desktop (128K -> 8,6, 144K -> 8,4, 160K -> 6,4, 176K+ -> 4,4); memory model fitted to 22 load tests; refuses if it won't fit now | `-mtp`, `-kv<K><V>`, `LLM_FORCE=1`; `flags/<flag>.yml` overlays; hand-written `tabby-<spec>.yml` wins |
 | Fair scheduler `sched_proxy.py` | round-robin across sessions + aging: a short turn never waits behind a long one | `LLM_SCHED=0` |
 | Single slot (max_batch_size 1) | batch 2 OOMed on images and was slower | - |
 | SearXNG (user service, 127.0.0.1:8888) | first web-search backend (Exa fallback) | drop `searxngBaseUrl` |
@@ -59,7 +59,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 ### pi config (`~/.pi/agent`)
 | Tweak | What / why | Off |
 |---|---|---|
-| providers `local-128k`, `local-224k`, `local-child` (64K, spawned agents) | compaction reserve per window (~76%) | `models.json` |
+| providers `local-64k`..`local-256k` (16K steps), `local-child` (64K, spawned agents) | compaction reserve per window (~76%, max 160K) | `models.json` |
 | `shellCommandPrefix` | NO_COLOR, no pagers, no progress bars: less junk in tool output; GIT_EDITOR=true, GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0: git never opens an editor or asks for credentials (a bash call would hang) | `settings.json` |
 | `web-search.json` | 6K-char page preview (full page saved by web-save), no images, no source_check tool, fetch modes readable + answer (no raw) | delete keys |
 | `keybindings.json` | ctrl+backspace also deletes a word (as in Claude Code; needs a terminal that sends it distinctly, see below) | delete the file |

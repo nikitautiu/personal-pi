@@ -15,20 +15,50 @@
   ],
   "compaction": {
     "modelOverrides": {
-      "local-192k/qwen3.8-27b": {
-        "reserveTokens": 46608
-      },
-      "local-128k/qwen3.8-27b": {
-        "reserveTokens": 31072
-      },
       "local-child/qwen3.8-27b": {
         "reserveTokens": 16384
       },
       "local-128k-nothink/qwen3.8-27b": {
         "reserveTokens": 31072
       },
+      "local-64k/qwen3.8-27b": {
+        "reserveTokens": 15536
+      },
+      "local-80k/qwen3.8-27b": {
+        "reserveTokens": 18920
+      },
+      "local-96k/qwen3.8-27b": {
+        "reserveTokens": 23304
+      },
+      "local-112k/qwen3.8-27b": {
+        "reserveTokens": 26688
+      },
+      "local-128k/qwen3.8-27b": {
+        "reserveTokens": 31072
+      },
+      "local-144k/qwen3.8-27b": {
+        "reserveTokens": 34456
+      },
+      "local-160k/qwen3.8-27b": {
+        "reserveTokens": 38840
+      },
+      "local-176k/qwen3.8-27b": {
+        "reserveTokens": 42224
+      },
+      "local-192k/qwen3.8-27b": {
+        "reserveTokens": 46608
+      },
+      "local-208k/qwen3.8-27b": {
+        "reserveTokens": 52992
+      },
       "local-224k/qwen3.8-27b": {
-        "reserveTokens": 65536
+        "reserveTokens": 69376
+      },
+      "local-240k/qwen3.8-27b": {
+        "reserveTokens": 85760
+      },
+      "local-256k/qwen3.8-27b": {
+        "reserveTokens": 102144
       }
     }
   },

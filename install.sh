@@ -156,7 +156,7 @@ fi
 cat <<EOF
 
 Done. Start pi with:
-  pi --provider local-128k --model qwen3.8-27b    # desktop tiers swift-128k / swiftheretic-128k (daily)
-  pi --provider local-224k --model qwen3.8-27b    # desktop tiers 224k / swiftheretic-224k
+  pi --provider local-128k --model qwen3.8-27b    # matches the desktop server llm-serve@<model>-128k (daily)
+  pi --provider local-<ctx>k --model qwen3.8-27b  # any other server size, 64k..256k in 16K steps
 Update: git -C $HERE pull && $HERE/install.sh
 EOF
