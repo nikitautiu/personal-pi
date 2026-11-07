@@ -5,7 +5,7 @@
     llm-serve-plan.py --table [desktop]    print what every spec would get (no GPU needed)
 
 Spec: <model>-<ctx>k[-<flag>...]
-    model   swift | swiftheretic
+    model   swift | swiftheretic | qwen (base Qwen3.8)
     ctx     64..256 in 16K steps (256K = Qwen3.8's native 262,144)
     flags   mtp           built-in MTP head instead of the DFlash2 drafter
             kv<K><V>      force the cache, e.g. kv86, kv44
@@ -33,10 +33,11 @@ CACHES = [(8, 8), (8, 6), (8, 4), (6, 4), (4, 4)]
 MODELS = {
     "swift": "Swift-1.5-Qwen3.8-27B-SC_5.00bpw_H6_V6",
     "swiftheretic": "Swift-1.5-Qwen3.8-27B-heretic-5.0bpw_H6_V6",
+    "qwen": "Qwen3.8-27B-SC_5.00bpw_H6_V6",     # base model, turboderp SC 5.0 (same recipe as Swift), re-downloaded 2026-11-06
 }
 DRAFTER = "Qwen3.8-27B-DFlash2-EXL3-5.0bpw"
 CONF = os.path.expanduser("~/.config/llm-serve")
-SPEC_RE = re.compile(r"^(swift|swiftheretic)-(\d+)k((?:-[a-z0-9]+)*)$")
+SPEC_RE = re.compile(r"^(swift|swiftheretic|qwen)-(\d+)k((?:-[a-z0-9]+)*)$")
 
 
 def peak_mib(speedup, kv, ctx_tokens):
@@ -66,7 +67,7 @@ def max_ctx_k(speedup, kv, desktop):
 def parse(spec):
     m = SPEC_RE.match(spec)
     if not m:
-        raise SystemExit(f"bad spec '{spec}': want <swift|swiftheretic>-<ctx>k[-mtp][-kvKV][-flag], e.g. swift-208k")
+        raise SystemExit(f"bad spec '{spec}': want <swift|swiftheretic|qwen>-<ctx>k[-mtp][-kvKV][-flag], e.g. swift-208k")
     model, ctx_k, rest = m.group(1), int(m.group(2)), m.group(3)
     if ctx_k % 16 or not 64 <= ctx_k <= 256:
         raise SystemExit(f"context {ctx_k}K: use 64..256 in 16K steps")
