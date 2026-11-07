@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
 # Unit tests before every commit (~3 s, no model needed). Skip once with `git commit --no-verify`.
 cd "$(git rev-parse --show-toplevel)" || exit 1
+# git exports GIT_INDEX_FILE etc. to hooks; tests that make throwaway repos must not inherit them
+unset $(git rev-parse --local-env-vars)
 out=$(node --test --test-reporter=dot test/unit/*.test.mjs 2>&1) || { echo "$out" | tail -40; echo "pre-commit: unit tests failed"; exit 1; }
