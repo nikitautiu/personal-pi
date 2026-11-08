@@ -47,11 +47,13 @@ test("answer mode: nothing added, every call logged (agent trailer = read on); a
   const root = cache([{ url: "https://fr.example/jojo", title: "jojo", content: big }]);
   const h = await load(["web-save"], { env: ENV(root) });
   const d = { details: { responseId: "r1" } };
-  const agent = "Stone Ocean: 38.\n\n---\n(answer agent: read lines 1-410; searched \"Stone Ocean\" (2 lines); read 406-408. Full page: /tmp/pi-web/x.md, 900 lines.)";
+  const agent = "Stone Ocean: 38.\n\n---\n(answer agent: read lines 1-410; searched \"Stone Ocean\" (2 lines); read 406-408; 2 calls, ~3K tokens read, 9 s, 0 soft nudges; answered. Full page: /tmp/pi-web/x.md, 900 lines.)";
   const r = await h.toolResult("fetch_content", { url: "https://fr.example/jojo", mode: "answer", prompt: "episodes?" }, agent, d);
   assert.equal(r.content.length, 1, "the answer agent names its own file");
   assert.equal((await h.toolResult("fetch_content", { url: "https://fr.example/jojo", mode: "answer", prompt: "q?" }, "38", d)).content.length, 1);
-  assert.deepEqual(h.logsOf("web-save", "answer").map((l) => [l.agent, l.steps]), [[true, 3], [false, 1]]);
+  const logs = h.logsOf("web-save", "answer");
+  assert.deepEqual([logs[0].agent, logs[0].calls, logs[0].readK, logs[0].seconds, logs[0].soft, logs[0].hard, logs[0].answered], [true, 2, 3, 9, 0, false, true]);
+  assert.equal(logs[1].agent, false);
   const readable = await h.toolResult("fetch_content", { url: "https://fr.example/jojo", prompt: "episodes?" }, shown(big), { details: { responseId: "r1", truncated: true } });
   assert.match(readable.content.at(-1).text, /page shown up to 6,000 of/, "prompt without mode = readable: saved");
 });

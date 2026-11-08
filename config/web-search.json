@@ -14,8 +14,9 @@
       "readable",
       "answer"
     ],
-    "answerWholeTokens": 10000,
-    "answerWindowTokens": 8000
+    "answerWindowTokens": 8000,
+    "answerSoftNudgeCalls": 5,
+    "answerHardNudgeCalls": 15
   },
   "summaryModel": "current:off"
 }

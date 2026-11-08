@@ -35,7 +35,7 @@ const js = stripTypeScriptTypes(helpers + "\n" + agentFn, { mode: "strip" }).rep
 
 const dispatch = `  // LOCAL PATCH 0002 (pi-config): answer agent for long pages (see patches/0001, page-query.ts).
   const agentCfg = loadAnswerAgentConfig();
-  if (agentCfg && input.pageText.length > agentCfg.wholeChars) {
+  if (agentCfg && input.pageText.length > agentCfg.windowChars) {
     const agentThinking = await awaitWithAbort(resolveThinkingLevel(model, "off"), signal);
     const agentReasoning = agentThinking && agentThinking !== "off" ? agentThinking : void 0;
     const agentOptions = { sessionId, cacheRetention: "none", signal, maxTokens: OUTPUT_TOKENS };

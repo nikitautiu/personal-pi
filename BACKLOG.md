@@ -63,6 +63,10 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
 - To review before deciding on automatic capture (source not read yet): `pi-hermes-memory` (token-aware,
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
   reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
+- Answer-agent nudges (pi-web-access patch 0001: soft every 5 calls, hard at 15, both from web-search.json): see
+  how real answers run in web-save's `answer` log (calls, readK, seconds, soft, hard, answered). Trigger for a
+  change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
+  on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
 - **Byte-stable forks** (the rest: forks already add no flags and can't use a worktree): frozen `<memory>`/`<today>`
   persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (spawn-guard `first-request`

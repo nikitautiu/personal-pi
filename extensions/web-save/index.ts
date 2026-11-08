@@ -63,8 +63,11 @@ export default function (pi: ExtensionAPI) {
     const pages = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string");
 
     if (mode === "answer") {
-      const trailer = /\(answer agent: ([^\n]*?)\. Full page: /.exec(textOf(event.content));
-      LOG(pi, "web-save", "answer", { pages: pages.map((u: any) => u.content.length), agent: !!trailer, steps: trailer ? trailer[1].split("; ").length : 1 });
+      // answer agent trailer (pi-web-access patch 0001): "...; <n> calls, ~<k>K tokens read, <s> s, <m> soft nudges[, hard nudge]; answered|not answered."
+      const t = textOf(event.content);
+      const st = /; (\d+) calls, ~(\d+)K tokens read, (\d+) s, (\d+) soft nudges(, hard nudge)?; (answered|not answered)\. Full page: /.exec(t);
+      LOG(pi, "web-save", "answer", { pages: pages.map((u: any) => u.content.length), agent: !!st,
+        ...(st ? { calls: +st[1], readK: +st[2], seconds: +st[3], soft: +st[4], hard: !!st[5], answered: st[6] === "answered" } : {}) });
       return;
     }
 

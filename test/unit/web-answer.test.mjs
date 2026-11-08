@@ -60,7 +60,7 @@ const page = () => {
 };
 
 test("small page: one call, upstream prompt, no tools", { skip }, async () => {
-  const m = await loadPatched({ answerWholeTokens: 10000, answerWindowTokens: 8000 });
+  const m = await loadPatched({ answerWindowTokens: 8000, answerSoftNudgeCalls: 5, answerHardNudgeCalls: 15 });
   const f = fakeCtx([[{ type: "text", text: "9 episodes" }]]);
   const r = await m.answerFromPage({ question: "q?", pageText: "short page", sourceUrl: "https://a.example/x" }, f.ctx);
   assert.equal(r.text, "9 episodes");
@@ -70,7 +70,7 @@ test("small page: one call, upstream prompt, no tools", { skip }, async () => {
 });
 
 test("long page: outline + first window, the agent searches and reads the file, trailer names it", { skip }, async () => {
-  const m = await loadPatched({ answerWholeTokens: 2000, answerWindowTokens: 1000 });
+  const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: 5, answerHardNudgeCalls: 15 });
   const text = page();
   const f = fakeCtx([
     [call("find_in_page", { terms: ["stone ocean"] })],
@@ -89,24 +89,47 @@ test("long page: outline + first window, the agent searches and reads the file, 
   assert.equal(findResult.role, "toolResult");
   assert.match(findResult.content[0].text, /^404\t.*\n405\t## Part 4\n406\t## Stone Ocean\n407\tStone Ocean has 38 episodes\.\n408\tend$/);
   assert.match(f.requests[2].messages.at(-1).content[0].text, /^406\t## Stone Ocean\n407\t.*\n408\tend$/);
-  assert.match(r.text, /^Stone Ocean: 38 episodes \(lines 406-407\)\.\n\n---\n\(answer agent: read lines 1-\d+; searched "stone ocean" \(2 lines\); read 406-408\. Full page: (\S+), 408 lines\.\)$/);
+  assert.match(r.text, /^Stone Ocean: 38 episodes \(lines 406-407\)\.\n\n---\n\(answer agent: read lines 1-\d+; searched "stone ocean" \(2 lines\); read 406-408; 2 calls, ~\d+K tokens read, \d+ s, 0 soft nudges; answered\. Full page: (\S+), 408 lines\.\)$/);
   const file = /Full page: (\S+),/.exec(r.text)[1];
   assert.equal(file, m.savedPagePath(url));
   assert.ok(fs.readFileSync(file, "utf8").split("\n")[406].startsWith("Stone Ocean has 38"), "line numbers are file lines");
 });
 
-test("limits: after 4 tool calls the agent must answer without tools", { skip }, async () => {
-  const m = await loadPatched({ answerWholeTokens: 2000, answerWindowTokens: 1000 });
-  const f = fakeCtx([1, 2, 3, 4].map((i) => [call("read_page", { from_line: i * 10, lines: 5 }, `c${i}`)]).concat([[{ type: "text", text: "partial" }]]));
+const reads = (n) => Array.from({ length: n }, (_, i) => [call("read_page", { from_line: (i + 1) * 10, lines: 5 }, `c${i}`)]);
+const lastNote = (req) => req.messages.at(-1).role === "user" ? req.messages.at(-1).content[0].text : null;
+
+test("nudges: a soft note every N calls, tools stay; the hard nudge is one strong message", { skip }, async () => {
+  const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: 2, answerHardNudgeCalls: 5 });
+  const f = fakeCtx([...reads(5), [{ type: "text", text: "partial" }]]);
   const r = await m.answerFromPage({ question: "q?", pageText: page(), sourceUrl: "https://a.example/y" }, f.ctx);
-  assert.equal(f.requests.length, 5);
-  assert.equal(f.requests[4].tools, undefined);
-  assert.match(f.requests[4].messages.at(-1).content[0].text, /^Tool limit reached\. Answer now/);
-  assert.match(r.text, /^partial\n\n---\n\(answer agent: read lines 1-\d+; read 10-14; read 20-24; read 30-34; read 40-44\./);
+  assert.equal(f.requests.length, 6);
+  assert.ok(f.requests.every((q) => q.tools?.length === 2), "tools are never taken away (warm prefix)");
+  assert.equal(lastNote(f.requests[1]), null);
+  assert.match(lastNote(f.requests[2]), /^You have made 2 tool calls \(~\d+K tokens read\)\. If you can answer now/);
+  assert.match(lastNote(f.requests[4]), /^You have made 4 tool calls/);
+  assert.match(lastNote(f.requests[5]), /^STOP searching now\. You have made 5 tool calls/);
+  assert.match(r.text, /^partial\n\n---\n\(answer agent: .*; 5 calls, ~\d+K tokens read, \d+ s, 2 soft nudges, hard nudge; answered\./);
+});
+
+test("a tool call after the hard nudge: not answered, with the saved file", { skip }, async () => {
+  const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: null, answerHardNudgeCalls: 3 });
+  const f = fakeCtx(reads(4));
+  const r = await m.answerFromPage({ question: "q?", pageText: page(), sourceUrl: "https://a.example/z" }, f.ctx);
+  assert.equal(f.requests.length, 4);
+  assert.match(r.text, /^Not answered: the page reader kept calling tools after it was told to answer\. Search the saved page yourself \(rg -n '<term>' \S+\)\.\n\n---\n.*3 calls, .*0 soft nudges, hard nudge; not answered\./s);
+});
+
+test("both nudges null: no notes at all", { skip }, async () => {
+  const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: null, answerHardNudgeCalls: null });
+  const f = fakeCtx([...reads(12), [{ type: "text", text: "late" }]]);
+  const r = await m.answerFromPage({ question: "q?", pageText: page(), sourceUrl: "https://a.example/w" }, f.ctx);
+  assert.equal(f.requests.length, 13);
+  assert.ok(f.requests.every((q) => lastNote(q) === null || q === f.requests[0]));
+  assert.match(r.text, /12 calls, .*0 soft nudges; answered\./);
 });
 
 test("web-save names the same file as the patch", { skip }, async () => {
-  const m = await loadPatched({ answerWholeTokens: 2000, answerWindowTokens: 1000 });
+  const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: 5, answerHardNudgeCalls: 15 });
   const src = fs.readFileSync(path.join(ROOT, "extensions/web-save/index.ts"), "utf8");
   const slug = /function fileName\(url: string\): string \{([\s\S]*?)\n\}/.exec(src)[1];
   const fn = new Function("URL", "createHash", `return function (url) {${slug.replace(/: any/g, "")}}`)(URL, (await import("node:crypto")).createHash);
