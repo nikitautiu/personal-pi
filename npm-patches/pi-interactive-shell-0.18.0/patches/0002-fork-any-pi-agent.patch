@@ -1,0 +1,32 @@
+--- a/spawn.ts	2026-11-08 17:23:39.344740878 +0100
++++ b/spawn.ts	2026-11-08 17:23:46.605977835 +0100
+@@ -172,7 +172,8 @@
+ 		return { ok: false, error: `Unknown spawn agent: ${agent}. Configured agents: ${configured}.` };
+ 	}
+ 
+-	if (mode === "fork" && agent !== "pi") {
++	// LOCAL PATCH 0002 (pi-config): any key launched through pi-agent (our agent types) is a pi session and can fork.
++	if (mode === "fork" && agent !== "pi" && !/(^|\/)pi-agent$/.test(executable)) {
+ 		return { ok: false, error: `Cannot fork ${agent}. Fork is only supported for pi sessions.` };
+ 	}
+ 
+--- a/tool-schema.ts	2026-11-08 17:23:39.344759224 +0100
++++ b/tool-schema.ts	2026-11-08 17:23:46.606074436 +0100
+@@ -40,7 +40,7 @@
+ 				Type.Literal("fresh"),
+ 				Type.Literal("fork"),
+ 			], {
+-				description: "Spawn mode. 'fork' is only supported for pi and requires a persisted current session.",
++				description: "Spawn mode. 'fork' continues this conversation in the child (which agent types allow it is in your instructions); it requires a persisted current session.",
+ 			})),
+ 			worktree: Type.Optional(Type.Boolean({
+ 				description: "Launch in a separate git worktree. Defaults to spawn.worktree from config.",
+@@ -393,7 +393,7 @@
+ 		agent: Type.Optional(Type.String({ description: "Agent type key (see your instructions)." })),
+ 		prompt: Type.Optional(Type.String({ description: "Startup prompt." })),
+ 		worktree: Type.Optional(Type.Boolean({ description: "Run in a new git worktree." })),
+-		mode: Type.Optional(Type.Union([Type.Literal("fresh"), Type.Literal("fork")], { description: "'fork' is pi-only." })),
++		mode: Type.Optional(Type.Union([Type.Literal("fresh"), Type.Literal("fork")], { description: "'fork' continues this conversation in the child." })),
+ 	}, { description: "Launch a configured coding agent instead of command." })),
+ 	mode: Type.Optional(Type.Union([
+ 		Type.Literal("interactive"),
