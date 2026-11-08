@@ -9,7 +9,7 @@
 // In a spawned child (PI_SPAWNED=1, set by tools/pi-agent --spawned):
 // - no spawning at all (monitors and command dispatch still work, so wait-and-watch does)
 // - when its first run settles, the final answer is written to .agent/reports/<session>.md and the child exits;
-//   the path and the report's first lines are printed at exit, so the completion notice carries the report.
+//   its first lines and then the path (last: the notice shows only the last few lines) are printed at exit.
 //   Not after the user typed into it (an attached takeover keeps running).
 // - its first request is logged (first-request: input, cacheRead, forked) to see warm vs cold forks.
 // Env: SPAWN_GUARD_DISABLE=1, PI_AGENTS_DIR (tests).
@@ -103,8 +103,12 @@ export default function (pi: ExtensionAPI) {
       LOG(pi, "spawn-guard", "report-failed", { error: String(e).slice(0, 200) });
       return;
     }
-    const head = text.split("\n").slice(0, 40).join("\n");
-    process.once("exit", () => { try { process.stdout.write(`\n\nreport: ${report}\n${head}\n`); } catch {} });
+    // The completion notice shows the model only the last few output lines: the path goes LAST.
+    const lines = text.split("\n");
+    const head = lines.slice(0, 40).join("\n");
+    process.once("exit", () => {
+      try { process.stdout.write(`\n\n${head}\n\nREPORT (${lines.length} lines): ${report}\nRead that file for the report, not the shell log.\n`); } catch {}
+    });
     ctx.shutdown?.();
   });
   process.once("exit", () => {

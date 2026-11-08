@@ -36,6 +36,7 @@ test("system prompt is the same in every mode; mode changes arrive as tagged mes
   const h = await load(["pi-plan"]);
   const normal = await start(h);
   assert.equal(normal.message, undefined, "no announcement in normal mode");
+  assert.match(normal.systemPrompt, /Plan mode \(\/plan\): OFF unless/, "the constant text says it is off by default");
   await h.commands.plan.handler("on", h.ctx());
   const plan = await start(h);
   assert.equal(plan.systemPrompt, normal.systemPrompt);

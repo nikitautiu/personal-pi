@@ -35,10 +35,10 @@ const WRITE_LIKE_TOOLS = new Set(["edit", "write", "ast_rewrite"]);
 // prefix -> full re-read of the conversation on the local GPU (measured 58K + 66K + 88K tokens for one round trip).
 // Now the mode is announced by tagged messages ("plan mode on" / "plan mode off") and enforced in tool_call.
 const PLAN_SYSTEM_TEXT = `
-[/plan MODE]
-By default, do tasks directly; don't add a plan or approval step unless the user asks for planning.
-The user can switch on a read-only plan mode with /plan. It starts with a harness note "plan mode on" and ends with
-"plan mode off" or the user's approval of the plan. While it is on:
+## Plan mode (/plan): OFF unless a "plan mode on" note says otherwise
+Normal mode: do tasks directly; don't add a plan or approval step unless the user asks for planning.
+The user can switch on a read-only plan mode with /plan. It is on only after a harness note "plan mode on" in the
+conversation, and ends with "plan mode off" or the user's approval of the plan. While it is on:
 - Only inspect, analyse and plan: edits, writes and mutating commands are blocked (don't retry or work around it).
 - Gather context first: read the relevant files, symbols, config and tests (official docs when external behaviour
   matters). No evidence-free planning.
