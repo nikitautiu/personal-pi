@@ -5,13 +5,15 @@
 #        "whole" size is saved to $TMPDIR/pi-web/ (web-save's naming); the answer model sees an outline + the first
 #        window and reads the rest itself with find_in_page / read_page (<= 4 calls). Upstream sent up to 60% of the
 #        window as one cold request: 69K tokens blocked every session ~80 s on the single local GPU (2026-11-08).
+#   0002 the same answer agent in dist/index.js, the bundle pi actually loads (generated from 0001 by
+#        gen-dist-patch.mjs: run it after changing 0001).
 # Usage: ./apply.sh           check: installed version matches and the patched files == pristine + patches
 #        ./apply.sh --apply   write the patched files over the installed package (after the version check)
 set -euo pipefail
 H=$(cd "$(dirname "$0")" && pwd)
 PKG=${PI_NPM_DIR:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules}/pi-web-access
 VER=0.46.0
-FILES="page-query.ts"
+FILES="page-query.ts dist/index.js"
 TGZ=$H/pi-web-access-$VER.tgz
 WANT_SHA512="sha512-UfeJKU0TPmQU/3hmfAC5Ot/e5Ib0uHkg2+VHM7Ae4kVilLZf7ocGqHFzBzOkYuGLZ87LobzkrhwTAq8lO/N7cQ=="
 GOT=$(python3 -I -c "import base64,hashlib,sys;print('sha512-'+base64.b64encode(hashlib.sha512(open(sys.argv[1],'rb').read()).digest()).decode())" "$TGZ")

@@ -149,7 +149,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
-- Answer agent for long pages (2026-11-08): replaces the 12K refusal. Over 10K tokens the page is saved, the answer
+- Answer agent for long pages (2026-11-08): replaces the 12K refusal (which never ran: pi loads pi-web-access's
+  bundle dist/index.js, not the .ts files; patch 0002 carries 0001 into the bundle, generated + checked). Over 10K tokens the page is saved, the answer
   call gets an outline + 8K window and reads on with find_in_page/read_page (pi-web-access patch 0001); search
   answers via `workflow: "auto-summary"` (`summaryModel: current:off`); skill/AGENTS name `mode: "answer"`
   (a scout's prompts without it were ignored); web-save decides by `input.mode`

@@ -113,3 +113,8 @@ test("web-save names the same file as the patch", { skip }, async () => {
   const url = "https://docs.example.com/guide/install?x=1";
   assert.equal(m.savedPagePath(url), path.join(os.tmpdir(), "pi-web", fn(url)));
 });
+
+test("the bundle patch (0002, what pi loads) is generated from the tested 0001", () => {
+  const out = execFileSync("node", ["--no-warnings", path.join(PATCHES, "gen-dist-patch.mjs"), "--check"], { encoding: "utf8" });
+  assert.match(out, /0002 up to date/);
+});
