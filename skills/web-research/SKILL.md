@@ -8,8 +8,11 @@ description: Researching something on the web across several pages or sites - fi
 Each rule below fixes a failure seen in real sessions.
 
 ## Fetch
-- Use `web_search`, then `fetch_content` (with a `prompt` question when you need one fact) before raw curl. They
-  handle redirects, readable text and long pages (saved to a file you can rg).
+- Use `web_search`, then `fetch_content` before raw curl. They handle redirects, readable text and long pages
+  (saved to a file you can rg).
+- One fact from a page: `fetch_content({url, mode: "answer", prompt: "<question>"})`. Without `mode` the prompt
+  is ignored and you get the page text. On a long page the answer reads on by itself and names the saved file.
+- An answer from search results, not a list: `web_search({queries, workflow: "auto-summary"})`.
 - Raw curl only when needed, and always with the status: `mkdir -p .agent/tmp && curl -sSL -o .agent/tmp/page.html -w '%{http_code}\n' URL`.
   Not 2xx = no content: don't parse it. An HTTP error page note from the harness means the same.
 - Never guess URLs from a pattern; take them from a search result or a page you fetched.

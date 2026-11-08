@@ -14,6 +14,8 @@
       "readable",
       "answer"
     ],
-    "answerMaxTokens": 12000
-  }
+    "answerWholeTokens": 10000,
+    "answerWindowTokens": 8000
+  },
+  "summaryModel": "current:off"
 }
