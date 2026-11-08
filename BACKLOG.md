@@ -6,8 +6,22 @@ History and research notes, not kept current: `~/models/plans/tweaks-backlog.md`
 Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... = checklist J of the tweaks backlog.
 
 ## Next (approved, not built)
-- [ ] **Planning bridge** (B16): an approved `/plan` is written to `.agent/plan.md` as `- [ ]` steps plus a
+- [ ] **Plan mode without cache breaks** (N-L3-1, trigger met 2026-11-07: one /plan round trip = 3 full re-reads,
+      58K + 66K + 88K tokens, prefix-audit `index 0`). pi-plan fork: keep the tool list (drop `setActiveTools`; its
+      `tool_call` guard already blocks edits), one constant system-prompt text for all modes, mode changes as
+      `[plan mode on/off]` messages. Done when: a plan round trip logs no `cache-break-UNEXPECTED`.
+- [ ] **Planning bridge** (B16): an approved `/plan` is written to `.agent/plan-<name>.md` as `- [ ]` steps plus a
       "done when" line, so it comes back after a compaction like the rule-based plan. Local pi-plan patch.
+- [ ] **Named plan files** `.agent/plan-<short-task-name>.md` (user 2026-11-08), human-readable, one per task, old
+      ones kept. AGENTS.md rule + B16 write them; compaction-manager re-attaches the plan this session edited, else
+      the newest with open `- [ ]` steps, else the old `.agent/plan.md`.
+- [ ] **Manual stage 1** (user 2026-11-08): no command runs compaction-manager's stub batch today (only idle at
+      0.5 S or the 0.7 S fallback); `/compact` jumps straight to a summary. Add e.g. `/stub` (same batch + pre-warm,
+      ignores the 20K minimum or reports what it would free).
+- [ ] **Summary format on every compaction path**: compaction-manager's SUMMARY extras (<= 1500 tokens, "Tried and
+      failed", verbatim constraints, no harness notes) only reach the idle `ctx.compact` call. pi's threshold
+      compaction and manual `/compact` use the plain format (the code comment says they share one; they don't).
+      Fix: inject it for every compaction (session_before_compact or the pi-prefix-cache-compaction patch).
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. context-guard
       already tracks mtimes.
