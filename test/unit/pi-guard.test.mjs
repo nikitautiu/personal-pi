@@ -41,6 +41,12 @@ async function run(file, env = {}, setup = () => {}) {
 }
 
 test("base rules", async () => { await run("base.json"); });
+test("structured spawns are checked as spawn:<agent> (patch 0010)", async () => { await run("spawn.json"); });
+test("structured spawn approval saved per project", async () => {
+  const { S } = await run("spawn-inter.json");
+  const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+  assert.deepEqual(g.guard.projects[S + "proj"], { interactive_shell: { "spawn:pi": "allow" } });
+});
 test("repo .pi/settings.json counts only when trusted; global denies always win", async () => {
   await run("proj.json", {}, (S) => { fs.mkdirSync(S + "proj/.pi"); fs.writeFileSync(S + "proj/.pi/settings.json", '{"guard":{"rules":"allow"}}'); });
 });

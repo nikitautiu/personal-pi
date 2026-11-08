@@ -1,0 +1,61 @@
+[
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "worker",
+    "prompt": "brief"
+   },
+   "mode": "dispatch"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "scout"
+   },
+   "mode": "dispatch"
+  },
+  "want": "ALLOW"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "prompt": "x"
+   },
+   "mode": "dispatch"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "pi",
+    "mode": "fork"
+   }
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "pi-local"
+   }
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "claude"
+   }
+  },
+  "want": "No interactive session available"
+ }
+]

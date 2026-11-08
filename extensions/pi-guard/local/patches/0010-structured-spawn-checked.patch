@@ -1,0 +1,19 @@
+diff --color -ruN a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-11-08 13:05:45.990072790 +0100
++++ b/src/index.ts	2026-11-08 13:05:45.999926966 +0100
+@@ -129,7 +129,14 @@
+ 		);
+ 	}
+ 
+-	const value = input[matcher.param];
++	let value = input[matcher.param];
++	// LOCAL PATCH 0010: a structured interactive_shell spawn ({spawn: {agent, mode}}) has no command, so it passed
++	// unchecked. It is checked as the word "spawn:<agent>" instead (rules like "spawn:pi-local": "ask"), with the normal
++	// dialog and session/project approvals.
++	if (tool === "interactive_shell" && (typeof value !== "string" || value.trim() === "") && input.spawn && typeof input.spawn === "object") {
++		const agent = String((input.spawn as { agent?: unknown }).agent ?? "pi").replace(/[^A-Za-z0-9._-]/g, "_") || "pi";
++		value = `spawn:${agent}`;
++	}
+ 	if (typeof value !== "string" || value.trim() === "") return;
+ 
+ 	switch (matcher.type) {

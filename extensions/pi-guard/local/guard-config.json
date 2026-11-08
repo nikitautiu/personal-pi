@@ -198,6 +198,9 @@
     "interactive_shell": {
       "*": "ask",
       "pi-child": "allow",
+      "spawn:worker": "allow",
+      "spawn:scout": "allow",
+      "spawn:pi": "ask",
       "tail": "allow",
       "rg": "allow",
       "grep": "allow"

@@ -1,0 +1,25 @@
+[
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "pi",
+    "prompt": "x"
+   }
+  },
+  "want": "ALLOW",
+  "ui": "Always allow spawn:pi in this project",
+  "dialogs": 1
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "pi",
+    "prompt": "y"
+   }
+  },
+  "want": "ALLOW",
+  "dialogs": 0
+ }
+]

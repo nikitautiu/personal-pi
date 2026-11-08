@@ -20,12 +20,13 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0007 | Glob patterns starting with `./` match only paths inside cwd, symlinks resolved (`./**` = in the project). Plain `**` also matches absolute paths. |
 | 0008 | Paths follow pi's own rules: strip `@`, expand `~`. Before, `~/x` resolved to `<cwd>/~/x`, so `./**` allowed writes to the home directory (reviewer finding, 2026-11-05). |
 | 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
+| 0010 | Structured `interactive_shell` spawns (`spawn: {agent, mode}`) carry no `command`, so they passed unchecked (`spawn: {agent: "claude"}` started Claude Code). They are checked as the word `spawn:<agent>` with the normal dialog and session/project approvals: `spawn:worker`/`spawn:scout` allow, `spawn:pi` (general, the fork target) asks. |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
 - **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
   read-only commands and common dev commands (python, pytest, .venv/bin/python|pytest, node, npm test/run,
   pnpm/yarn/bun test/run, npx tsc/vitest/jest, ruff, mypy, tsc, make, cargo/go build/test, git add/stash/branch/
-  switch, `pi-child`, ...); interactive_shell monitors of `tail`, `rg`, `grep` (no `curl`: rules match words in order,
+  switch, `pi-child`, ...); spawns of the `worker` and `scout` agent types; interactive_shell monitors of `tail`, `rg`, `grep` (no `curl`: rules match words in order,
   so a localhost rule would also match a second URL).
 - **Asked:**
   - everything else in bash (rm, mv, cp, git commit/push/reset/checkout, sudo, installs, curl, ...);
