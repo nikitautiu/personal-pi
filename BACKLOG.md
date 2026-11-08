@@ -95,6 +95,12 @@ Background jobs and spawns
   >= 3 sessions.
 - Formatter/linter allow rows for spawned children (they turn asks into blocks). Trigger: a child blocked on one.
 Your decisions (parked)
+- **Cache-warm side questions (btw-like, e.g. `/aside`)** (user 2026-11-08, potential). pi-btw 0.8.0 starts a child
+  session whose request differs from the parent's at message 0 (own system-prompt suffix + `<btw_capabilities>`,
+  4-tool list, none of our extensions so stubs/tags missing): every /btw is a full cold re-read (~1 min at 60K).
+  Idea: reuse compaction-manager's captured last payload (finalized: stubs + tags), append the question as one user
+  message ("side question, no tools"), stream the answer into an overlay, never added to the main conversation;
+  follow-ups appended the same way. Only the question + answer are new tokens. ~100 lines; loses btw's tool use.
 - **Investigate `pi-anywhere`** (npm 0.3.2, user 2026-11-05): "native remote mobile web chat for pi via Cloudflare
   Tunnel" - pi from the phone. Before installing: read the source; it exposes an agent with shell access through a
   public tunnel, so check the auth (Cloudflare Access? token?), what the web UI can do (approve pi-guard asks?),
