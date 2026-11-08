@@ -23,10 +23,10 @@ test("worker: effort medium, one skill, role prompt in the system addendum, spaw
   assert.deepEqual(env, { PI_AGENT_TYPE: "worker", PI_SPAWNED: "1", PI_GUARD_NO_ASK: "1", PI_AGENT_LOCATION: "local" });
 });
 
-test("scout: read-only tool allowlist, effort low", () => {
+test("scout: read-only tool allowlist, effort medium", () => {
   const { exec } = argv("scout", "find X");
   assert.equal(exec[exec.indexOf("--tools") + 1].split(",").includes("edit"), false);
-  assert.deepEqual(exec.slice(1, 3), ["--thinking", "low"]);
+  assert.deepEqual(exec.slice(1, 3), ["--thinking", "medium"]);
 });
 
 test("general: fresh = role prompt in the system addendum, no thinking/budget/tool/skill flags", () => {
@@ -46,9 +46,9 @@ test("fork: no prompt-changing flags for any type; the card goes into the brief"
     assert.equal(env.PI_FORKED, "1");
   }
   const scout = argv("scout", "--fork", "/s/p.jsonl", "x").exec.at(-1);
-  assert.match(scout, /Reasoning effort is set to low\./);
+  assert.match(scout, /Reasoning effort is set to medium\./);
   assert.match(scout, /Tools: read, bash, .* only \(others are blocked\)/);
-  assert.match(scout, /Skills: recall, web-research only\./);
+  assert.match(scout, /Skills: recall, web-research, code-search only\./);
   assert.match(scout, /You are a scout/);
   const general = argv("general", "--fork", "/s/p.jsonl", "x").exec.at(-1);
   assert.doesNotMatch(general, /Reasoning effort|Tools:|Skills:/, "inherit = nothing to say");

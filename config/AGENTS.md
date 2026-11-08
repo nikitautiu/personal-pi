@@ -75,7 +75,7 @@
     synthesis. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper
     type. Your model, your effort, fresh or fork; needs the user's approval.
   - `scout`: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not
-    for anything that edits files or lookups you can do in 1-3 calls. Model local, effort low, fresh or fork.
+    for anything that edits files or lookups you can do in 1-3 calls. Model local, effort medium, fresh or fork.
 - After starting one, end your turn: you are notified with the report path. Read the report; don't poll
   the session. Prefer a fresh start with a brief (goal, what's ruled out, files). `spawn.mode: "fork"`
   continues this whole conversation in the child as that type: only when it truly needs this conversation.
