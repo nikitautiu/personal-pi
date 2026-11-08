@@ -1,0 +1,47 @@
+{
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model`. location local = the local Qwen (same model and window for all local presets; they differ in the thinking budget, a request parameter, so a fork can use any of them). Remote presets come later (provider, model, ZDR + EU). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and spawn-guard.",
+  "limits": {
+    "local": 2,
+    "remote": 2
+  },
+  "models": {
+    "local": {
+      "location": "local",
+      "budget": "8192/4096"
+    },
+    "local-medium": {
+      "location": "local",
+      "budget": "6144/3072"
+    },
+    "local-small": {
+      "location": "local",
+      "budget": "3072/2048"
+    }
+  },
+  "effort": {
+    "_doc": "spawn: --thinking <level> (local: the Qwen template renders it as its first system line). fork: the prefix stays the parent's, so the level is said on top with the template's own sentence (medium has none in the template: ours).",
+    "fork_note": {
+      "low": "Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.",
+      "medium": "Reasoning effort is set to medium. Think as much as the task needs, then act.",
+      "high": "Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer."
+    }
+  },
+  "fork": {
+    "header": "[fork: {name}] You are a fork of this session, not the main session: the spawn call above started you. The user is not reading this; the parent session gets your final reply as your report.",
+    "tools": "Tools: {tools} only (others are blocked).",
+    "tools_except": "Tools: all except {tools} (those are blocked).",
+    "skills": "Skills: {skills} only.",
+    "task": "Task: {brief}",
+    "nudge": "STOP: a fork copies your whole ~{k}K-token conversation into the child. Spawn a fresh agent with a brief instead (goal, what's ruled out, files). Fork only if the child truly needs this conversation; then call again.",
+    "nudge_remote": "This fork sends your whole ~{k}K-token conversation to {model} (remote). Fork remotely only if the task needs this conversation; otherwise spawn with a brief. If you do, call again (the user will be asked to approve).",
+    "blocked_tool": "{tool} is not available to you as {name}. Do it another way, or say in your report what is needed."
+  },
+  "spawn": {
+    "nudge": "\"{name}\" is the full model ({description}). Do you really need it? Lookups: scout; scoped edits and checks: worker. If you do, call again (the user will be asked to approve).",
+    "mode_blocked": "\"{name}\" can't be started with mode \"{mode}\" (allowed: {modes}).",
+    "unknown": "unknown agent type \"{name}\". Only these: {names} (see your instructions).",
+    "max": "{n} spawned {location} agents are already running (max {max}). Wait for one to finish (you'll be notified) or do this yourself.",
+    "fork_worktree": "a fork can't run in a worktree (the changed directory makes it re-read your whole conversation). Spawn fresh with worktree, or fork without it.",
+    "isolation": "\"{name}\" runs in its own git worktree: call again with worktree: true."
+  }
+}

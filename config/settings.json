@@ -257,7 +257,8 @@
         "tail": "allow",
         "rg": "allow",
         "grep": "allow",
-        "spawn:pi": "ask",
+        "spawn:default": "allow",
+        "spawn:general": "ask",
         "spawn:scout": "allow",
         "spawn:worker": "allow"
       }

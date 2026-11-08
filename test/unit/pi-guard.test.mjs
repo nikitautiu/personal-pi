@@ -45,7 +45,7 @@ test("structured spawns are checked as spawn:<agent> (patch 0010)", async () => 
 test("structured spawn approval saved per project", async () => {
   const { S } = await run("spawn-inter.json");
   const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
-  assert.deepEqual(g.guard.projects[S + "proj"], { interactive_shell: { "spawn:pi": "allow" } });
+  assert.deepEqual(g.guard.projects[S + "proj"], { interactive_shell: { "spawn:general": "allow" } });
 });
 test("repo .pi/settings.json counts only when trusted; global denies always win", async () => {
   await run("proj.json", {}, (S) => { fs.mkdirSync(S + "proj/.pi"); fs.writeFileSync(S + "proj/.pi/settings.json", '{"guard":{"rules":"allow"}}'); });

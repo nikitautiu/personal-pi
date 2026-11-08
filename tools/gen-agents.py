@@ -4,9 +4,10 @@
     tools/gen-agents.py          write the generated parts
     tools/gen-agents.py --check  exit 1 if any generated part is out of date (unit test)
 
-1. desktop/pi/interactive-shell.json: spawn.commands.<key> = ~/bin/pi-agent, defaultArgs.<key> = [<type>, --spawned],
+1. desktop/pi/interactive-shell.json: spawn.commands.<name> = ~/bin/pi-agent, defaultArgs.<name> = [<name>, --spawned],
    defaultAgent = worker, handsFreeMaxTotalChars 20000 (install.sh copies it to ~/.pi/agent on the desktop).
-2. pi-guard rules interactive_shell spawn:<key> = allow|ask (patch 0010), in both places rules live:
+2. pi-guard rules interactive_shell spawn:<name> = allow|ask (patch 0010; remote types always ask; spawn:default =
+   the default type's rule, for a spawn without agent), in both places rules live:
    extensions/pi-guard/local/guard-config.json (template, tests) and config/settings.json "guard" (what install.sh
    installs; it also carries rules you approved "everywhere", so it is edited, not replaced).
 3. config/AGENTS.md: the block between the agents:begin/end markers (all the model knows about the types).
@@ -29,12 +30,18 @@ DEFAULT = "worker"
 def shell_config(defs, cur):
     cfg = dict(cur)
     spawn = dict(cfg.get("spawn", {}))
-    spawn["defaultAgent"] = defs[DEFAULT]["key"]
-    spawn["commands"] = {a["key"]: LAUNCHER for a in defs.values()}
-    spawn["defaultArgs"] = {a["key"]: [a["name"], "--spawned"] for a in defs.values()}
+    spawn["defaultAgent"] = DEFAULT
+    spawn["commands"] = {n: LAUNCHER for n in defs}
+    spawn["defaultArgs"] = {n: [n, "--spawned"] for n in defs}
     cfg["spawn"] = spawn
     cfg["handsFreeMaxTotalChars"] = 20000
     return json.dumps(cfg, indent=2) + "\n"
+
+
+def spawn_rules(defs):
+    rules = {"spawn:default": defs[DEFAULT]["spawn"]}
+    rules.update({f"spawn:{n}": defs[n]["spawn"] for n in sorted(defs)})
+    return rules
 
 
 def guard_config(defs, text):
@@ -42,7 +49,7 @@ def guard_config(defs, text):
     m = next(m for m in re.finditer(r'(\n    "interactive_shell": \{\n)(.*?)(\n    \})', text, re.S)
              if '"pi-child"' in m.group(2))
     rows = [r for r in m.group(2).split("\n") if not r.strip().startswith('"spawn:')]
-    new = [f'      "spawn:{a["key"]}": "{a["spawn"]}",' for a in sorted(defs.values(), key=lambda a: a["name"])]
+    new = [f'      "{k}": "{v}",' for k, v in spawn_rules(defs).items()]
     at = next(i for i, r in enumerate(rows) if '"pi-child"' in r) + 1
     rows[at:at] = new
     out = text[:m.start(2)] + "\n".join(rows) + text[m.end(2):]
@@ -54,27 +61,27 @@ def settings_guard(defs, text):
     s = json.loads(text)
     rules = s.setdefault("guard", {}).setdefault("rules", {}).setdefault("interactive_shell", {})
     keep = {k: v for k, v in rules.items() if not k.startswith("spawn:")}
-    spawn = {f"spawn:{a['key']}": a["spawn"] for a in sorted(defs.values(), key=lambda a: a["name"])}
-    s["guard"]["rules"]["interactive_shell"] = {**keep, **spawn}
+    s["guard"]["rules"]["interactive_shell"] = {**keep, **spawn_rules(defs)}
     return json.dumps(s, indent=2) + "\n"
 
 
 def rules_block(defs):
     order = [DEFAULT] + sorted(n for n in defs if n != DEFAULT)
     lines = [BEGIN,
-             '- Agent types, spawned with `interactive_shell({spawn: {agent: "<key>", prompt: "<brief>"}, mode: "dispatch",',
-             '  background: true})`. Only these keys:']
+             '- Agent types, started with `interactive_shell({spawn: {agent: "<name>", prompt: "<brief>"}, mode: "dispatch",',
+             '  background: true})`. Only these names:']
     for n in order:
         a = defs[n]
-        think = "Same thinking as you" if a["thinking"] == "inherit" else f"Thinking {a['thinking']}"
+        model = "your model" if a["model"] == "inherit" else f"model {a['model']}" + (" (remote)" if a["location"] != "local" else "")
+        effort = "your effort" if a["effort"] == "inherit" else f"effort {a['effort']}"
+        modes = {"spawn": "fresh only", "fork": "fork only"}.get(",".join(a["modes"]), "fresh or fork")
         extra = "; needs the user's approval" if a["spawn"] == "ask" else ""
         default = " (default)" if n == DEFAULT else ""
-        name = f"`{a['key']}`" + (f" ({n})" if a["key"] != n else "")
-        item = f"- {name}{default}: {a['description']} {think}{extra}."
+        item = f"- `{n}`{default}: {a['description']} {model.capitalize()}, {effort}, {modes}{extra}."
         lines += textwrap.wrap(item, 118, initial_indent="  ", subsequent_indent="    ")
-    lines += ["- After spawning, end your turn: you are notified with the report path. Read the report; don't poll the",
-              "  session. Prefer a fresh spawn with a brief over `mode: \"fork\"`: a fork copies your whole conversation",
-              "  and may re-read all of it cold. Fork only into `pi`, only when the child truly needs this conversation.",
+    lines += ["- After starting one, end your turn: you are notified with the report path. Read the report; don't poll",
+              "  the session. Prefer a fresh start with a brief (goal, what's ruled out, files). `spawn.mode: \"fork\"`",
+              "  continues this whole conversation in the child as that type: only when it truly needs this conversation.",
               END]
     return "\n".join(lines)
 
@@ -91,9 +98,6 @@ def main():
     defs = agents.load_all()
     if DEFAULT not in defs:
         raise SystemExit(f"no {DEFAULT} type")
-    keys = [a["key"] for a in defs.values()]
-    if len(set(keys)) != len(keys):
-        raise SystemExit("duplicate spawn keys")
     stale = []
     for path, make in ((SHELL, lambda t: shell_config(defs, json.loads(t))), (GUARD, lambda t: guard_config(defs, t)),
                        (SETTINGS, lambda t: settings_guard(defs, t)),

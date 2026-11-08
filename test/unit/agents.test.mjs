@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
+import fs from "node:fs";
 import { ROOT } from "../harness.mjs";
 
 const py = (args, env = {}) => execFileSync("python3", ["-I", ...args], { cwd: ROOT, encoding: "utf8", env: { ...process.env, ...env } });
@@ -12,7 +13,7 @@ test("generated files are in sync with config/agents (run tools/gen-agents.py)",
   assert.match(py([path.join(ROOT, "tools/gen-agents.py"), "--check"]), /up to date/);
 });
 
-test("worker: medium thinking, budget, one skill, role prompt in the system addendum, spawned env", () => {
+test("worker: effort medium, local-medium budget, one skill, role prompt in the system addendum, spawned env", () => {
   const { exec, env } = argv("worker", "--spawned", "fix the parser");
   assert.equal(exec[0], "/x/pi-local");
   assert.deepEqual(exec.slice(1, 3), ["--thinking", "medium"]);
@@ -22,19 +23,51 @@ test("worker: medium thinking, budget, one skill, role prompt in the system adde
   assert.deepEqual(env, { PI_AGENT_TYPE: "worker", PI_THINK_BUDGET: "6144/3072", PI_SPAWNED: "1", PI_GUARD_NO_ASK: "1", PI_AGENT_LOCATION: "local" });
 });
 
-test("scout: read-only tool allowlist, low thinking", () => {
+test("scout: read-only tool allowlist, effort low", () => {
   const { exec } = argv("scout", "find X");
   assert.equal(exec[exec.indexOf("--tools") + 1].split(",").includes("edit"), false);
   assert.deepEqual(exec.slice(1, 3), ["--thinking", "low"]);
 });
 
-test("general (key pi): no prompt flags, helper lines prefixed to the brief, also after --fork", () => {
-  for (const extra of [[], ["--fork", "/s/p.jsonl"]]) {
-    const { exec, env } = argv("pi", "--spawned", ...extra, "think about Y");
-    assert.deepEqual(exec.slice(1, -1), extra, "system prompt untouched (fork reuses the parent's cache)");
-    assert.match(exec.at(-1), /^You are a spawned helper \(general\)[\s\S]*\n\nthink about Y$/);
-    assert.equal(env.PI_THINK_BUDGET, undefined);
+test("general: fresh = role prompt in the system addendum, no thinking/budget/tool/skill flags", () => {
+  const { exec, env } = argv("general", "--spawned", "think about Y");
+  assert.deepEqual(exec.slice(1, 2), ["--append-system-prompt"]);
+  assert.equal(exec.at(-1), "think about Y");
+  assert.equal(env.PI_THINK_BUDGET, undefined);
+});
+
+test("fork: no prompt-changing flags for any type; the card goes into the brief", () => {
+  for (const t of ["scout", "worker", "general"]) {
+    const { exec, env } = argv(t, "--spawned", "--fork", "/s/p.jsonl", "check X");
+    assert.deepEqual(exec.slice(1, -1), ["--fork", "/s/p.jsonl"], `${t}: prefix untouched`);
+    const msg = exec.at(-1);
+    assert.match(msg, new RegExp(`^\\[fork: ${t}\\] You are a fork of this session`));
+    assert.match(msg, /\n\nTask: check X$/);
+    assert.equal(env.PI_FORKED, "1");
   }
+  const scout = argv("scout", "--fork", "/s/p.jsonl", "x").exec.at(-1);
+  assert.match(scout, /Reasoning effort is set to low\./);
+  assert.match(scout, /Tools: read, bash, .* only \(others are blocked\)/);
+  assert.match(scout, /Skills: recall, web-research only\./);
+  assert.match(scout, /You are a scout/);
+  const general = argv("general", "--fork", "/s/p.jsonl", "x").exec.at(-1);
+  assert.doesNotMatch(general, /Reasoning effort|Tools:|Skills:/, "inherit = nothing to say");
+  assert.equal(argv("worker", "--fork", "/s/p.jsonl", "x").env.PI_THINK_BUDGET, "6144/3072", "budget is a request param: kept on fork");
+});
+
+test("card validation: unknown field, unknown preset, worktree + fork", () => {
+  const dir = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
+  fs.copyFileSync(path.join(ROOT, "config/agents/models.json"), path.join(dir, "models.json"));
+  const check = (front) => {
+    fs.writeFileSync(path.join(dir, "x.md"), `---\nname: x\ndescription: test type\n${front}\n---\nbody\n`);
+    try { py(["-c", "import sys; sys.path.insert(0, sys.argv[1]); import agents; agents.load_all()", path.join(ROOT, "tools")], { PI_AGENTS_DIR: dir }); return "ok"; }
+    catch (e) { return String(e.stderr); }
+  };
+  assert.equal(check("model: local-small"), "ok");
+  assert.match(check("key: x"), /unknown field 'key'/);
+  assert.match(check("model: local-huge"), /not a preset/);
+  assert.match(check("isolation: worktree"), /can't be combined with fork/);
+  assert.equal(check("isolation: worktree\nmodes: spawn"), "ok");
 });
 
 test("pi-child alias = worker, spawned", () => {

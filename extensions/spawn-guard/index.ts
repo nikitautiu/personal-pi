@@ -1,13 +1,18 @@
-// spawn-guard: rules for interactive_shell spawns of pi helpers (agent types: config/agents/*.md, tools/pi-agent).
+// spawn-guard: rules for interactive_shell spawns of pi helpers (agent types: config/agents/*.md + models.json,
+// launched by tools/pi-agent). All texts come from config/agents/models.json ("spawn", "fork").
 // In the parent:
-// - only the agent type keys from config/agents/ (pi-interactive-shell's built-in claude/codex/cursor keys and any
-//   other agent are blocked); a raw pi command must be pi-child (= the worker type, spawned)
-// - per-location limits (config/agents/limits.json) counted from the pid files tools/pi-agent writes
+// - only the agent type names (pi-interactive-shell's built-in claude/codex/cursor keys and any other agent are
+//   blocked); a raw pi command must be pi-child (= worker, spawned)
+// - the start mode must be in the card's `modes` (fresh = "spawn"); a fork can't use a worktree; a card with
+//   `isolation: worktree` must be spawned with worktree: true
+// - per-location limits (models.json "limits") counted from the pid files tools/pi-agent writes
+// - strong fork nudge before the first fork per session (fork.nudge; fork.nudge_remote for a remote model)
 // - nudge (soft block, repeat to pass) before the first spawn of a `nudge: true` type per session
-// - strong fork nudge before the first fork per session: a fork copies the whole conversation and may re-read it cold
-// pi-guard then asks for `spawn:<key>` rules that say ask (patch 0010).
+// pi-guard then asks for `spawn:<name>` rules that say ask (patch 0010; remote types are always ask).
 // In a spawned child (PI_SPAWNED=1, set by tools/pi-agent --spawned):
 // - no spawning at all (monitors and command dispatch still work, so wait-and-watch does)
+// - in a fork (PI_FORKED=1): tools outside the card's tools/disallowedTools are blocked (a fork keeps the
+//   parent's prefix, so its tool list is the parent's; the fork message names the allowed ones)
 // - when its first run settles, the final answer is written to .agent/reports/<session>.md and the child exits;
 //   its first lines and then the path (last: the notice shows only the last few lines) are printed at exit.
 //   Not after the user typed into it (an attached takeover keeps running).
@@ -17,7 +22,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir } from "../_lib/harness.ts";
-import { agentLimits, agentsByKey, liveChildren, spawnedDir } from "../_lib/agents.ts";
+import { agentModels, agentsByName, fill, liveChildren, spawnedDir, toolAllowed } from "../_lib/agents.ts";
 
 const DEFAULT_TYPE = "worker";
 const PI_CMD = /(^|[\s;&|/(])pi(-child|-local|-agent)?(\s|$)/;
@@ -29,53 +34,72 @@ const textOf = (m: any): string =>
 export default function (pi: ExtensionAPI) {
   if (process.env.SPAWN_GUARD_DISABLE === "1") return;
   const spawned = process.env.PI_SPAWNED === "1";
+  const forked = spawned && process.env.PI_FORKED === "1";
   const nudged = new Set<string>();
 
   pi.on("session_start", async () => { nudged.clear(); });
 
   pi.on("tool_call", async (event: any, ctx: any) => {
+    const block = (kind: string, data: Record<string, unknown>, text: string) =>
+      (LOG(pi, "spawn-guard", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
+
+    if (forked && event.toolName !== "interactive_shell") {
+      const me = agentsByName().get(String(process.env.PI_AGENT_TYPE ?? ""));
+      if (me && !toolAllowed(me, event.toolName)) {
+        return block("fork-tool-blocked", { tool: event.toolName, agent: me.name },
+          fill(agentModels().fork?.blocked_tool ?? "{tool} is not available to you as {name}.", { tool: event.toolName, name: me.name }));
+      }
+      return;
+    }
     if (event.toolName !== "interactive_shell" || event.input?.attach) return;
     const sp = event.input?.spawn;
     const cmd = String(event.input?.command ?? "");
     if (!sp && !PI_CMD.test(cmd)) return;
-    const block = (kind: string, data: Record<string, unknown>, text: string) =>
-      (LOG(pi, "spawn-guard", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
 
     // both fields: pi-interactive-shell rejects it anyway, and pi-guard would first ask the user about the "command"
     if (sp && cmd.trim()) return block("command-and-spawn", {}, `use spawn alone: put the brief in spawn.prompt and leave out "command".`);
     if (spawned) return block("child-spawn-blocked", {}, "you are a spawned helper: don't spawn agents. Do it yourself, or say in your report what needs another agent.");
 
-    const types = agentsByKey();
-    const worker = [...types.values()].find((a) => a.name === DEFAULT_TYPE);
-    let key: string;
+    const cfg = agentModels();
+    const T = { ...(cfg.spawn ?? {}) }, F = { ...(cfg.fork ?? {}) };
+    const types = agentsByName();
+    let name: string;
     if (sp) {
-      key = String(sp.agent ?? worker?.key ?? DEFAULT_TYPE);
-      if (!types.has(key)) {
-        return block("agent-blocked", { agent: key }, `unknown agent type "${key}". Only these keys: ${[...types.keys()].join(", ")} (see your instructions).`);
-      }
+      name = String(sp.agent ?? DEFAULT_TYPE);
+      if (!types.has(name)) return block("agent-blocked", { agent: name }, fill(T.unknown, { name, names: [...types.keys()].join(", ") }));
     } else {
       if (!PI_CHILD.test(cmd)) {
-        return block("raw-pi-blocked", { command: cmd.slice(0, 120) }, `start pi helpers with spawn: {agent: "<type key>", prompt: "<brief>"}, not a raw pi command: only those run as spawned helpers with the type's settings and limits.`);
+        return block("raw-pi-blocked", { command: cmd.slice(0, 120) }, `start pi helpers with spawn: {agent: "<type>", prompt: "<brief>"}, not a raw pi command: only those run as spawned helpers with the type's settings and limits.`);
       }
-      key = worker?.key ?? DEFAULT_TYPE;
+      name = DEFAULT_TYPE;
     }
-    const type = types.get(key);
-    const location = String(type?.location ?? "local");
+    const type = types.get(name)!;
+    const location = type?.location ?? "local";
+    const mode = sp?.mode === "fork" ? "fork" : "spawn";
+    const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: type.model };
 
-    if (sp?.mode === "fork" && !nudged.has("fork")) {
-      nudged.add("fork"); nudged.add(key);   // one warning per call is enough
-      const tok = Number(ctx.getContextUsage?.()?.tokens ?? 0);
-      const k = Math.round(tok / 1000), secs = Math.round(tok / 600);
-      return block("fork-nudge", { tokens: tok }, `STOP: a fork copies your whole ~${k}K-token conversation into the child and may re-read all of it cold (~${secs} s; it happens when your thinking level, memory, date or working directory differ from the child's). Spawn a fresh agent with a brief instead (goal, what's ruled out, files). Fork only if the child truly needs this conversation; then call again.`);
+    if (!type.modes.includes(mode)) return block("mode-blocked", { agent: name, mode }, fill(T.mode_blocked, v));
+    if (mode === "fork" && sp?.worktree) return block("fork-worktree", { agent: name }, fill(T.fork_worktree, v));
+    if (mode === "spawn" && type.isolation === "worktree" && sp && !sp.worktree) return block("isolation", { agent: name }, fill(T.isolation, v));
+
+    if (mode === "fork") {
+      const remote = location !== "local";
+      const once = remote ? "fork-remote" : "fork";
+      if (!nudged.has(once)) {
+        nudged.add(once); nudged.add(name);   // one warning per call is enough
+        const tok = Number(ctx.getContextUsage?.()?.tokens ?? 0);
+        return block(remote ? "fork-nudge-remote" : "fork-nudge", { tokens: tok, agent: name },
+          fill(remote ? F.nudge_remote : F.nudge, { ...v, k: Math.round(tok / 1000) }));
+      }
     }
-    if (type?.nudge === true && !nudged.has(key)) {
-      nudged.add(key);
-      return block("nudge", { agent: key }, `"${key}" is the full model (${type.description}). Do you really need it? Lookups: scout; scoped edits and checks: worker. If you do, call again (the user will be asked to approve).`);
+    if (type.nudge === true && !nudged.has(name)) {
+      nudged.add(name);
+      return block("nudge", { agent: name }, fill(T.nudge, v));
     }
 
-    const max = Number(agentLimits()[location] ?? 2);
+    const max = Number(cfg.limits?.[location] ?? 2);
     const n = liveChildren(location, unlinkSync);
-    if (n >= max) return block("max-blocked", { running: n, location }, `${n} spawned ${location} agents are already running (max ${max}). Wait for one to finish (you'll be notified) or do this yourself.`);
+    if (n >= max) return block("max-blocked", { running: n, location }, fill(T.max, { n, location, max }));
   });
 
   if (!spawned) return;
@@ -87,7 +111,7 @@ export default function (pi: ExtensionAPI) {
     const u = event?.message?.role === "assistant" ? event.message.usage : null;
     if (logged || !u) return;
     logged = true;
-    LOG(pi, "spawn-guard", "first-request", { input: u.input ?? 0, cacheRead: u.cacheRead ?? 0, forked: process.env.PI_FORKED === "1", type: process.env.PI_AGENT_TYPE });
+    LOG(pi, "spawn-guard", "first-request", { input: u.input ?? 0, cacheRead: u.cacheRead ?? 0, forked, type: process.env.PI_AGENT_TYPE });
   });
   pi.on("agent_settled", async (event: any, ctx: any) => {
     if (report || event?.aborted || runs !== 1) return;   // only the brief's run; a user takeover keeps the session

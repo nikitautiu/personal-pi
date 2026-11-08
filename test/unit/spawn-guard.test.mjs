@@ -17,37 +17,67 @@ test("non-pi interactive_shell commands are not its business", async () => {
   assert.equal((await h.toolCall("interactive_shell", { command: "pip install x" })).block, undefined);
 });
 
-test("only the agent type keys: worker/scout pass, unknown keys and raw pi (not pi-child) are blocked", async () => {
+test("only the agent type names: worker/scout pass, unknown names and raw pi (not pi-child) are blocked", async () => {
   const rt = runtime();
   const h = await load(["spawn-guard"], { env: { XDG_RUNTIME_DIR: rt.XDG_RUNTIME_DIR } });
   process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
   for (const input of [spawn("worker"), spawn("scout"), spawn(undefined), { command: "pi-child 'brief'" }]) {
     assert.equal((await h.toolCall("interactive_shell", input)).block, undefined, JSON.stringify(input));
   }
-  for (const input of [spawn("claude"), spawn("codex"), { command: "pi --provider local-256k 'x'" }, { command: "pi-agent worker x" }]) {
+  for (const input of [spawn("claude"), spawn("codex"), spawn("pi"), { command: "pi --provider local-256k 'x'" }, { command: "pi-agent worker x" }]) {
     const r = await h.toolCall("interactive_shell", input);
     assert.equal(r.block, true, JSON.stringify(input));
     assert.ok(r.reason.startsWith(TAG));
   }
-  assert.match((await h.toolCall("interactive_shell", spawn("claude"))).reason, /Only these keys: .*worker/);
+  assert.match((await h.toolCall("interactive_shell", spawn("claude"))).reason, /Only these: .*worker/);
 });
 
-test("general (key pi): nudge once per session, then passes (pi-guard asks next)", async () => {
+test("general: nudge once per session, then passes (pi-guard asks next)", async () => {
   const h = await load(["spawn-guard"]);
-  const first = await h.toolCall("interactive_shell", spawn("pi"));
+  const first = await h.toolCall("interactive_shell", spawn("general"));
   assert.equal(first.block, true);
   assert.match(first.reason, /full model.*Do you really need it/);
-  assert.equal((await h.toolCall("interactive_shell", spawn("pi"))).block, undefined);
+  assert.equal((await h.toolCall("interactive_shell", spawn("general"))).block, undefined);
   assert.equal(h.logsOf("spawn-guard", "nudge").length, 1);
 });
 
 test("fork: one strong STOP note per session with the context size, no second nudge for the same call", async () => {
   const h = await load(["spawn-guard"]);
   h.usage = 95000;
-  const r = await h.toolCall("interactive_shell", spawn("pi", { mode: "fork" }));
+  const r = await h.toolCall("interactive_shell", spawn("general", { mode: "fork" }));
   assert.equal(r.block, true);
   assert.match(r.reason, /STOP: a fork copies your whole ~95K-token conversation.*Spawn a fresh agent with a brief/);
-  assert.equal((await h.toolCall("interactive_shell", spawn("pi", { mode: "fork" }))).block, undefined);
+  assert.equal((await h.toolCall("interactive_shell", spawn("general", { mode: "fork" }))).block, undefined);
+  assert.equal((await h.toolCall("interactive_shell", spawn("scout", { mode: "fork" }))).block, undefined, "any type may fork; once per session");
+});
+
+test("modes, worktree and isolation from the card (test cards in PI_AGENTS_DIR)", async () => {
+  const dir = tmpdir("agents-");
+  fs.copyFileSync(path.join(import.meta.dirname, "../../config/agents/models.json"), path.join(dir, "models.json"));
+  const card = (name, front) => fs.writeFileSync(path.join(dir, `${name}.md`), `---\nname: ${name}\ndescription: t\n${front}\n---\nbody\n`);
+  card("worker", "modes: spawn");
+  card("iso", "modes: spawn\nisolation: worktree");
+  card("onlyfork", "modes: fork");
+  process.env.PI_AGENTS_DIR = dir;
+  try {
+    const h = await load(["spawn-guard"]);
+    assert.match((await h.toolCall("interactive_shell", spawn("worker", { mode: "fork" }))).reason, /can't be started with mode "fork" \(allowed: spawn\)/);
+    assert.match((await h.toolCall("interactive_shell", spawn("onlyfork"))).reason, /mode "fresh" \(allowed: fork\)/);
+    assert.match((await h.toolCall("interactive_shell", spawn("onlyfork", { mode: "fork", worktree: true }))).reason, /can't run in a worktree/);
+    assert.match((await h.toolCall("interactive_shell", spawn("iso"))).reason, /call again with worktree: true/);
+    assert.equal((await h.toolCall("interactive_shell", spawn("iso", { worktree: true }))).block, undefined);
+  } finally { delete process.env.PI_AGENTS_DIR; }
+});
+
+test("in a fork: tools outside the card are blocked (the tool list is the parent's), others pass", async () => {
+  const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1", PI_FORKED: "1", PI_AGENT_TYPE: "scout" } });
+  process.env.PI_SPAWNED = "1"; process.env.PI_FORKED = "1"; process.env.PI_AGENT_TYPE = "scout";
+  try {
+    const r = await h.toolCall("edit", { path: "a", oldText: "x", newText: "y" });
+    assert.equal(r.block, true);
+    assert.match(r.reason, /edit is not available to you as scout/);
+    assert.equal((await h.toolCall("read", { path: "a" })).block, undefined);
+  } finally { delete process.env.PI_FORKED; delete process.env.PI_AGENT_TYPE; delete process.env.PI_SPAWNED; }
 });
 
 test("limits per location from live pid files; dead pids are cleaned up", async () => {

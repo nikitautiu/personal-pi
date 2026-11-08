@@ -1,48 +1,68 @@
-// Agent types for spawned pi helpers: config/agents/<type>.md (flat frontmatter + role prompt) and limits.json.
-// Same format as tools/agents.py (the launcher and generator); spawn-guard reads it for keys, nudges and limits.
+// Agent types for spawned pi helpers: config/agents/<name>.md (flat frontmatter + role prompt) and models.json
+// (model presets, limits, all spawn/fork texts). Same format as tools/agents.py (launcher and generator, which
+// validate); spawn-guard reads it for names, modes, nudges, limits and a fork's tool allowlist.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface AgentType {
-  name: string; key: string; description: string; location: string; thinking: string; spawn: string;
-  nudge: boolean; [k: string]: unknown;
+  name: string; description: string; model: string; effort: string; location: string;
+  tools: string[] | null; disallowedTools: string[]; skills: string[] | null; isolation: string | null;
+  modes: string[]; spawn: string; nudge: boolean; body: string;
 }
 
 export const AGENTS_DIR = (): string =>
   process.env.PI_AGENTS_DIR ?? fileURLToPath(new URL("../../config/agents/", import.meta.url));
 
-export function parseAgent(text: string): AgentType | null {
+const LIST = new Set(["tools", "disallowedTools", "skills", "modes"]);
+
+export function agentModels(dir = AGENTS_DIR()): any {
+  try { return JSON.parse(readFileSync(join(dir, "models.json"), "utf8")); } catch { return { limits: { local: 2, remote: 2 }, models: {} }; }
+}
+
+export function parseAgent(text: string, presets: Record<string, any> = {}): AgentType | null {
   if (!text.startsWith("---\n")) return null;
   const end = text.indexOf("\n---\n", 4);
   if (end < 0) return null;
-  const meta: Record<string, unknown> = {};
+  const meta: Record<string, any> = {
+    model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
+    modes: ["spawn", "fork"], spawn: "allow", nudge: false,
+  };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");
     if (i < 0 || line.trimStart().startsWith("#")) continue;
     const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
-    meta[k] = v === "true" ? true : v === "false" ? false : v;
+    meta[k] = LIST.has(k) ? v.split(",").map((x) => x.trim()).filter(Boolean) : v === "true" ? true : v === "false" ? false : v;
   }
+  if (!meta.name) return null;
+  meta.location = meta.model === "inherit" ? "local" : String(presets[meta.model]?.location ?? "remote");
+  if (meta.location !== "local") meta.spawn = "ask";
   meta.body = text.slice(end + 5).trim();
-  return meta.name && meta.key ? (meta as AgentType) : null;
+  return meta as AgentType;
 }
 
-/** spawn key -> type (re-read on every call: the files are tiny and may be edited while pi runs). */
-export function agentsByKey(dir = AGENTS_DIR()): Map<string, AgentType> {
+/** name -> type (re-read on every call: the files are tiny and may be edited while pi runs). */
+export function agentsByName(dir = AGENTS_DIR()): Map<string, AgentType> {
   const out = new Map<string, AgentType>();
+  const presets = agentModels(dir).models ?? {};
   try {
     for (const f of readdirSync(dir)) {
       if (!f.endsWith(".md")) continue;
-      const a = parseAgent(readFileSync(join(dir, f), "utf8"));
-      if (a) out.set(a.key, a);
+      const a = parseAgent(readFileSync(join(dir, f), "utf8"), presets);
+      if (a) out.set(a.name, a);
     }
   } catch {}
   return out;
 }
 
-export function agentLimits(dir = AGENTS_DIR()): Record<string, number> {
-  try { return JSON.parse(readFileSync(join(dir, "limits.json"), "utf8")); } catch { return { local: 2, remote: 2 }; }
+/** Is `tool` allowed for this type (Claude semantics: disallowedTools first, then the tools allowlist)? */
+export function toolAllowed(a: AgentType, tool: string): boolean {
+  if (a.disallowedTools.includes(tool)) return false;
+  return a.tools === null || a.tools.includes(tool);
 }
+
+/** "{x}" placeholders. */
+export const fill = (t: string, v: Record<string, unknown>): string => t.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m));
 
 /** Live spawned children per location: pid files written by tools/pi-agent; dead pids are removed. */
 export function spawnedDir(): string {

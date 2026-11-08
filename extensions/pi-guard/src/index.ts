@@ -131,10 +131,10 @@ async function handleMatchedTool(
 
 	let value = input[matcher.param];
 	// LOCAL PATCH 0010: a structured interactive_shell spawn ({spawn: {agent, mode}}) has no command, so it passed
-	// unchecked. It is checked as the word "spawn:<agent>" instead (rules like "spawn:pi-local": "ask"), with the normal
+	// unchecked. It is checked as the word "spawn:<agent>" instead (rules like "spawn:general": "ask"; no agent = "spawn:default", the configured default agent), with the normal
 	// dialog and session/project approvals.
 	if (tool === "interactive_shell" && (typeof value !== "string" || value.trim() === "") && input.spawn && typeof input.spawn === "object") {
-		const agent = String((input.spawn as { agent?: unknown }).agent ?? "pi").replace(/[^A-Za-z0-9._-]/g, "_") || "pi";
+		const agent = String((input.spawn as { agent?: unknown }).agent ?? "default").replace(/[^A-Za-z0-9._-]/g, "_") || "default";
 		value = `spawn:${agent}`;
 	}
 	if (typeof value !== "string" || value.trim() === "") return;

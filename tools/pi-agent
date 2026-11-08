@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""Start pi as an agent type from config/agents/<type>.md, through ~/bin/pi-local (server wait + tier provider).
+"""Start pi as an agent type from config/agents/<name>.md, through ~/bin/pi-local (server wait + tier provider).
 
-    pi-agent <type or spawn key> [--spawned] [--print-argv] [pi args... [prompt]]
+    pi-agent <name> [--spawned] [--print-argv] [pi args... [--fork <session>] [brief]]
     pi-child [pi args...]          = pi-agent worker --spawned (old name, kept as an alias)
 
-Per type: --thinking, --tools, --no-skills/--skill, the role prompt (system addendum, or prefixed to the brief for
-role_in: brief, so general's system prompt equals the parent's and a fork reuses its cache), env PI_THINK_BUDGET.
+Fresh start: the card becomes flags: effort -> --thinking, tools/disallowedTools -> --tools/--exclude-tools,
+skills -> --no-skills --skill ..., body -> --append-system-prompt; env PI_THINK_BUDGET from the model preset.
+Fork (--fork in the args, from pi-interactive-shell's mode "fork"): the prefix must stay the parent's, so NO
+prompt-changing flag is added. The card goes into the brief instead (texts from models.json "fork"/"effort"):
+header, effort sentence, tools/skills lines, body, task. spawn-guard blocks tools outside the card in the fork.
 --spawned (set by interactive-shell.json): PI_SPAWNED=1 PI_GUARD_NO_ASK=1 PI_AGENT_LOCATION, and a pid file in
-$XDG_RUNTIME_DIR/pi-spawned/<location>/ that spawn-guard counts against config/agents/limits.json.
+$XDG_RUNTIME_DIR/pi-spawned/<location>/ that spawn-guard counts against models.json "limits".
 """
 import json, os, sys
 
@@ -15,36 +18,64 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agents  # noqa: E402
 
 
-def build(type_name, spawned, rest):
-    defs = agents.load_all()
-    a = defs.get(type_name) or agents.by_key().get(type_name)
-    if not a:
-        sys.exit(f"pi-agent: unknown agent type {type_name!r} (types: {', '.join(defs)})")
-    flags, env = [], {"PI_AGENT_TYPE": a["name"]}
-    if a["thinking"] != "inherit":
-        flags += ["--thinking", a["thinking"]]
-    if isinstance(a["tools"], list):
-        flags += ["--tools", ",".join(a["tools"])]
-    if a["skills"] == "none":
-        flags += ["--no-skills"]
-    elif isinstance(a["skills"], list):
-        flags += ["--no-skills"]
-        for s in a["skills"]:
-            flags += ["--skill", os.path.join(agents.ROOT, "skills", s)]
-    if a["budget"] != "inherit":
-        env["PI_THINK_BUDGET"] = a["budget"]
-    rest = list(rest)
+def fork_message(a, texts, brief):
+    f = texts["fork"]
+    parts = [f["header"].format(name=a["name"])]
+    if a["effort"] != "inherit":
+        parts.append(texts["effort"]["fork_note"][a["effort"]])
+    if a["tools"] is not None:
+        parts.append(f["tools"].format(tools=", ".join(t for t in a["tools"] if t not in a["disallowedTools"])))
+    elif a["disallowedTools"]:
+        parts.append(f["tools_except"].format(tools=", ".join(a["disallowedTools"])))
+    if a["skills"] is not None:
+        parts.append(f["skills"].format(skills=", ".join(a["skills"]) or "none"))
     if a.get("body"):
-        if a.get("role_in") == "brief":
-            # the brief is the last positional argument (pi-interactive-shell appends it after --fork <file>)
-            if rest and not rest[-1].startswith("-") and (len(rest) < 2 or rest[-2] != "--fork"):
-                rest[-1] = f"{a['body']}\n\n{rest[-1]}"
-        else:
+        parts.append(a["body"])
+    if brief is not None:
+        parts.append(f["task"].format(brief=brief))
+    return "\n\n".join(["\n".join(parts[:-1]), parts[-1]]) if brief is not None and len(parts) > 1 else "\n".join(parts)
+
+
+def build(name, spawned, rest):
+    defs = agents.load_all()
+    a = defs.get(name)
+    if not a:
+        sys.exit(f"pi-agent: unknown agent type {name!r} (types: {', '.join(defs)})")
+    if a["location"] != "local":
+        sys.exit(f"pi-agent: {name} uses remote model {a['model']!r}: remote agents are not set up yet")
+    texts = agents.models()
+    rest = list(rest)
+    fork = "--fork" in rest
+    env = {"PI_AGENT_TYPE": a["name"]}
+    if a["budget"]:
+        env["PI_THINK_BUDGET"] = a["budget"]
+    flags = []
+    if fork:
+        if "fork" not in a["modes"]:
+            sys.exit(f"pi-agent: {name} can't be forked (modes: {', '.join(a['modes'])})")
+        env["PI_FORKED"] = "1"
+        i = rest.index("--fork")
+        # the brief is the last positional argument, after --fork <file> (pi-interactive-shell appends it last)
+        has_brief = len(rest) > i + 2 and not rest[-1].startswith("-")
+        msg = fork_message(a, texts, rest[-1] if has_brief else None)
+        rest = rest[:-1] + [msg] if has_brief else rest + [msg]
+    else:
+        if "spawn" not in a["modes"]:
+            sys.exit(f"pi-agent: {name} can only be forked (modes: {', '.join(a['modes'])})")
+        if a["effort"] != "inherit":
+            flags += ["--thinking", a["effort"]]
+        if a["tools"] is not None:
+            flags += ["--tools", ",".join(a["tools"])]
+        if a["disallowedTools"]:
+            flags += ["--exclude-tools", ",".join(a["disallowedTools"])]
+        if a["skills"] is not None:
+            flags += ["--no-skills"]
+            for s in a["skills"]:
+                flags += ["--skill", os.path.join(agents.ROOT, "skills", s)]
+        if a.get("body"):
             flags += ["--append-system-prompt", a["body"]]
     if spawned:
         env.update(PI_SPAWNED="1", PI_GUARD_NO_ASK="1", PI_AGENT_LOCATION=a["location"])
-        if "--fork" in rest:
-            env["PI_FORKED"] = "1"
     return a, flags + rest, env
 
 
@@ -52,15 +83,15 @@ def main(argv):
     me = os.path.basename(argv[0])
     args = argv[1:]
     if me == "pi-child":
-        type_name, spawned = "worker", True
+        name, spawned = "worker", True
     else:
         if not args or args[0].startswith("-"):
             sys.exit(__doc__)
-        type_name, args = args[0], args[1:]
+        name, args = args[0], args[1:]
         spawned = "--spawned" in args
     show = "--print-argv" in args
     args = [x for x in args if x not in ("--spawned", "--print-argv")]
-    a, pargs, env = build(type_name, spawned, args)
+    a, pargs, env = build(name, spawned, args)
     launcher = os.environ.get("PI_AGENT_LAUNCHER", os.path.expanduser("~/bin/pi-local"))
     if show:
         print(json.dumps({"exec": [launcher] + pargs, "env": env}, indent=1))

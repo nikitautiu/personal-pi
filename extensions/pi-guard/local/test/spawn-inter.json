@@ -3,19 +3,19 @@
   "tool": "interactive_shell",
   "input": {
    "spawn": {
-    "agent": "pi",
+    "agent": "general",
     "prompt": "x"
    }
   },
   "want": "ALLOW",
-  "ui": "Always allow spawn:pi in this project",
+  "ui": "Always allow spawn:general in this project",
   "dialogs": 1
  },
  {
   "tool": "interactive_shell",
   "input": {
    "spawn": {
-    "agent": "pi",
+    "agent": "general",
     "prompt": "y"
    }
   },

@@ -28,13 +28,13 @@
    },
    "mode": "dispatch"
   },
-  "want": "No interactive session available"
+  "want": "ALLOW"
  },
  {
   "tool": "interactive_shell",
   "input": {
    "spawn": {
-    "agent": "pi",
+    "agent": "general",
     "mode": "fork"
    }
   },
