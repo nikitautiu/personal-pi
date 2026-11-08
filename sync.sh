@@ -26,8 +26,9 @@ s["packages"] = [p for p in s.get("packages", []) if not local(p)]   # install.s
 with open(f"{out}/settings.json", "w") as f:
     json.dump(s, f, indent=2); f.write("\n")
 m = json.load(open(f"{agent}/models.json"))
-for p in m["providers"].values():
-    p["baseUrl"] = "__BASE_URL__"; p["apiKey"] = "__API_KEY_COMMAND__"
+for name, p in m["providers"].items():
+    if name.startswith("local-"):        # remote-* keep their fixed OpenRouter URL + key-file command
+        p["baseUrl"] = "__BASE_URL__"; p["apiKey"] = "__API_KEY_COMMAND__"
 with open(f"{out}/models.json.template", "w") as f:
     json.dump(m, f, indent=2); f.write("\n")
 PY

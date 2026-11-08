@@ -14,6 +14,11 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       the session notes of 2026-11-05).
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
+- **Secret scan of outgoing remote payloads** (mask or block before a request leaves for OpenRouter). Trigger: a key,
+  token or password seen in a remote session's payload (ZDR + workspace guardrail are the protection until then).
+- **Remote thinking cap as a hard token budget**: OpenRouter turns `reasoning.max_tokens` into an effort level for
+  effort-only models, so the local 8K/4K cap may not be reproducible remotely (see the live check in the Done entry).
+  Trigger: remote replies with > 8K reasoning tokens in `remote-guard:call` / session usage.
 Coding
 - Per-edit checker runs (ruff/pyright/tsc/cargo, new errors only, project tools only). Trigger: broken code reaches
   the end of a task in >= 2 sessions despite `/done-when`. Meanwhile: `/done-when ruff check . && pytest -q`.
@@ -119,12 +124,6 @@ Background jobs and spawns
   >= 3 sessions.
 - Formatter/linter allow rows for spawned children (they turn asks into blocks). Trigger: a child blocked on one.
 Your decisions (parked)
-- **Remote agent types** (user 2026-11-08, after the OpenRouter setup): `config/agents/remote*.md` with
-  a remote preset in `config/agents/models.json` (own limit there), `spawn: ask` for both sizes (pi-guard dialog), nudge on the big one;
-  thinking per model. Privacy, enforced fail-closed by an extension: `provider: {zdr: true, data_collection: "deny",
-  only: [EU providers], allow_fallbacks: false}` on every remote request (refuse to send without it) + account-level
-  ZDR; EU end to end needs OpenRouter enterprise (eu.openrouter.ai) or a direct EU provider; secret scan of outgoing
-  payloads (mask or block); key only in the remote launcher's env; harness-log per remote call (model, tokens, cost).
 - **Cards for the web tool's inner agents** (user 2026-11-08, low priority): page-reader / page-answer (and maybe
   search-summary) as `config/agents/*.md` with `runs_in: fetch_content` (not spawnable, out of the AGENTS block):
   prompt, model, effort, window and nudge knobs in one place; the pi-web-access patch reads the card at call time,
@@ -132,11 +131,6 @@ Your decisions (parked)
 - **Remote answer model for fetch_content** (first remote job after the OpenRouter setup): `fetch.answerProvider` +
   `fetch.answerModel` in web-search.json → a small remote model (Claude Code's WebFetch design); then raise or drop
   `answerMaxTokens`. Pages are public, but ZDR/EU and the per-call log still apply.
-- **Local <-> remote switching** (user 2026-11-08, think through before building remote types): a local parent
-  forking or spawning remote and back, a remote parent spawning local, a session switching model mid-way. Per case:
-  what each side sends (a remote fork sends the whole conversation: privacy + approval), what is cached where (local
-  KV vs the provider's prompt cache), compaction with different windows, how the report comes back, limits per pool.
-  Trigger: the OpenRouter setup.
 - **Cache-warm side questions (btw-like, e.g. `/aside`)** (user 2026-11-08, potential). pi-btw 0.8.0 starts a child
   session whose request differs from the parent's at message 0 (own system-prompt suffix + `<btw_capabilities>`,
   4-tool list, none of our extensions so stubs/tags missing): every /btw is a full cold re-read (~1 min at 60K).
@@ -166,6 +160,14 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Remote models via OpenRouter (2026-11-08): providers `remote-256k` (= local-256k compaction) / `remote-1m`
+  (`tools/gen-remote-providers.py`), preset `deepseek` (V4.1 Flash 1017; your choice: one model, no EU-only),
+  `tools/pi-remote` (`--1m`, `--no-think-cap`), cards `remote` / `remote-worker` (always ask), `remote-guard` (ZDR
+  routing forced + per-call cost log), compaction-manager and spawn-guard treat remote like local. Switching rules:
+  a remote fork/spawn sends the conversation/brief to OpenRouter only after your approval; a remote parent spawns
+  `model: local` types locally and `inherit` types on its own preset and window (also after `/model`); local KV
+  and the provider's prompt cache are separate (a fork across them reads cold); compaction follows the window
+  of the provider in use; limits per pool (`local` 2, `remote` 2).
 - Lean agent type `answer` (2026-11-08): `systemPrompt: replace`, `agentsMd: false`, effort `off`, read/grep/find/ls;
   first request 1,194 tokens (scout ~5.6K); memory and pi-plan honour `PI_AGENT_LEAN=1`
 - Answer agent for long pages (2026-11-08): replaces the 12K refusal (which never ran: pi loads pi-web-access's

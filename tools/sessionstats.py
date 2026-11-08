@@ -45,6 +45,7 @@ other_errors = collections.Counter()                 # tool-error:other by first
 approvals = []                                       # pi-guard one-time/session allows: the command
 newest_system = (None, "")                           # (system message, session start)
 fired_ext = set()
+remote = collections.defaultdict(collections.Counter)  # remote-guard call entries per model
 NOTE = re.compile(r"\[harness:[0-9a-z]{4}\][^\n]*")
 for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
@@ -71,6 +72,10 @@ for d in a.dirs:
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
                 fired_ext.add(str(dd.get("ext")))
+                if dd.get("ext") == "remote-guard" and dd.get("kind") == "call":    # remote spend per model
+                    r = remote[str(dd.get("model"))]
+                    r["calls"] += 1; r["cost"] += float(dd.get("cost") or 0); r["billed"] += bool(dd.get("fromProvider"))
+                    for fld in ("input", "cacheRead", "output"): r[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
                 if a.details and (k == a.details or dd.get("ext") == a.details):
@@ -122,6 +127,11 @@ for d in a.dirs:
 
 print(f"{len(per_session)} sessions, {sum(x['turns'] for x in per_session)} model turns, "
       f"{sum(x['tools'] for x in per_session)} tool calls\n")
+if remote:
+    print("| remote model | calls | input | cache read | output | cost (billed calls) |\n|---|---|---|---|---|---|")
+    for m, r in sorted(remote.items(), key=lambda x: -x[1]["cost"]):
+        print(f"| {m} | {r['calls']} | {r['input']:,} | {r['cacheRead']:,} | {r['output']:,} | ${r['cost']:.4f} ({r['billed']}/{r['calls']}) |")
+    print()
 print("| what fired | count | sessions |\n|---|---|---|")
 for k, n in kinds.most_common():
     print(f"| {k} | {n} | {sum(1 for x in per_session if x['fired'][k])} |")
