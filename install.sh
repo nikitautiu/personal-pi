@@ -97,8 +97,9 @@ local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "gith
 s["packages"] = [repo_ref] + [p for p in s.get("packages", []) if not local(p)]
 json.dump(s, open(f"{agent}/settings.json", "w"), indent=2); open(f"{agent}/settings.json", "a").write("\n")
 m = json.load(open(f"{here}/config/models.json.template"))
-for p in m["providers"].values():
-    p["baseUrl"] = base_url; p["apiKey"] = key_cmd
+for name, p in m["providers"].items():
+    if name.startswith("local-"):          # remote-* (OpenRouter) keep their own URL and key command
+        p["baseUrl"] = base_url; p["apiKey"] = key_cmd
 json.dump(m, open(f"{agent}/models.json", "w"), indent=2); open(f"{agent}/models.json", "a").write("\n")
 os.chmod(f"{agent}/settings.json", 0o600); os.chmod(f"{agent}/models.json", 0o600)
 print(f"settings: package {repo_ref} first; kept {len(projects or {})} project approval set(s)")

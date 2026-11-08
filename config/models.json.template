@@ -701,6 +701,84 @@
           }
         }
       ]
+    },
+    "remote-256k": {
+      "name": "OpenRouter, ZDR only (256k)",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "apiKey": "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key",
+      "authHeader": true,
+      "compat": {
+        "openRouterRouting": {
+          "zdr": true,
+          "data_collection": "deny",
+          "quantizations": [
+            "fp8",
+            "bf16",
+            "fp16",
+            "fp32"
+          ],
+          "allow_fallbacks": true
+        }
+      },
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "name": "DeepSeek V4.1 Flash (remote-256k, preset deepseek)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.08,
+            "output": 0.24,
+            "cacheRead": 0.002,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
+    "remote-1m": {
+      "name": "OpenRouter, ZDR only (full window)",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "apiKey": "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key",
+      "authHeader": true,
+      "compat": {
+        "openRouterRouting": {
+          "zdr": true,
+          "data_collection": "deny",
+          "quantizations": [
+            "fp8",
+            "bf16",
+            "fp16",
+            "fp32"
+          ],
+          "allow_fallbacks": true
+        }
+      },
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "name": "DeepSeek V4.1 Flash (remote-1m, preset deepseek)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.08,
+            "output": 0.24,
+            "cacheRead": 0.002,
+            "cacheWrite": 0
+          }
+        }
+      ]
     }
   }
 }

@@ -2,6 +2,7 @@
   "defaultThinkingLevel": "high",
   "enableInstallTelemetry": false,
   "hideThinkingBlock": true,
+  "cacheWarming": "off",
   "packages": [
     "npm:pi-web-access@0.46.0",
     "npm:pi-add-dir",
@@ -55,6 +56,12 @@
       },
       "local-256k/qwen3.8-27b": {
         "reserveTokens": 102144
+      },
+      "remote-256k/deepseek/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 102144
+      },
+      "remote-1m/deepseek/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 248576
       }
     }
   },
