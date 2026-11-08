@@ -63,6 +63,17 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
 - To review before deciding on automatic capture (source not read yet): `pi-hermes-memory` (token-aware,
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
   reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
+Spawned agents
+- **Byte-stable forks**: no `--thinking` on a fork (keep the level recorded in the session), frozen `<memory>`/
+  `<today>` persisted in the session and reused on fork and /resume, block fork + worktree. Trigger: >= 3 cold forks
+  (spawn-guard `first-request` with `forked: true` and cacheRead < 50% of input).
+- Fork for a second key (patch pi-interactive-shell's "fork only for pi"), so `pi` could mean worker. Trigger: the
+  general nudge fires mostly on spawns that should have been workers (>= 3 sessions).
+- pi-guard `local/test/test.sh` fails 2 cases since before 2026-11-08 (writes to `~/.zshenv` and `~/.bash_aliases`
+  allowed); the unit suite passes. Check which rule allows them.
+- guard-config.json (template) and config/settings.json `guard` drifted (template has `curl -d @*`/`-F`/`-T`
+  ask rows; live has no curl rows, so curl asks anyway). Decide the single source; gen-agents.py writes spawn rows
+  to both meanwhile.
 Planning and continuity
 - N-L4-3 todo-file workflow beyond `.agent/plan.md`. Trigger: >= 2 sessions with steps redone or dropped after a
   compaction.
@@ -95,6 +106,12 @@ Background jobs and spawns
   >= 3 sessions.
 - Formatter/linter allow rows for spawned children (they turn asks into blocks). Trigger: a child blocked on one.
 Your decisions (parked)
+- **Remote agent types** (user 2026-11-08, after the OpenRouter setup): `config/agents/remote*.md` with
+  `location: remote` (own limit in limits.json), `spawn: ask` for both sizes (pi-guard dialog), nudge on the big one;
+  thinking per model. Privacy, enforced fail-closed by an extension: `provider: {zdr: true, data_collection: "deny",
+  only: [EU providers], allow_fallbacks: false}` on every remote request (refuse to send without it) + account-level
+  ZDR; EU end to end needs OpenRouter enterprise (eu.openrouter.ai) or a direct EU provider; secret scan of outgoing
+  payloads (mask or block); key only in the remote launcher's env; harness-log per remote call (model, tokens, cost).
 - **Cache-warm side questions (btw-like, e.g. `/aside`)** (user 2026-11-08, potential). pi-btw 0.8.0 starts a child
   session whose request differs from the parent's at message 0 (own system-prompt suffix + `<btw_capabilities>`,
   4-tool list, none of our extensions so stubs/tags missing): every /btw is a full cold re-read (~1 min at 60K).
@@ -124,6 +141,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Agent types for spawned helpers (2026-11-08): `config/agents/{scout,worker,general}.md` + `tools/pi-agent` +
+  `tools/gen-agents.py`; full tier window for every type (switching costs ~1 s from the RAM/SSD cache tiers);
+  pi-guard patch 0010 (`spawn:<key>`), spawn-guard (type keys, nudge, STOP note before forks, per-location limits,
+  children write `.agent/reports/` and exit), thinking budget per type, interactive-shell tool text patch,
+  `local-child` provider retired (3406684..)
 - pi-btw removed (2026-11-08): every /btw was a full cold re-read; cache-warm replacement parked under "Your decisions"
 - compaction-manager: `/compact-stub` (stage 1 on demand + pre-warm); the summary format now reaches every compaction
   path (threshold and `/compact` used pi's plain one) (2026-11-08)

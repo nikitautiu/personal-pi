@@ -4,8 +4,8 @@
     tools/gen-local-providers.py [agent dir, default ~/.pi/agent]
 
 Each provider is a copy of local-128k with its own context window, maxTokens and compaction point; pi-local picks
-the one matching the running server (LLM_CTX in $XDG_RUNTIME_DIR/llm-serve.state). Other providers (local-child,
-local-128k-nothink, ...) are kept as they are. Run it on the desktop, then ./sync.sh to update config/.
+the one matching the running server (LLM_CTX in $XDG_RUNTIME_DIR/llm-serve.state). Other providers (local-128k-nothink, ...) are kept
+as they are. Run it on the desktop, then ./sync.sh to update config/.
 
 Compaction: at ~76% of the window (as before: 128K -> 100K, 192K -> 150K), capped at 160K because above that a cold
 re-read of the context gets close to pi's 5-minute request timeout (2026-11-05). claude-local uses the same rule.

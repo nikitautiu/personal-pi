@@ -27,7 +27,6 @@ comes from the context (`llm-serve-plan.py --table`), and a spec that won't fit 
 | Provider | Desktop server | Context | Compacts at |
 |---|---|---|---|
 | `local-<ctx>k`, 64k..256k (`tools/gen-local-providers.py`) | `llm-serve@<model>-<ctx>k`; `pi-local` picks the match | ctx × 1024 | ~76%, max 160K |
-| `local-child` | spawned agents (`/spawn`, via `~/bin/pi-child` on the desktop) | 65,536 | ~49K |
 
 ## Layout
 | Path | What |
@@ -59,7 +58,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 ### pi config (`~/.pi/agent`)
 | Tweak | What / why | Off |
 |---|---|---|
-| providers `local-64k`..`local-256k` (16K steps), `local-child` (64K, spawned agents) | compaction reserve per window (~76%, max 160K) | `models.json` |
+| providers `local-64k`..`local-256k` (16K steps; spawned agents use the same one as you) | compaction reserve per window (~76%, max 160K) | `models.json` |
 | `shellCommandPrefix` | NO_COLOR, no pagers, no progress bars: less junk in tool output; GIT_EDITOR=true, GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0: git never opens an editor or asks for credentials (a bash call would hang) | `settings.json` |
 | `web-search.json` | 6K-char page preview (full page saved by web-save), no images, no source_check tool, fetch modes readable + answer (no raw) | delete keys |
 | `keybindings.json` | ctrl+backspace also deletes a word (as in Claude Code; needs a terminal that sends it distinctly, see below) | delete the file |
@@ -67,7 +66,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `pi-prefix-cache-compaction@0.6.0` (+ 3 patches) | summary served from the prefix cache; our patches: custom instructions, omit harness notes, warm-up runs harness:finalize | packages list |
 | `pi-handoff@1.1.9` | `/handoff <task>`: summary into a fresh session | packages list |
 | `pi-death-loop-guard@0.1.2` | warn at 3, block at 5 identical calls (tagged by harness-guard) | packages list |
-| `pi-interactive-shell` + `~/bin/pi-child` | `/spawn` agents on `local-child`, `PI_GUARD_NO_ASK=1` | - |
+| `pi-interactive-shell` + agent types | spawned helpers: `config/agents/<type>.md` (scout, worker = default, general = key `pi`), launched by `tools/pi-agent` (`~/bin/pi-agent`, `~/bin/pi-child` = worker) at the full tier window with the type's thinking, budget, tools, skills and role prompt, `PI_GUARD_NO_ASK=1`; `tools/gen-agents.py` generates `interactive-shell.json`, the pi-guard `spawn:<key>` rules and the AGENTS.md type list | - |
 | `pi-web-access`, `pi-add-dir`, usage, raw-paste | tools/commands kept after the lazypi trim | packages list |
 | `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 

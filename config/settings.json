@@ -14,9 +14,6 @@
   ],
   "compaction": {
     "modelOverrides": {
-      "local-child/qwen3.8-27b": {
-        "reserveTokens": 16384
-      },
       "local-128k-nothink/qwen3.8-27b": {
         "reserveTokens": 31072
       },
@@ -259,7 +256,10 @@
         "pi-child": "allow",
         "tail": "allow",
         "rg": "allow",
-        "grep": "allow"
+        "grep": "allow",
+        "spawn:pi": "ask",
+        "spawn:scout": "allow",
+        "spawn:worker": "allow"
       }
     }
   }
