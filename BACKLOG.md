@@ -124,6 +124,7 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- pi-btw removed (2026-11-08): every /btw was a full cold re-read; cache-warm replacement parked under "Your decisions"
 - compaction-manager: `/compact-stub` (stage 1 on demand + pre-warm); the summary format now reaches every compaction
   path (threshold and `/compact` used pi's plain one) (2026-11-08)
 - 782acca pi-plan cache-stable (N-L3-1): constant system text, same tool list, mode as tagged messages, tool_call

@@ -68,7 +68,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `pi-handoff@1.1.9` | `/handoff <task>`: summary into a fresh session | packages list |
 | `pi-death-loop-guard@0.1.2` | warn at 3, block at 5 identical calls (tagged by harness-guard) | packages list |
 | `pi-interactive-shell` + `~/bin/pi-child` | `/spawn` agents on `local-child`, `PI_GUARD_NO_ASK=1` | - |
-| `pi-web-access`, `pi-add-dir`, `pi-btw`, usage, raw-paste | tools/commands kept after the lazypi trim | packages list |
+| `pi-web-access`, `pi-add-dir`, usage, raw-paste | tools/commands kept after the lazypi trim | packages list |
 | `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 
 ### Rules (`config/AGENTS.md`, linked as `~/.pi/agent/AGENTS.md`; `claude-local` appends the same file)
