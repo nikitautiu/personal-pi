@@ -7,7 +7,7 @@
     "npm:pi-add-dir",
     "npm:@tmustier/pi-usage-extension",
     "npm:@tmustier/pi-raw-paste",
-    "npm:pi-interactive-shell",
+    "npm:pi-interactive-shell@0.18.0",
     "npm:pi-death-loop-guard@0.1.2",
     "npm:pi-prefix-cache-compaction@0.6.0",
     "npm:pi-handoff@1.1.9"

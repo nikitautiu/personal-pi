@@ -1,0 +1,20 @@
+--- a/tool-schema.ts	1985-10-26 09:15:00.000000000 +0100
++++ b/tool-schema.ts	2026-11-08 14:12:00.660438000 +0100
+@@ -34,7 +34,7 @@
+ 	spawn: Type.Optional(
+ 		Type.Object({
+ 			agent: Type.Optional(Type.String({
+-				description: "Spawn agent key from spawn.commands: built-in 'pi', 'codex', 'claude', 'cursor', or any custom key configured by the user. Defaults to the configured spawn.defaultAgent.",
++				description: "Agent type key; the available types are listed in your instructions. Defaults to the configured default type.",
+ 			})),
+ 			mode: Type.Optional(Type.Union([
+ 				Type.Literal("fresh"),
+@@ -390,7 +390,7 @@
+ export const leanToolParameters = Type.Object({
+ 	command: Type.Optional(Type.String({ description: "CLI command to run. Put an agent's prompt in the command." })),
+ 	spawn: Type.Optional(Type.Object({
+-		agent: Type.Optional(Type.String({ description: "Configured agent key (pi, claude, codex, cursor, ...)." })),
++		agent: Type.Optional(Type.String({ description: "Agent type key (see your instructions)." })),
+ 		prompt: Type.Optional(Type.String({ description: "Startup prompt." })),
+ 		worktree: Type.Optional(Type.Boolean({ description: "Run in a new git worktree." })),
+ 		mode: Type.Optional(Type.Union([Type.Literal("fresh"), Type.Literal("fork")], { description: "'fork' is pi-only." })),

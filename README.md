@@ -156,6 +156,7 @@ python3 tools/sessionstats.py --tokens                          # prefix per sec
 python3 tools/sessionstats.py --propose-allow                   # candidate pi-guard allow rows from your approvals
 extensions/pi-guard/local/rebuild.sh  # vendored pi-guard == pristine + patches?
 npm-patches/pi-prefix-cache-compaction-0.6.0/apply.sh           # installed package == pristine + patches?
+npm-patches/pi-interactive-shell-0.18.0/apply.sh                # (spawn.agent description: our agent types only)
 ```
 Commits: Conventional Commits (`feat(scope): ...`, `fix(...)`, `test`, `docs`, `chore`), one logical change each,
 test and fix together. Nothing is pushed; other machines pull from the desktop over SSH.
