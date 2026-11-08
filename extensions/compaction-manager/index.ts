@@ -1,6 +1,7 @@
-// compaction-manager: staged, idle-first context management for local tiers (backlog F4/B1/B6/H6).
+// compaction-manager: staged, idle-first context management for local tiers (backlog F4/B1/B6/H6); remote-* providers
+// get the same stubs, summary format, resume pointers and handoff notice (no idle pre-warm: that is Tabby-only).
 //
-// One rule for all tiers (window W from the model):  summary point S = min(0.76 W, 160K)
+// One rule for all tiers (window W from the model):  summary point S = min(0.76 W, 160K) (W > 256K: 0.76 W)
 //   stage 1 (stub old tool outputs + old images, one batch, only if >= MIN_FREE tokens are freed):
 //       idle (>= IDLE_MS, Tabby queue empty) at >= 0.50 S   |  fallback while working at >= 0.70 S
 //   stage 2 (pi summary via ctx.compact, short structured snapshot):
@@ -94,11 +95,15 @@ export default function (pi: ExtensionAPI) {
 
   const points = (ctx: any) => {
     const W = Number(ctx?.model?.contextWindow ?? 131072);
-    const S = Math.min(0.76 * W, 160000) * SCALE;
+    // the 160K cap (Tabby's cold re-read time) holds up to 256K windows, so remote-256k = local-256k; remote-1m: 0.76 W
+    const S = (W <= 262144 ? Math.min(0.76 * W, 160000) : 0.76 * W) * SCALE;
     return { S, stub: 0.7 * S, idleStub: 0.5 * S, idleSummary: 0.85 * S, handoff: HANDOFF_AT * S };
   };
   const usage = (ctx: any) => Number(ctx?.getContextUsage?.()?.tokens ?? 0);
+  // managed = stubs, summary format, resume pointers, handoff notice: local AND remote (same treatment);
+  // isLocal = the Tabby-only parts: idle pre-warm, /v1/status idle check, idle-first stub/summary
   const isLocal = (ctx: any) => String(ctx?.model?.provider ?? "").startsWith("local-");
+  const managed = (ctx: any) => isLocal(ctx) || String(ctx?.model?.provider ?? "").startsWith("remote-");
 
   // ---- payload transform -------------------------------------------------------------------------------
   function keyOf(m: any): string | null {
@@ -161,7 +166,7 @@ export default function (pi: ExtensionAPI) {
     return freed;
   }
 
-  pi.events.on(FINALIZE, (d: any) => { if (isLocal(d.ctx)) d.payload = apply(d.payload, d.ctx); });
+  pi.events.on(FINALIZE, (d: any) => { if (managed(d.ctx)) d.payload = apply(d.payload, d.ctx); });
 
   pi.on("session_start", async (_e: any, ctx: any) => {
     stubbed = new Set(); handoffShown = false;
@@ -172,7 +177,7 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("before_provider_request", (event: any, ctx: any) => {
-    if (!isLocal(ctx) || !Array.isArray(event.payload?.messages)) return;
+    if (!managed(ctx) || !Array.isArray(event.payload?.messages)) return;
     lastRaw = event.payload; lastCtx = ctx;
     const pt = points(ctx);
     if (usage(ctx) >= pt.stub) choose(event.payload, ctx);
@@ -188,7 +193,7 @@ export default function (pi: ExtensionAPI) {
   // the npm packages, so pi-prefix-cache-compaction reads the instructions set here (its patch 0001 appends them;
   // its incremental mode, which would skip them, is off). A /compact focus is kept after the format.
   pi.on("session_before_compact", (event: any, ctx: any) => {
-    if (!isLocal(ctx)) return;
+    if (!managed(ctx)) return;
     const cur = String(event.customInstructions ?? "").trim();
     if (cur.includes(SUMMARY)) return;   // the idle path passed it already
     event.customInstructions = cur ? `${SUMMARY}\nFocus: ${cur}` : SUMMARY;
@@ -207,7 +212,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("turn_start", async () => clear());
   // handoff notice: once per session, to the user only (the tool result is not touched)
   pi.on("tool_result", async (_event: any, ctx: any) => {
-    if (handoffShown || !isLocal(ctx)) return;
+    if (handoffShown || !managed(ctx)) return;
     const u = usage(ctx), pt = points(ctx);
     if (u < pt.handoff) return;
     handoffShown = true;
@@ -257,7 +262,7 @@ export default function (pi: ExtensionAPI) {
     description: "Stage-1 compaction now: replace old tool outputs/images with short stubs (no summary), then pre-warm the cache",
     handler: async (_args: string, ctx: any) => {
       const say = (t: string, level = "info") => { try { ctx.ui?.notify?.(t, level); } catch {} };
-      if (!isLocal(ctx)) return say("compact-stub: only for the local providers");
+      if (!managed(ctx)) return say("compact-stub: only for the local-* and remote-* providers");
       if (!ctx.isIdle?.()) return say("compact-stub: wait until the current reply is done", "warning");
       if (!lastRaw) return say("compact-stub: no request seen since pi started; send a message first", "warning");
       lastCandidate = 0;
@@ -266,6 +271,7 @@ export default function (pi: ExtensionAPI) {
         LOG(pi, TAG, "manual-skip", { candidate: lastCandidate });
         return say(`compact-stub: nothing worth stubbing (~${Math.round(lastCandidate / 1000)}K tokens in old outputs; the last ${KEEP_TOOL} are kept)`);
       }
+      if (!isLocal(ctx)) return say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed (remote: no pre-warm; your next message re-reads the context)`);
       const base = String(ctx.model?.baseUrl ?? "http://127.0.0.1:8183/v1"), key = apiKey();
       if (!(await tabbyIdle(base, key))) {
         return say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed; GPU busy, no pre-warm (your next message re-reads the context)`);

@@ -221,3 +221,32 @@ test("every compaction path gets the summary format (threshold, manual focus kep
   assert.equal(idle.customInstructions, threshold.customInstructions, "not doubled");
   assert.deepEqual(h.logsOf("compaction-manager", "summary-format").map((l) => l.focus), [false, true]);
 });
+
+const REMOTE = (W) => ({ provider: W > 262144 ? "remote-1m" : "remote-256k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
+
+test("remote: same stubs as local at the same points; remote-256k = local-256k, remote-1m = 0.76 W", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  const local = await load(["compaction-manager"], { env: ENV });
+  const lctx = local.ctx({ model: { provider: "local-256k", id: "qwen3.8-27b", contextWindow: 262144 } });
+  const rctx = h.ctx({ model: REMOTE(262144) });
+  h.usage = local.usage = 11300;                      // 0.7 * S, S = 0.1 * 160K = 16K
+  const r = await h.payload(payload(), rctx), l = await local.payload(payload(), lctx);
+  assert.deepEqual(r, l, "same transform as the local 256K tier");
+  assert.ok(r.messages.some((m) => m.role === "tool" && m.content.startsWith(TAG)));
+  const big = await load(["compaction-manager"], { env: ENV });
+  big.usage = 11300;                                  // far below 0.7 * 0.1 * 0.76 * 1M ~ 55.8K
+  const p = payload();
+  assert.equal(await big.payload(p, big.ctx({ model: REMOTE(1048576) })), p, "1M window: later point");
+});
+
+test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown", async () => {
+  const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
+  const ctx = h.ctx({ model: REMOTE(262144) });
+  h.usage = 11300;
+  await h.payload(payload(), ctx);
+  await h.emit("agent_settled", {}, ctx);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(h.logsOf("compaction-manager", "idle-skip").length + h.logsOf("compaction-manager", "prewarm").length, 0);
+  await h.toolResult("read", { path: "b" }, "x", {}, ctx);
+  assert.equal(h.logsOf("compaction-manager", "handoff-notify").length, 1);
+});
