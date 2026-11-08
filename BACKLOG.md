@@ -64,11 +64,11 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
   reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
 Spawned agents
-- **Byte-stable forks**: no `--thinking` on a fork (keep the level recorded in the session), frozen `<memory>`/
-  `<today>` persisted in the session and reused on fork and /resume, block fork + worktree. Trigger: >= 3 cold forks
-  (spawn-guard `first-request` with `forked: true` and cacheRead < 50% of input).
-- Fork for a second key (patch pi-interactive-shell's "fork only for pi"), so `pi` could mean worker. Trigger: the
-  general nudge fires mostly on spawns that should have been workers (>= 3 sessions).
+- **Byte-stable forks** (the rest: forks already add no flags and can't use a worktree): frozen `<memory>`/`<today>`
+  persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (spawn-guard `first-request`
+  with `forked: true` and cacheRead < 50% of input).
+- Effort on top in a fork (`models.json` effort.fork_note; medium is our own sentence, not the template's): check
+  that forks follow it. Trigger: >= 3 forks with effort != inherit; compare their thinking tokens with fresh spawns.
 - pi-guard `local/test/test.sh` fails 2 cases since before 2026-11-08 (writes to `~/.zshenv` and `~/.bash_aliases`
   allowed); the unit suite passes. Check which rule allows them.
 - guard-config.json (template) and config/settings.json `guard` drifted (template has `curl -d @*`/`-F`/`-T`
@@ -107,11 +107,16 @@ Background jobs and spawns
 - Formatter/linter allow rows for spawned children (they turn asks into blocks). Trigger: a child blocked on one.
 Your decisions (parked)
 - **Remote agent types** (user 2026-11-08, after the OpenRouter setup): `config/agents/remote*.md` with
-  `location: remote` (own limit in limits.json), `spawn: ask` for both sizes (pi-guard dialog), nudge on the big one;
+  a remote preset in `config/agents/models.json` (own limit there), `spawn: ask` for both sizes (pi-guard dialog), nudge on the big one;
   thinking per model. Privacy, enforced fail-closed by an extension: `provider: {zdr: true, data_collection: "deny",
   only: [EU providers], allow_fallbacks: false}` on every remote request (refuse to send without it) + account-level
   ZDR; EU end to end needs OpenRouter enterprise (eu.openrouter.ai) or a direct EU provider; secret scan of outgoing
   payloads (mask or block); key only in the remote launcher's env; harness-log per remote call (model, tokens, cost).
+- **Local <-> remote switching** (user 2026-11-08, think through before building remote types): a local parent
+  forking or spawning remote and back, a remote parent spawning local, a session switching model mid-way. Per case:
+  what each side sends (a remote fork sends the whole conversation: privacy + approval), what is cached where (local
+  KV vs the provider's prompt cache), compaction with different windows, how the report comes back, limits per pool.
+  Trigger: the OpenRouter setup.
 - **Cache-warm side questions (btw-like, e.g. `/aside`)** (user 2026-11-08, potential). pi-btw 0.8.0 starts a child
   session whose request differs from the parent's at message 0 (own system-prompt suffix + `<btw_capabilities>`,
   4-tool list, none of our extensions so stubs/tags missing): every /btw is a full cold re-read (~1 min at 60K).
@@ -141,6 +146,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Agent cards v2 (2026-11-08): Claude-style frontmatter (`name` = spawn key, `model` preset, `effort`, `tools`,
+  `disallowedTools`, `skills`, `isolation`) + `modes`/`spawn`/`nudge`; `config/agents/models.json` (presets with
+  thinking budget, limits, every spawn/fork text). Forks never touch the prefix: the card goes into the fork message
+  (effort = the template's own sentence), spawn-guard blocks the card's tools; any type may fork (npm patch 0002);
+  general is `general` (no more key `pi`); pi-guard `spawn:default` for a spawn without agent
 - Agent types for spawned helpers (2026-11-08): `config/agents/{scout,worker,general}.md` + `tools/pi-agent` +
   `tools/gen-agents.py`; full tier window for every type (switching costs ~1 s from the RAM/SSD cache tiers);
   pi-guard patch 0010 (`spawn:<key>`), spawn-guard (type keys, nudge, STOP note before forks, per-location limits,
