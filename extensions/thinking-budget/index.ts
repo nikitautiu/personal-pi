@@ -1,14 +1,14 @@
 // thinking-budget: per-request thinking cap sent to TabbyAPI (reasoning_budget_tokens + message).
 // First request after a user message: FIRST; tool follow-ups: FOLLOW (FIRST again after a failing tool result);
-// spawned children (provider local-child): CHILD always ("lower effort" without changing the template's
-// reasoning_effort text, so children still share the parent's cached system prompt).
-// Only for local-* providers. Env: THINK_FIRST (8192), THINK_FOLLOW (4096), THINK_CHILD (3072), THINK_BUDGET_DISABLE=1.
+// Spawned agent types (config/agents/*.md, via tools/pi-agent) set PI_THINK_BUDGET="<first>/<follow>" for their own
+// pair (worker 6144/3072, scout 3072/2048); the same first/follow/failure logic applies.
+// Only for local-* providers. Env: THINK_FIRST (8192), THINK_FOLLOW (4096), THINK_BUDGET_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { HT, LOG } from "../_lib/harness.ts";
 
-const FIRST = Number(process.env.THINK_FIRST ?? 8192);
-const FOLLOW = Number(process.env.THINK_FOLLOW ?? 4096);
-const CHILD = Number(process.env.THINK_CHILD ?? 3072);
+const TYPE = /^(\d+)\/(\d+)$/.exec(process.env.PI_THINK_BUDGET ?? "");
+const FIRST = TYPE ? Number(TYPE[1]) : Number(process.env.THINK_FIRST ?? 8192);
+const FOLLOW = TYPE ? Number(TYPE[2]) : Number(process.env.THINK_FOLLOW ?? 4096);
 const MSG = "Thinking budget reached. Act on what you have now: make the next tool call or answer.";
 const FAILED = /\b(FAIL|FAILED|Error|Traceback|AssertionError|error:|Could not find)\b/;
 
@@ -26,8 +26,7 @@ export default function (pi: ExtensionAPI) {
     if (!p || !Array.isArray(p.messages)) return;
     const last = p.messages[p.messages.length - 1];
     let budget: number;
-    if (prov === "local-child") budget = CHILD;
-    else if (!last || last.role === "user") budget = FIRST;
+    if (!last || last.role === "user") budget = FIRST;
     else {
       const txt = typeof last.content === "string" ? last.content : JSON.stringify(last.content ?? "");
       budget = FAILED.test(txt) ? FIRST : FOLLOW;
