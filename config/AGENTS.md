@@ -60,8 +60,6 @@
 - `read` shows images downscaled. Use zoom_image (with a reason, and a region if you can) only for fine detail;
   for batches (video frames, screenshot series) make one contact sheet with magick/ffmpeg in `.agent/tmp/`.
 ## Spawned agents (interactive_shell spawn of pi)
-- They share this one GPU with every other session: spawn only for independent work that would need >20K tokens
-  of reading, never for a lookup you can do in 1-3 calls.
 - The child knows only your brief: give the goal, what's ruled out and the files. Don't redo its work yourself.
 - If you are a spawned helper or a fork yourself: do only your task, never spawn, don't ask questions (the user
   isn't reading); your final reply is your report for the parent session, with no preamble.
