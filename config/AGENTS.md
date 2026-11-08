@@ -55,8 +55,8 @@
   project memory.
 - Your scratch files go in `.agent/tmp/`, not /tmp or the source tree. In a git repo, list `.agent/` in
   `.git/info/exclude` (never .gitignore).
-- Web lookups are for docs/APIs: prefer fetch_content with a specific question (answer mode) over reading pages;
-  a long page is shown in part, with the full text saved to a file.
+- Web lookups are for docs/APIs: fetch_content with a specific question (answer mode) for one fact from a normal
+  page. A long page is shown in part, or not answered, with the full text saved to a file: search that file.
 - `read` shows images downscaled. Use zoom_image (with a reason, and a region if you can) only for fine detail;
   for batches (video frames, screenshot series) make one contact sheet with magick/ffmpeg in `.agent/tmp/`.
 ## Spawned agents (interactive_shell spawn of pi)

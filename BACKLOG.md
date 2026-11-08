@@ -112,6 +112,9 @@ Your decisions (parked)
   only: [EU providers], allow_fallbacks: false}` on every remote request (refuse to send without it) + account-level
   ZDR; EU end to end needs OpenRouter enterprise (eu.openrouter.ai) or a direct EU provider; secret scan of outgoing
   payloads (mask or block); key only in the remote launcher's env; harness-log per remote call (model, tokens, cost).
+- **Remote answer model for fetch_content** (first remote job after the OpenRouter setup): `fetch.answerProvider` +
+  `fetch.answerModel` in web-search.json → a small remote model (Claude Code's WebFetch design); then raise or drop
+  `answerMaxTokens`. Pages are public, but ZDR/EU and the per-call log still apply.
 - **Local <-> remote switching** (user 2026-11-08, think through before building remote types): a local parent
   forking or spawning remote and back, a remote parent spawning local, a session switching model mid-way. Per case:
   what each side sends (a remote fork sends the whole conversation: privacy + approval), what is cached where (local
@@ -146,6 +149,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Answer-mode size cap (2026-11-08): a scout's `fetch_content` answer on a 299K-char page sent 69K tokens cold to
+  the local model (answer model = session model) and stalled the parent 60 s. `fetch.answerMaxTokens` 12000 (npm
+  patch pi-web-access 0001, package pinned 0.46.0): longer pages are refused, web-save saves them, AGENTS.md says
+  to search the file
 - Agent cards v2 (2026-11-08): Claude-style frontmatter (`name` = spawn key, `model` preset, `effort`, `tools`,
   `disallowedTools`, `skills`, `isolation`) + `modes`/`spawn`/`nudge`; `config/agents/models.json` (presets with
   thinking budget, limits, every spawn/fork text). Forks never touch the prefix: the card goes into the fork message

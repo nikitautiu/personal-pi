@@ -3,7 +3,7 @@
   "enableInstallTelemetry": false,
   "hideThinkingBlock": true,
   "packages": [
-    "npm:pi-web-access",
+    "npm:pi-web-access@0.46.0",
     "npm:pi-add-dir",
     "npm:@tmustier/pi-usage-extension",
     "npm:@tmustier/pi-raw-paste",

@@ -42,6 +42,21 @@ test("short pages, answer mode and failed fetches: nothing added", async () => {
   assert.equal((await h.toolResult("fetch_content", { url: "https://a.example/x" }, "error", { ...d, isError: true })).content.length, 1);
 });
 
+test("answer mode: a refused page (patch 0001) is saved with a tagged note; every answer call is logged", async () => {
+  const big = "Stone Ocean 38 episodes ".repeat(3000);                 // ~72K chars, over a 12K-token cap
+  const root = cache([{ url: "https://fr.example/jojo", title: "jojo", content: big }]);
+  const h = await load(["web-save"], { env: { ...ENV(root), WEB_SAVE_ANSWER_MAX_TOKENS: "12000" } });
+  const refusal = "Page too long for a one-shot answer (72K chars, about 24K tokens; cap 12K): not answered.";
+  const r = await h.toolResult("fetch_content", { url: "https://fr.example/jojo", prompt: "episodes?" }, refusal, { details: { responseId: "r1" } });
+  const note = r.content.at(-1).text;
+  assert.ok(note.startsWith(`${TAG} page of ${big.length.toLocaleString("en-US")} chars not answered (too long). Full text: `), note);
+  assert.ok(fs.readFileSync(/Full text: (\S+?)\. /.exec(note)[1], "utf8").endsWith(big));
+  assert.deepEqual(h.logsOf("web-save", "answer").map((l) => l.refused), [1]);
+  const ok = await h.toolResult("fetch_content", { url: "https://fr.example/jojo", mode: "answer", prompt: "q?" }, "38 episodes", { details: { responseId: "r1" } });
+  assert.equal(ok.content.length, 1, "answered: nothing added");
+  assert.deepEqual(h.logsOf("web-save", "answer").map((l) => l.refused), [1, 0]);
+});
+
 test("several long pages in one fetch: one note listing each file", async () => {
   const long = (n) => `${n} `.repeat(5000);
   const root = cache([{ url: "https://a.example/one", title: "one", content: long("a") }, { url: "https://b.example/two", title: "two", content: long("b") }]);

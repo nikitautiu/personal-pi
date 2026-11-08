@@ -3,8 +3,11 @@
 // Same pattern as bash-cap ("capped -> full version in a file -> search it if needed"). The full text comes from
 // pi-web-access's own cache (<PI_WEB_ACCESS_CACHE_ROOT or agent dir>/web-search-cache/<responseId>.json), so
 // saving costs no tokens. Files go to $TMPDIR/pi-web/ (never into the repo, where git add could pick them up).
-// Not for answer/extract mode (only the answer enters the context) or failed fetches.
-// Env: WEB_SAVE_SHOWN_CHARS (default: maxInlineContentChars from web-search.json, else 30000), WEB_SAVE_DISABLE=1.
+// Answer mode: every call is logged (answer: page sizes, refused). pi-web-access patch 0001 refuses pages over
+// fetch.answerMaxTokens ("Page too long for a one-shot answer"); those pages are saved the same way, so the agent can
+// rg them. Not for extract mode or failed fetches.
+// Env: WEB_SAVE_SHOWN_CHARS (default: maxInlineContentChars from web-search.json, else 30000),
+// WEB_SAVE_ANSWER_MAX_TOKENS (default: fetch.answerMaxTokens from web-search.json), WEB_SAVE_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,6 +22,12 @@ function shownChars(): number {
   try { return Number(JSON.parse(readFileSync(join(agentDir(), "web-search.json"), "utf8")).maxInlineContentChars) || 30000; }
   catch { return 30000; }
 }
+const PAGE_TOO_LONG = "Page too long for a one-shot answer";   // pi-web-access patch 0001
+function answerCapChars(): number {
+  if (process.env.WEB_SAVE_ANSWER_MAX_TOKENS) return 3 * Number(process.env.WEB_SAVE_ANSWER_MAX_TOKENS);
+  try { return 3 * Number(JSON.parse(readFileSync(join(agentDir(), "web-search.json"), "utf8")).fetch?.answerMaxTokens) || Infinity; }
+  catch { return Infinity; }
+}
 function fileName(url: string): string {
   let host = "page", rest = "";
   try { const u = new URL(url); host = u.hostname; rest = u.pathname; } catch {}
@@ -30,31 +39,51 @@ const n = (x: number) => x.toLocaleString("en-US");
 export default function (pi: ExtensionAPI) {
   if (process.env.WEB_SAVE_DISABLE === "1") return;
   const limit = shownChars();                                                     // read once, at load
+  const cap = answerCapChars();                                                   // read once, at load
   const cacheDir = join(process.env.PI_WEB_ACCESS_CACHE_ROOT || agentDir(), "web-search-cache");
+  const textOf = (c: any): string => typeof c === "string" ? c : (c ?? []).map((x: any) => (x?.type === "text" ? x.text ?? "" : "")).join("\n");
+
+  async function save(pages: any[], shown: (u: any) => string): Promise<string[]> {
+    const dir = join(tmpdir(), "pi-web");
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const saved: string[] = [];
+    for (const u of pages) {
+      const file = join(dir, fileName(String(u.url ?? "page")));
+      await writeFile(file, `# ${u.title ?? u.url}\nSource: ${u.url}\n\n${u.content}`, { mode: 0o600 });
+      saved.push(`${shown(u)} Full text: ${file}.`);
+    }
+    return saved;
+  }
+
   pi.on("tool_result", async (event: any, ctx: any) => {
     if (event.toolName !== "fetch_content" || event.isError) return;
-    const mode = String(event.input?.mode ?? "readable");
-    if (mode === "answer" || mode === "extract" || event.input?.prompt) return;
+    const mode = String(event.input?.mode ?? (event.input?.prompt ? "answer" : "readable"));
+    if (mode === "extract") return;
     const id = event.details?.responseId;
     if (!id || !/^[A-Za-z0-9_-]+$/.test(String(id))) return;
     let entry: any;
     try {
       entry = JSON.parse(await readFile(join(cacheDir, `${id}.json`), "utf8"));
     } catch {
-      if (event.details?.truncated) LOG(pi, "web-save", "cache-miss", { responseId: id });
+      if (event.details?.truncated || mode === "answer") LOG(pi, "web-save", "cache-miss", { responseId: id, mode });
       return;
     }
-    const long = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string" && u.content.length > limit);
-    if (!long.length) return;
-    const dir = join(tmpdir(), "pi-web");
-    await mkdir(dir, { recursive: true, mode: 0o700 });
-    const saved: string[] = [];
-    for (const u of long) {
-      const file = join(dir, fileName(String(u.url ?? "page")));
-      await writeFile(file, `# ${u.title ?? u.url}\nSource: ${u.url}\n\n${u.content}`, { mode: 0o600 });
-      saved.push(`page shown up to ${n(limit)} of ${n(u.content.length)} chars. Full text: ${file}.`);
-      LOG(pi, "web-save", "saved", { url: String(u.url).slice(0, 200), chars: u.content.length, shown: limit });
+    const pages = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string");
+
+    if (mode === "answer") {
+      const refused = textOf(event.content).includes(PAGE_TOO_LONG);
+      const over = refused ? pages.filter((u: any) => u.content.length > cap) : [];
+      LOG(pi, "web-save", "answer", { pages: pages.map((u: any) => u.content.length), refused: over.length });
+      if (!over.length) return;
+      const saved = await save(over, (u) => `page of ${n(u.content.length)} chars not answered (too long).`);
+      const note = `${HT(ctx)} ${saved.join(" ")} Search that file for your question (rg -n '<term>') or read it with an offset.`;
+      return { content: [...(event.content ?? []), { type: "text", text: note }] };
     }
+
+    const long = pages.filter((u: any) => u.content.length > limit);
+    if (!long.length) return;
+    const saved = await save(long, (u) => `page shown up to ${n(limit)} of ${n(u.content.length)} chars.`);
+    for (const u of long) LOG(pi, "web-save", "saved", { url: String(u.url).slice(0, 200), chars: u.content.length, shown: limit });
     const note = `${HT(ctx)} ${saved.join(" ")} If the answer depends on a part not shown, search that file ` +
       `(rg -n '<term>') or read it with an offset.`;
     return { content: [...(event.content ?? []), { type: "text", text: note }] };

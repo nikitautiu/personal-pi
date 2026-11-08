@@ -13,6 +13,7 @@
     "allowedModes": [
       "readable",
       "answer"
-    ]
+    ],
+    "answerMaxTokens": 12000
   }
 }

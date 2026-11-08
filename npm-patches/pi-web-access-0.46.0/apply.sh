@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Local patches for the npm package pi-web-access, which pi installs into ~/.pi/agent/npm/node_modules
+# (a reinstall or update silently drops them):
+#   0001 fetch.answerMaxTokens (web-search.json): answer mode refuses pages over the cap instead of sending up to 60%
+#        of the model's window as one cold request (a 69K-token page read blocked every session ~80 s on the
+#        single local GPU, 2026-11-08); the agent searches the stored page instead.
+# Usage: ./apply.sh           check: installed version matches and the patched files == pristine + patches
+#        ./apply.sh --apply   write the patched files over the installed package (after the version check)
+set -euo pipefail
+H=$(cd "$(dirname "$0")" && pwd)
+PKG=${PI_NPM_DIR:-${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/npm/node_modules}/pi-web-access
+VER=0.46.0
+FILES="page-query.ts"
+TGZ=$H/pi-web-access-$VER.tgz
+WANT_SHA512="sha512-UfeJKU0TPmQU/3hmfAC5Ot/e5Ib0uHkg2+VHM7Ae4kVilLZf7ocGqHFzBzOkYuGLZ87LobzkrhwTAq8lO/N7cQ=="
+GOT=$(python3 -I -c "import base64,hashlib,sys;print('sha512-'+base64.b64encode(hashlib.sha512(open(sys.argv[1],'rb').read()).digest()).decode())" "$TGZ")
+[ "$GOT" = "$WANT_SHA512" ] || { echo "tarball integrity mismatch"; exit 1; }
+[ -f "$PKG/package.json" ] || { echo "not installed: $PKG (pi installs it on first start / pi update)"; exit 1; }
+INST=$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$PKG/package.json")
+[ "$INST" = "$VER" ] || { echo "installed version $INST != $VER: update the patches first"; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+tar -xzf "$TGZ" -C "$T"
+for p in "$H"/patches/*.patch; do (cd "$T/package" && patch -s -p1 < "$p") || { echo "FAILED: $(basename "$p")"; exit 1; }; done
+if [ "${1:-}" = "--apply" ]; then for f in $FILES; do cp "$T/package/$f" "$PKG/$f"; done; echo "applied $(ls "$H"/patches/*.patch | wc -l) patches to $PKG"; exit 0; fi
+for f in $FILES; do cmp -s "$T/package/$f" "$PKG/$f" || { echo "DIFFERS ($f): run ./apply.sh --apply"; exit 1; }; done
+echo "OK: installed pi-web-access $VER == pristine + $(ls "$H"/patches/*.patch | wc -l) patches"
