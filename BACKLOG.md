@@ -68,6 +68,15 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
   on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
+- **Failure mode: a brief primes the helper with the parent's guess** (2 sessions, 2026-11-08): the parent wrote
+  its own unverified memory into the brief ("2023 Part 5 OVA" - doesn't exist; Monster "likely 1950s-1960s" -
+  really 1986 + 1995-97). The scout turned the guess into tasks / search terms, kept hits that fit, dropped the one
+  that was right, and reported the guess as "fan consensus". Not in AGENTS.md yet (user): investigate how Claude
+  Code handles it first. Lead: its Agent tool guidance says "brief it like a peer: the goal and what you have
+  already ruled out" and "an agent handed your hypothesis tends to return it confirmed". Trigger to act: the
+  investigation, or a third case.
+- Fandom wikis answer page fetches with 403 (bot protection); `<wiki>/api.php?action=parse&page=<Title>&prop=wikitext
+  &format=json` returns 200 with the page (Monster timeline, 2026-11-08). Trigger for a web-research line: a 2nd case.
 - **Byte-stable forks** (the rest: forks already add no flags and can't use a worktree): frozen `<memory>`/`<today>`
   persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (spawn-guard `first-request`
   with `forked: true` and cacheRead < 50% of input).
