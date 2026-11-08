@@ -13,14 +13,14 @@ test("generated files are in sync with config/agents (run tools/gen-agents.py)",
   assert.match(py([path.join(ROOT, "tools/gen-agents.py"), "--check"]), /up to date/);
 });
 
-test("worker: effort medium, local-medium budget, one skill, role prompt in the system addendum, spawned env", () => {
+test("worker: effort medium, one skill, role prompt in the system addendum, spawned env", () => {
   const { exec, env } = argv("worker", "--spawned", "fix the parser");
   assert.equal(exec[0], "/x/pi-local");
   assert.deepEqual(exec.slice(1, 3), ["--thinking", "medium"]);
   assert.ok(exec.includes("--no-skills") && exec.some((x) => x.endsWith("skills/wait-and-watch")));
   assert.match(exec[exec.indexOf("--append-system-prompt") + 1], /^You are a worker/);
   assert.equal(exec.at(-1), "fix the parser");
-  assert.deepEqual(env, { PI_AGENT_TYPE: "worker", PI_THINK_BUDGET: "6144/3072", PI_SPAWNED: "1", PI_GUARD_NO_ASK: "1", PI_AGENT_LOCATION: "local" });
+  assert.deepEqual(env, { PI_AGENT_TYPE: "worker", PI_SPAWNED: "1", PI_GUARD_NO_ASK: "1", PI_AGENT_LOCATION: "local" });
 });
 
 test("scout: read-only tool allowlist, effort low", () => {
@@ -52,7 +52,6 @@ test("fork: no prompt-changing flags for any type; the card goes into the brief"
   assert.match(scout, /You are a scout/);
   const general = argv("general", "--fork", "/s/p.jsonl", "x").exec.at(-1);
   assert.doesNotMatch(general, /Reasoning effort|Tools:|Skills:/, "inherit = nothing to say");
-  assert.equal(argv("worker", "--fork", "/s/p.jsonl", "x").env.PI_THINK_BUDGET, "6144/3072", "budget is a request param: kept on fork");
 });
 
 test("card validation: unknown field, unknown preset, worktree + fork", () => {
@@ -63,7 +62,7 @@ test("card validation: unknown field, unknown preset, worktree + fork", () => {
     try { py(["-c", "import sys; sys.path.insert(0, sys.argv[1]); import agents; agents.load_all()", path.join(ROOT, "tools")], { PI_AGENTS_DIR: dir }); return "ok"; }
     catch (e) { return String(e.stderr); }
   };
-  assert.equal(check("model: local-small"), "ok");
+  assert.equal(check("model: local"), "ok");
   assert.match(check("key: x"), /unknown field 'key'/);
   assert.match(check("model: local-huge"), /not a preset/);
   assert.match(check("isolation: worktree"), /can't be combined with fork/);

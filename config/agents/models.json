@@ -1,21 +1,12 @@
 {
-  "_doc": "Agent types (config/agents/*.md) name a preset here in `model`. location local = the local Qwen (same model and window for all local presets; they differ in the thinking budget, a request parameter, so a fork can use any of them). Remote presets come later (provider, model, ZDR + EU). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and spawn-guard.",
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). location local = the local Qwen at the tier window. The thinking cap is global (extension thinking-budget, 8K/4K), not per type: behaviour differs by `effort`. Remote presets come later (provider, model, ZDR + EU). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and spawn-guard.",
   "limits": {
     "local": 2,
     "remote": 2
   },
   "models": {
     "local": {
-      "location": "local",
-      "budget": "8192/4096"
-    },
-    "local-medium": {
-      "location": "local",
-      "budget": "6144/3072"
-    },
-    "local-small": {
-      "location": "local",
-      "budget": "3072/2048"
+      "location": "local"
     }
   },
   "effort": {

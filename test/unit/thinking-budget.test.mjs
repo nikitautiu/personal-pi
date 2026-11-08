@@ -12,12 +12,9 @@ test("first request after a user message gets FIRST, tool follow-ups FOLLOW, fai
   assert.ok((await h.payload(P({ role: "user", content: "hi" }))).reasoning_budget_message.startsWith(TAG));
 });
 
-test("an agent type's PI_THINK_BUDGET replaces the pair (failure bump to its first); non-local untouched", async () => {
-  const h = await load(["thinking-budget"], { env: { PI_THINK_BUDGET: "6144/3072" } });
-  assert.equal((await h.payload(P({ role: "user", content: "brief" }))).reasoning_budget_tokens, 6144);
-  assert.equal((await h.payload(P({ role: "tool", content: "ok" }))).reasoning_budget_tokens, 3072);
-  assert.equal((await h.payload(P({ role: "tool", content: "FAILED test_a" }))).reasoning_budget_tokens, 6144);
-  const cloud = h.ctx({ model: { provider: "anthropic" } });
+test("non-local providers are untouched", async () => {
+  const h = await load(["thinking-budget"]);
+  const cloud = h.ctx({ model: { provider: "openrouter", id: "x" } });
   assert.equal((await h.payload(P({ role: "user", content: "hi" }), cloud)).reasoning_budget_tokens, undefined);
 });
 

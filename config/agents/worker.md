@@ -1,7 +1,7 @@
 ---
 name: worker
 description: Implements a scoped task from a brief (edits, runs the checks, reports). Not for lookups you can do in 1-3 calls or open design questions (decide those yourself or use general).
-model: local-medium
+model: local
 effort: medium
 skills: wait-and-watch
 modes: spawn, fork

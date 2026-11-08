@@ -149,6 +149,9 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- One global thinking cap (2026-11-08): per-type budgets dropped (their reason, keeping one shared prompt for
+  children, is gone with per-type effort; 3 hits in 1,233 local replies; scouts never hit theirs). Presets
+  local-small/local-medium removed; types differ by effort only
 - Answer-mode size cap (2026-11-08): a scout's `fetch_content` answer on a 299K-char page sent 69K tokens cold to
   the local model (answer model = session model) and stalled the parent 60 s. `fetch.answerMaxTokens` 12000 (npm
   patch pi-web-access 0001, package pinned 0.46.0): longer pages are refused, web-save saves them, AGENTS.md says

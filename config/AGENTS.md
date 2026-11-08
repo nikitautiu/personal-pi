@@ -67,13 +67,13 @@
 - Agent types, started with `interactive_shell({spawn: {agent: "<name>", prompt: "<brief>"}, mode: "dispatch",
   background: true})`. Only these names:
   - `worker` (default): Implements a scoped task from a brief (edits, runs the checks, reports). Not for lookups you
-    can do in 1-3 calls or open design questions (decide those yourself or use general). Model local-medium, effort
-    medium, fresh or fork.
+    can do in 1-3 calls or open design questions (decide those yourself or use general). Model local, effort medium,
+    fresh or fork.
   - `general`: A full copy of your setup (same model, thinking, tools, skills): hard reasoning, design, research
     synthesis. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper
     type. Your model, your effort, fresh or fork; needs the user's approval.
   - `scout`: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not
-    for anything that edits files or lookups you can do in 1-3 calls. Model local-small, effort low, fresh or fork.
+    for anything that edits files or lookups you can do in 1-3 calls. Model local, effort low, fresh or fork.
 - After starting one, end your turn: you are notified with the report path. Read the report; don't poll
   the session. Prefer a fresh start with a brief (goal, what's ruled out, files). `spawn.mode: "fork"`
   continues this whole conversation in the child as that type: only when it truly needs this conversation.

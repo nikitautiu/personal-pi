@@ -2,7 +2,7 @@
 
 Frontmatter follows Claude Code's agent fields where one exists (name, description, model, effort, tools,
 disallowedTools, skills, isolation) plus ours (modes, spawn, nudge). Flat `key: value` lines (no YAML library),
-lists comma-separated. `model` names a preset in models.json (location + thinking budget) or `inherit`.
+lists comma-separated. `model` names a preset in models.json (location; remote: provider) or `inherit`.
 Shared by tools/pi-agent (launcher) and tools/gen-agents.py (generated config); extensions/_lib/agents.ts reads
 the same files.
 """
@@ -60,7 +60,6 @@ def parse(path, presets=None):
     meta["location"] = presets.get(meta["model"], {}).get("location", "local") if meta["model"] != "inherit" else "local"
     if meta["location"] != "local":
         meta["spawn"] = "ask"            # remote is always a permissioned operation
-    meta["budget"] = presets.get(meta["model"], {}).get("budget") if meta["model"] != "inherit" else None
     meta["body"] = body.strip()
     return meta
 
