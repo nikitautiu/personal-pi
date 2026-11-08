@@ -150,13 +150,22 @@ test("after a compaction: plan file + edited files as one tagged steer message; 
   await h.emit("session_compact", { reason: "threshold" });
   assert.equal(h.sent.length, 0, "no plan, no edits: nothing");
   fs.mkdirSync(path.join(h.cwd, ".agent"), { recursive: true });
-  fs.writeFileSync(path.join(h.cwd, ".agent/plan.md"), "- [x] read parser\n- [ ] fix off-by-one\nDone when: pytest -q passes\n");
+  // a plan file this session never touched (another task's) is not attached
+  fs.writeFileSync(path.join(h.cwd, ".agent/plan-old-task.md"), "- [ ] something else\n");
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.equal(h.sent.length, 0, "untouched plan: nothing");
+  fs.writeFileSync(path.join(h.cwd, ".agent/plan-fix-parser.md"), "- [x] read parser\n- [ ] fix off-by-one\nDone when: pytest -q passes\n");
   const call = (name, p) => ({ type: "message", message: { role: "assistant", content: [{ type: "toolCall", name, arguments: { path: p } }] } });
-  h.entries.push(call("edit", "src/a.py"), call("read", "src/b.py"), call("write", "src/c.py"), call("edit", "src/a.py"));
+  h.entries.push(call("write", ".agent/plan-fix-parser.md"), call("edit", "src/a.py"), call("read", "src/b.py"), call("write", "src/c.py"), call("edit", "src/a.py"));
   await h.emit("session_compact", { reason: "threshold" });
   assert.equal(h.sent.length, 1);
   assert.equal(h.sent[0].o.deliverAs, "steer");
-  assert.equal(h.sent[0].m.content, `${TAG} the context was summarized. Plan (.agent/plan.md):\n- [x] read parser\n- [ ] fix off-by-one\n` +
+  assert.equal(h.sent[0].m.content, `${TAG} the context was summarized. Plan (.agent/plan-fix-parser.md):\n- [x] read parser\n- [ ] fix off-by-one\n` +
     `Done when: pytest -q passes\nFiles you edited this session: src/c.py, src/a.py\nRe-read only what the next step needs.`);
   assert.equal(h.logsOf("compaction-manager", "resume-pointers").length, 1);
+  // the plan pi-plan saved on approval comes later in the session: it wins
+  fs.writeFileSync(path.join(h.cwd, ".agent/plan-next-task.md"), "- [ ] step one\nDone when: it works\n");
+  h.entries.push({ type: "custom", customType: "pi-plan", data: { planFile: ".agent/plan-next-task.md" } });
+  await h.emit("session_compact", { reason: "threshold" });
+  assert.match(h.sent[1].m.content, /Plan \(\.agent\/plan-next-task\.md\):\n- \[ \] step one\n/);
 });

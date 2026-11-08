@@ -14,7 +14,8 @@
 // One-time UI notice (to the user, never the model) at HANDOFF_AT x S: good moment for /handoff <next task>
 // (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
 // compaction handles length on its side.
-// After any compaction: one tagged message (steer) with .agent/plan.md (<= 40 lines) and the files edited this session,
+// After any compaction: one tagged message (steer) with this session's plan file (.agent/plan-<name>.md, <= 40 lines;
+// the last one it wrote/edited or pi-plan saved) and the files edited this session,
 // "re-read only what the next step needs" (Claude Code re-attaches plan/files after compacting).
 // Every action and skip is a harness-log entry (ext compaction-manager); the custom "compaction-manager" entries
 // stay as the persisted stub set.
@@ -23,9 +24,11 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { createHash } from "node:crypto";
-import { CONTEXT_LOST, FINALIZE, finalizePayload, HT, LOG } from "../_lib/harness.ts";
+import { CONTEXT_LOST, FINALIZE, finalizePayload, HT, LOG, normPath } from "../_lib/harness.ts";
+
+const PLAN_FILE = /\/\.agent\/plan[^/]*\.md$/;
 
 const SCALE = Number(process.env.COMPACT_TEST_SCALE ?? 1);
 const IDLE_MS = Number(process.env.COMPACT_IDLE_MS ?? 300000);
@@ -53,19 +56,29 @@ function apiKey(): string | undefined {
 /** After a compaction: the plan file and the files edited this session, so the model resumes without re-discovery. */
 export function resumePointers(ctx: any): string {
   const parts: string[] = [];
-  try {
-    const plan = readFileSync(join(ctx?.cwd ?? ".", ".agent/plan.md"), "utf8").split("\n").filter((l) => l.trim());
-    if (plan.length) parts.push(`Plan (.agent/plan.md):\n${plan.slice(0, 40).join("\n")}` +
-      (plan.length > 40 ? `\n... ${plan.length - 40} more lines in .agent/plan.md` : ""));
-  } catch {}
+  const cwd = ctx?.cwd ?? ".";
+  // The plan this session worked on: the last .agent/plan*.md it wrote or edited, or the one pi-plan saved on
+  // approval. Plans of other sessions are never attached (one file per task: .agent/plan-<task-name>.md).
+  let planPath = "";
   const edited: string[] = [];
   for (const e of ctx?.sessionManager?.getBranch?.() ?? []) {
+    if (e?.type === "custom" && e.customType === "pi-plan" && e.data?.planFile) { planPath = normPath(cwd, e.data.planFile); continue; }
     const m = e?.type === "message" ? e.message : null;
     if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
     for (const c of m.content) {
       const p = c?.type === "toolCall" && (c.name === "edit" || c.name === "write") ? String(c.arguments?.path ?? "") : "";
-      if (p) { const i = edited.indexOf(p); if (i >= 0) edited.splice(i, 1); edited.push(p); }
+      if (!p) continue;
+      if (PLAN_FILE.test(normPath(cwd, p))) { planPath = normPath(cwd, p); continue; }
+      const i = edited.indexOf(p); if (i >= 0) edited.splice(i, 1); edited.push(p);
     }
+  }
+  if (planPath) {
+    try {
+      const rel = relative(cwd, planPath) || planPath;
+      const plan = readFileSync(planPath, "utf8").split("\n").filter((l) => l.trim());
+      if (plan.length) parts.push(`Plan (${rel}):\n${plan.slice(0, 40).join("\n")}` +
+        (plan.length > 40 ? `\n... ${plan.length - 40} more lines in ${rel}` : ""));
+    } catch {}
   }
   if (edited.length) parts.push(`Files you edited this session: ${edited.slice(-15).join(", ")}`);
   if (!parts.length) return "";

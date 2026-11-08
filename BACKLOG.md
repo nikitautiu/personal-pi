@@ -6,15 +6,6 @@ History and research notes, not kept current: `~/models/plans/tweaks-backlog.md`
 Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... = checklist J of the tweaks backlog.
 
 ## Next (approved, not built)
-- [ ] **Plan mode without cache breaks** (N-L3-1, trigger met 2026-11-07: one /plan round trip = 3 full re-reads,
-      58K + 66K + 88K tokens, prefix-audit `index 0`). pi-plan fork: keep the tool list (drop `setActiveTools`; its
-      `tool_call` guard already blocks edits), one constant system-prompt text for all modes, mode changes as
-      `[plan mode on/off]` messages. Done when: a plan round trip logs no `cache-break-UNEXPECTED`.
-- [ ] **Planning bridge** (B16): an approved `/plan` is written to `.agent/plan-<name>.md` as `- [ ]` steps plus a
-      "done when" line, so it comes back after a compaction like the rule-based plan. Local pi-plan patch.
-- [ ] **Named plan files** `.agent/plan-<short-task-name>.md` (user 2026-11-08), human-readable, one per task, old
-      ones kept. AGENTS.md rule + B16 write them; compaction-manager re-attaches the plan this session edited, else
-      the newest with open `- [ ]` steps, else the old `.agent/plan.md`.
 - [ ] **Manual stage 1** (user 2026-11-08): no command runs compaction-manager's stub batch today (only idle at
       0.5 S or the 0.7 S fallback); `/compact` jumps straight to a summary. Add `/compact-stub` (same batch + pre-warm,
       ignores the 20K minimum or reports what it would free).
@@ -80,8 +71,6 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
   reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
 Planning and continuity
-- N-L3-1 pi-plan without system-prompt changes (plan mode as messages). Trigger: `/plan` used in >= 2 sessions, or
-  prefix-audit logs plan-mode breaks above 30K.
 - N-L4-3 todo-file workflow beyond `.agent/plan.md`. Trigger: >= 2 sessions with steps redone or dropped after a
   compaction.
 - N-L2-5 re-state top rules after compaction: likely never (rules live in the system prompt, which survives).
@@ -136,6 +125,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- 782acca pi-plan cache-stable (N-L3-1): constant system text, same tool list, mode as tagged messages, tool_call
+  enforcement; approved plan -> `.agent/plan-<name>.md` ticked from [DONE:n] (B16); named plan files
+  `.agent/plan-<task-name>.md` (rule + compaction-manager re-attaches only this session's plan) (2026-11-08).
+  To verify live: one /plan round trip logs no `cache-break-UNEXPECTED`.
 - Dynamic tiers: `llm-serve@<model>-<ctx>k` (64-256K, 16K steps), DFlash2 always, cache picked from the context by a fitted memory model, fit check before load; pi providers local-64k..256k (2026-11-06)
 - Tiers named model + size for every combination: `swift|swiftheretic-128k|192k|224k` (192k/224k renamed to swift-*, new `swiftheretic-192k`, not yet load-tested; 2026-11-06)
 - ebc78fe shell-archive: interactive-shell output logs kept 30 days in `~/.pi/agent/shell-logs/`
