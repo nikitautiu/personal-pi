@@ -37,7 +37,17 @@ export default function (pi: ExtensionAPI) {
   const forked = spawned && process.env.PI_FORKED === "1";
   const nudged = new Set<string>();
 
-  pi.on("session_start", async () => { nudged.clear(); });
+  // The session's model -> env for children (interactive-shell spawns inherit process.env): a `model: inherit` type
+  // started from a remote session runs on the same remote preset and window (tools/pi-agent, tools/pi-remote).
+  const syncPreset = (model: any) => {
+    const prov = String(model?.provider ?? "");
+    const preset = prov.startsWith("remote-") &&
+      Object.entries(agentModels().models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === model?.id)?.[0];
+    if (preset) { process.env.PI_SESSION_PRESET = preset; process.env.PI_REMOTE_CTX = prov === "remote-1m" ? "1m" : "256k"; }
+    else { delete process.env.PI_SESSION_PRESET; delete process.env.PI_REMOTE_CTX; }
+  };
+  pi.on("session_start", async (_e: any, ctx: any) => { nudged.clear(); if (!spawned) syncPreset(ctx?.model); });
+  pi.on("model_select", async (event: any) => { if (!spawned) syncPreset(event?.model); });
 
   pi.on("tool_call", async (event: any, ctx: any) => {
     const block = (kind: string, data: Record<string, unknown>, text: string) =>
@@ -74,9 +84,11 @@ export default function (pi: ExtensionAPI) {
       name = DEFAULT_TYPE;
     }
     const type = types.get(name)!;
-    const location = type?.location ?? "local";
+    const parentPreset = process.env.PI_SESSION_PRESET ?? "";
+    const inheritRemote = type.model === "inherit" && agentModels().models?.[parentPreset]?.location === "remote";
+    const location = inheritRemote ? "remote" : (type?.location ?? "local");
     const mode = sp?.mode === "fork" ? "fork" : "spawn";
-    const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: type.model };
+    const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: inheritRemote ? parentPreset : type.model };
 
     if (!type.modes.includes(mode)) return block("mode-blocked", { agent: name, mode }, fill(T.mode_blocked, v));
     if (mode === "fork" && sp?.worktree) return block("fork-worktree", { agent: name }, fill(T.fork_worktree, v));
