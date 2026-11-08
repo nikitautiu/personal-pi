@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Local patches for the npm package pi-web-access, which pi installs into ~/.pi/agent/npm/node_modules
 # (a reinstall or update silently drops them):
-#   0001 fetch.answerMaxTokens (web-search.json): answer mode refuses pages over the cap instead of sending up to 60%
-#        of the model's window as one cold request (a 69K-token page read blocked every session ~80 s on the
-#        single local GPU, 2026-11-08); the agent searches the stored page instead.
+#   0001 answer agent for long pages (fetch.answerWholeTokens / answerWindowTokens in web-search.json): a page over the
+#        "whole" size is saved to $TMPDIR/pi-web/ (web-save's naming); the answer model sees an outline + the first
+#        window and reads the rest itself with find_in_page / read_page (<= 4 calls). Upstream sent up to 60% of the
+#        window as one cold request: 69K tokens blocked every session ~80 s on the single local GPU (2026-11-08).
 # Usage: ./apply.sh           check: installed version matches and the patched files == pristine + patches
 #        ./apply.sh --apply   write the patched files over the installed package (after the version check)
 set -euo pipefail

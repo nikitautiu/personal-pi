@@ -3,11 +3,10 @@
 // Same pattern as bash-cap ("capped -> full version in a file -> search it if needed"). The full text comes from
 // pi-web-access's own cache (<PI_WEB_ACCESS_CACHE_ROOT or agent dir>/web-search-cache/<responseId>.json), so
 // saving costs no tokens. Files go to $TMPDIR/pi-web/ (never into the repo, where git add could pick them up).
-// Answer mode: every call is logged (answer: page sizes, refused). pi-web-access patch 0001 refuses pages over
-// fetch.answerMaxTokens ("Page too long for a one-shot answer"); those pages are saved the same way, so the agent can
-// rg them. Not for extract mode or failed fetches.
-// Env: WEB_SAVE_SHOWN_CHARS (default: maxInlineContentChars from web-search.json, else 30000),
-// WEB_SAVE_ANSWER_MAX_TOKENS (default: fetch.answerMaxTokens from web-search.json), WEB_SAVE_DISABLE=1.
+// Answer mode (input.mode "answer"): nothing is added (pi-web-access patch 0001's answer agent saves long pages
+// itself and names the file); every call is logged (answer: page sizes, whether the agent read on, its steps).
+// Not for extract mode or failed fetches. A prompt without mode is a readable fetch (pi-web-access ignores it).
+// Env: WEB_SAVE_SHOWN_CHARS (default: maxInlineContentChars from web-search.json, else 30000), WEB_SAVE_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -22,12 +21,6 @@ function shownChars(): number {
   try { return Number(JSON.parse(readFileSync(join(agentDir(), "web-search.json"), "utf8")).maxInlineContentChars) || 30000; }
   catch { return 30000; }
 }
-const PAGE_TOO_LONG = "Page too long for a one-shot answer";   // pi-web-access patch 0001
-function answerCapChars(): number {
-  if (process.env.WEB_SAVE_ANSWER_MAX_TOKENS) return 3 * Number(process.env.WEB_SAVE_ANSWER_MAX_TOKENS);
-  try { return 3 * Number(JSON.parse(readFileSync(join(agentDir(), "web-search.json"), "utf8")).fetch?.answerMaxTokens) || Infinity; }
-  catch { return Infinity; }
-}
 function fileName(url: string): string {
   let host = "page", rest = "";
   try { const u = new URL(url); host = u.hostname; rest = u.pathname; } catch {}
@@ -39,7 +32,6 @@ const n = (x: number) => x.toLocaleString("en-US");
 export default function (pi: ExtensionAPI) {
   if (process.env.WEB_SAVE_DISABLE === "1") return;
   const limit = shownChars();                                                     // read once, at load
-  const cap = answerCapChars();                                                   // read once, at load
   const cacheDir = join(process.env.PI_WEB_ACCESS_CACHE_ROOT || agentDir(), "web-search-cache");
   const textOf = (c: any): string => typeof c === "string" ? c : (c ?? []).map((x: any) => (x?.type === "text" ? x.text ?? "" : "")).join("\n");
 
@@ -57,7 +49,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("tool_result", async (event: any, ctx: any) => {
     if (event.toolName !== "fetch_content" || event.isError) return;
-    const mode = String(event.input?.mode ?? (event.input?.prompt ? "answer" : "readable"));
+    const mode = String(event.input?.mode ?? "readable");
     if (mode === "extract") return;
     const id = event.details?.responseId;
     if (!id || !/^[A-Za-z0-9_-]+$/.test(String(id))) return;
@@ -71,13 +63,9 @@ export default function (pi: ExtensionAPI) {
     const pages = (entry?.urls ?? []).filter((u: any) => typeof u?.content === "string");
 
     if (mode === "answer") {
-      const refused = textOf(event.content).includes(PAGE_TOO_LONG);
-      const over = refused ? pages.filter((u: any) => u.content.length > cap) : [];
-      LOG(pi, "web-save", "answer", { pages: pages.map((u: any) => u.content.length), refused: over.length });
-      if (!over.length) return;
-      const saved = await save(over, (u) => `page of ${n(u.content.length)} chars not answered (too long).`);
-      const note = `${HT(ctx)} ${saved.join(" ")} Search that file for your question (rg -n '<term>') or read it with an offset.`;
-      return { content: [...(event.content ?? []), { type: "text", text: note }] };
+      const trailer = /\(answer agent: ([^\n]*?)\. Full page: /.exec(textOf(event.content));
+      LOG(pi, "web-save", "answer", { pages: pages.map((u: any) => u.content.length), agent: !!trailer, steps: trailer ? trailer[1].split("; ").length : 1 });
+      return;
     }
 
     const long = pages.filter((u: any) => u.content.length > limit);
