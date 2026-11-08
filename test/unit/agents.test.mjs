@@ -89,3 +89,49 @@ test("pi-child alias = worker, spawned", () => {
   assert.equal(out.env.PI_AGENT_TYPE, "worker");
   assert.equal(out.env.PI_SPAWNED, "1");
 });
+
+const rargv = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-agent"), ...a, "--print-argv"],
+  { PI_AGENT_LAUNCHER: "/x/pi-local", PI_AGENT_REMOTE_LAUNCHER: "/x/pi-remote", PI_SESSION_PRESET: "", ...env }));
+
+test("remote cards launch through pi-remote with their preset, same flags as the local twin", () => {
+  const { exec, env } = rargv({}, "remote-worker", "--spawned", "fix it");
+  assert.equal(exec[0], "/x/pi-remote");
+  assert.deepEqual(exec.slice(1, 5), ["--preset", "deepseek", "--thinking", "medium"]);
+  assert.equal(env.PI_AGENT_LOCATION, "remote");
+  const local = argv("worker", "--spawned", "fix it").exec;
+  assert.deepEqual(exec.slice(3), local.slice(1), "same card flags as worker");
+  const fork = rargv({}, "remote", "--spawned", "--fork", "/s/p.jsonl", "x").exec;
+  assert.deepEqual(fork.slice(1, 5), ["--preset", "deepseek", "--fork", "/s/p.jsonl"], "fork: only the preset added");
+});
+
+test("model: inherit follows a remote parent (PI_SESSION_PRESET), local otherwise", () => {
+  assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "general", "--spawned", "x").exec[0], "/x/pi-remote");
+  assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "general", "--spawned", "x").env.PI_AGENT_LOCATION, "remote");
+  assert.equal(rargv({}, "general", "x").exec[0], "/x/pi-local");
+  assert.equal(rargv({ PI_SESSION_PRESET: "nope" }, "general", "x").exec[0], "/x/pi-local");
+  assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "scout", "x").exec[0], "/x/pi-local", "model: local stays local");
+});
+
+test("pi-remote: provider by window, preset model, env for children", () => {
+  const r = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-remote"), ...a, "--print-argv"],
+    { PI_BIN: "/x/pi", PI_REMOTE_CTX: "", PI_REMOTE_PRESET: "", ...env }));
+  const d = r({}, "-p", "hi");
+  assert.deepEqual(d.exec, ["/x/pi", "--provider", "remote-256k", "--model", "deepseek/deepseek-v4.1-flash-1017", "-p", "hi"]);
+  assert.equal(d.env.PI_SESSION_PRESET, "deepseek");
+  assert.equal(d.env.THINK_BUDGET_DISABLE, undefined);
+  assert.equal(r({}, "--1m").exec[2], "remote-1m");
+  assert.equal(r({ PI_REMOTE_CTX: "1m" }).exec[2], "remote-1m", "children of a --1m session");
+  assert.equal(r({}, "--no-think-cap").env.THINK_BUDGET_DISABLE, "1");
+  assert.throws(() => r({}, "--preset", "gpt"), /unknown remote preset/);
+});
+
+test("remote providers are in sync with the presets (run tools/gen-remote-providers.py)", () => {
+  assert.match(py([path.join(ROOT, "tools/gen-remote-providers.py"), "--check"]), /up to date/);
+  const t = JSON.parse(fs.readFileSync(path.join(ROOT, "config/models.json.template"), "utf8"));
+  for (const p of ["remote-256k", "remote-1m"]) {
+    assert.deepEqual(t.providers[p].compat.openRouterRouting.zdr, true);
+    assert.equal(t.providers[p].compat.openRouterRouting.data_collection, "deny");
+    assert.doesNotMatch(JSON.stringify(t.providers[p]), /sk-or-/, "no key in the repo");
+  }
+  assert.equal(t.providers["remote-256k"].models[0].contextWindow, 262144);
+});

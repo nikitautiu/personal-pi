@@ -121,6 +121,9 @@ else   # SearXNG listens on the desktop's localhost only
   python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));d.pop('searxngBaseUrl',None);json.dump(d,open(sys.argv[2],'w'),indent=2)" \
     "$HERE/config/web-search.json" "$AGENT/web-search.json"
 fi
+# remote models (OpenRouter, any machine): ~/bin/pi-remote; the key file is yours to create (see README)
+if [ -d "$HOME/bin" ]; then ln -sfn "$HERE/tools/pi-remote" "$HOME/bin/pi-remote"
+else echo "note: no ~/bin, start remote sessions with $HERE/tools/pi-remote"; fi
 [ -s "$AGENT/harness-tag" ] || python3 -I -c "import secrets,string;print(''.join(secrets.choice(string.digits+string.ascii_lowercase) for _ in range(4)))" > "$AGENT/harness-tag"
 [ -d "$HERE/.git" ] && git -C "$HERE" config core.hooksPath .githooks
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Start pi as an agent type from config/agents/<name>.md, through ~/bin/pi-local (server wait + tier provider).
+"""Start pi as an agent type from config/agents/<name>.md, through ~/bin/pi-local (server wait + tier provider), or
+through tools/pi-remote for a remote preset (also `model: inherit` under a remote parent: PI_SESSION_PRESET).
 
     pi-agent <name> [--spawned] [--print-argv] [pi args... [--fork <session>] [brief]]
     pi-child [pi args...]          = pi-agent worker --spawned (old name, kept as an alias)
@@ -42,9 +43,14 @@ def build(name, spawned, rest):
     a = defs.get(name)
     if not a:
         sys.exit(f"pi-agent: unknown agent type {name!r} (types: {', '.join(defs)})")
-    if a["location"] != "local":
-        sys.exit(f"pi-agent: {name} uses remote model {a['model']!r}: remote agents are not set up yet")
     texts = agents.models()
+    presets = texts["models"]
+    preset = a["model"]
+    if preset == "inherit":     # a remote parent (pi-remote exports PI_SESSION_PRESET) keeps its children remote
+        parent = os.environ.get("PI_SESSION_PRESET", "")
+        preset = parent if presets.get(parent, {}).get("location") == "remote" else "local"
+    location = presets.get(preset, {}).get("location", "local")
+    a = {**a, "location": location}
     rest = list(rest)
     fork = "--fork" in rest
     env = {"PI_AGENT_TYPE": a["name"]}
@@ -77,8 +83,10 @@ def build(name, spawned, rest):
             flags += ["--system-prompt" if a["systemPrompt"] == "replace" else "--append-system-prompt", a["body"]]
         if a["lean"]:
             env["PI_AGENT_LEAN"] = "1"      # memory / pi-plan add nothing to the system prompt
+    if location == "remote":
+        flags = ["--preset", preset] + flags          # pi-remote option, before the pi args
     if spawned:
-        env.update(PI_SPAWNED="1", PI_GUARD_NO_ASK="1", PI_AGENT_LOCATION=a["location"])
+        env.update(PI_SPAWNED="1", PI_GUARD_NO_ASK="1", PI_AGENT_LOCATION=location)
     return a, flags + rest, env
 
 
@@ -95,7 +103,10 @@ def main(argv):
     show = "--print-argv" in args
     args = [x for x in args if x not in ("--spawned", "--print-argv")]
     a, pargs, env = build(name, spawned, args)
-    launcher = os.environ.get("PI_AGENT_LAUNCHER", os.path.expanduser("~/bin/pi-local"))
+    if a["location"] == "remote":
+        launcher = os.environ.get("PI_AGENT_REMOTE_LAUNCHER", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pi-remote"))
+    else:
+        launcher = os.environ.get("PI_AGENT_LAUNCHER", os.path.expanduser("~/bin/pi-local"))
     if show:
         print(json.dumps({"exec": [launcher] + pargs, "env": env}, indent=1))
         return

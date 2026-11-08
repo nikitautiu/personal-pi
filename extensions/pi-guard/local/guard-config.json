@@ -201,6 +201,8 @@
       "spawn:default": "allow",
       "spawn:answer": "allow",
       "spawn:general": "ask",
+      "spawn:remote": "ask",
+      "spawn:remote-worker": "ask",
       "spawn:scout": "allow",
       "spawn:worker": "allow",
       "tail": "allow",

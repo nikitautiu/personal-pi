@@ -74,6 +74,12 @@
   - `general`: A full copy of your setup (same model, thinking, tools, skills): hard reasoning, design, research
     synthesis. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper
     type. Your model, your effort, fresh or fork; needs the user's approval.
+  - `remote`: The general helper on DeepSeek V4.1 Flash (remote: OpenRouter, ZDR, billed per token): hard reasoning,
+    design, research synthesis, or a second opinion from another model. Model deepseek (remote), your effort, fresh or
+    fork; needs the user's approval.
+  - `remote-worker`: The worker on DeepSeek V4.1 Flash (remote: OpenRouter, ZDR, billed per token): implements a
+    scoped task from a brief, e.g. when the local slots are busy. Model deepseek (remote), effort medium, fresh only;
+    needs the user's approval.
   - `scout`: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not
     for anything that edits files or lookups you can do in 1-3 calls. Model local, effort medium, fresh or fork.
 - After starting one, end your turn: you are notified with the report path. Read the report; don't poll

@@ -3,6 +3,8 @@
     "commands": {
       "answer": "/home/nikita/bin/pi-agent",
       "general": "/home/nikita/bin/pi-agent",
+      "remote-worker": "/home/nikita/bin/pi-agent",
+      "remote": "/home/nikita/bin/pi-agent",
       "scout": "/home/nikita/bin/pi-agent",
       "worker": "/home/nikita/bin/pi-agent"
     },
@@ -14,6 +16,14 @@
       ],
       "general": [
         "general",
+        "--spawned"
+      ],
+      "remote-worker": [
+        "remote-worker",
+        "--spawned"
+      ],
+      "remote": [
+        "remote",
         "--spawned"
       ],
       "scout": [
