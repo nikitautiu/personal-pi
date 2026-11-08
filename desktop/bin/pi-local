@@ -24,12 +24,6 @@ grep -q "\"$PROV\"" "$HOME/.pi/agent/models.json" || { echo "no pi provider $PRO
 export PI_OFFLINE=1 PI_TELEMETRY=0   # no catalog refresh / update pings; everything stays local
 # Local rules come from ~/.pi/agent/AGENTS.md (link to the pi-config repo's config/AGENTS.md), which pi loads for every
 # session, /spawn and (with inheritGlobalContext) fresh pi-subagents children.
-# Invoked as pi-child (symlink; /spawn uses it): 64K-window provider so spawned agents compact at ~49K.
-# Spawned children run in a background PTY nobody watches: pi-guard turns "ask" into a block with a reason
-# (PI_GUARD_NO_ASK, local patch 0006) instead of opening an approval dialog that would hang.
-# Children also get one constant line (cached, same for every child): the report cap and no recursion live with the
-# child, so the parent's rules don't have to carry them.
-CHILD=()
-[ "$(basename "$0")" = pi-child ] && { PROV=local-child; export PI_GUARD_NO_ASK=1
-  CHILD=(--append-system-prompt "You are a spawned helper: do only the brief, never /spawn, final reply <= 15 lines (findings, paths, next step)."); }
-exec "$HOME/.local/bin/pi" --provider "$PROV" --model qwen3.8-27b "${CHILD[@]}" "$@"
+# Spawned helpers: ~/bin/pi-agent <type> (pi-config/tools/pi-agent, agent types in pi-config/config/agents/) adds the
+# type's flags and env, then runs this script; ~/bin/pi-child is its alias for the worker type.
+exec "$HOME/.local/bin/pi" --provider "$PROV" --model qwen3.8-27b "$@"

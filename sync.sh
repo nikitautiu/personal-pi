@@ -40,7 +40,7 @@ cp "$LLM"/tabby-*.yml "$LLM"/sampling-*.yml "$D/llm-serve/"
 for f in "$HOME"/bin/llm-serve*.sh "$HOME"/bin/llm-serve-plan.py "$HOME"/bin/pi-local "$HOME"/bin/claude-local "$HOME"/bin/claude-remote; do
   [ -e "$f" ] && cp "$f" "$D/bin/"
 done
-[ -L "$HOME/bin/pi-child" ] && ln -s pi-local "$D/bin/pi-child"
+# ~/bin/pi-agent and pi-child are links into this repo (tools/pi-agent), made by install.sh
 for f in llm-serve@.service searxng.service; do
   [ -e "$HOME/.config/systemd/user/$f" ] && cp "$HOME/.config/systemd/user/$f" "$D/systemd/"
 done

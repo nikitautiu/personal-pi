@@ -110,7 +110,12 @@ cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
 cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
 if [ "$MODE" = desktop ]; then
   cp "$HERE/config/web-search.json" "$AGENT/web-search.json"
-  [ -x "$HOME/bin/pi-child" ] && cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
+  # agent types (config/agents/): launcher + old pi-child alias, generated spawn config
+  if [ -x "$HOME/bin/pi-local" ]; then
+    ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-agent"
+    ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-child"
+    cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
+  fi
 else   # SearXNG listens on the desktop's localhost only
   python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));d.pop('searxngBaseUrl',None);json.dump(d,open(sys.argv[2],'w'),indent=2)" \
     "$HERE/config/web-search.json" "$AGENT/web-search.json"
