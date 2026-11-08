@@ -16,7 +16,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       ones kept. AGENTS.md rule + B16 write them; compaction-manager re-attaches the plan this session edited, else
       the newest with open `- [ ]` steps, else the old `.agent/plan.md`.
 - [ ] **Manual stage 1** (user 2026-11-08): no command runs compaction-manager's stub batch today (only idle at
-      0.5 S or the 0.7 S fallback); `/compact` jumps straight to a summary. Add e.g. `/stub` (same batch + pre-warm,
+      0.5 S or the 0.7 S fallback); `/compact` jumps straight to a summary. Add `/compact-stub` (same batch + pre-warm,
       ignores the 20K minimum or reports what it would free).
 - [ ] **Summary format on every compaction path**: compaction-manager's SUMMARY extras (<= 1500 tokens, "Tried and
       failed", verbatim constraints, no harness notes) only reach the idle `ctx.compact` call. pi's threshold
