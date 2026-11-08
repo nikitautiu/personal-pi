@@ -50,6 +50,7 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `extensions/pi-guard/` | vendored pi-guard 1.6.0 + `local/` (pristine tarball, 9 patches, `rebuild.sh`, config template, cases) |
 | `extensions/pi-plan/` | @devkade/pi-plan 0.2.2, fixed for pi 1.5 (`LOCAL-PATCH.md`) |
 | `skills/<name>/SKILL.md` | pi skills (pi lists name + description; the model reads the file when needed) |
+| `prompts/<name>.md` | pi prompt templates: `/name [args]` expands the file into your message (`/uncensored`: no refusals, moralizing or disclaimers for the rest of the session) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), web-search / compaction json |
 | `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler |
