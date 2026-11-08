@@ -1,8 +1,7 @@
 ---
 name: general
 key: pi
-description: a full copy of your setup (same thinking, tools, skills): hard reasoning, design, research synthesis. The only fork target.
-when_not: scoped edits (worker) or lookups (scout); anything you can brief in a few lines for a cheaper type
+description: a full copy of your setup (same thinking, tools, skills): hard reasoning, design, research synthesis; the only fork target. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper type.
 location: local
 thinking: inherit
 budget: inherit

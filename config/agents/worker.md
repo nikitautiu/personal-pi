@@ -1,8 +1,7 @@
 ---
 name: worker
 key: worker
-description: implements a scoped task from a brief (edits, runs the checks, reports).
-when_not: lookups you can do in 1-3 calls; open design questions (decide those yourself or use `pi`)
+description: implements a scoped task from a brief (edits, runs the checks, reports). Not for lookups you can do in 1-3 calls or open design questions (decide those yourself or use `pi`).
 location: local
 thinking: medium
 budget: 6144/3072

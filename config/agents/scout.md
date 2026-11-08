@@ -1,8 +1,7 @@
 ---
 name: scout
 key: scout
-description: read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines.
-when_not: anything that edits files; lookups you can do in 1-3 calls
+description: read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not for anything that edits files or lookups you can do in 1-3 calls.
 location: local
 thinking: low
 budget: 3072/2048

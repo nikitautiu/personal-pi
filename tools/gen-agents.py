@@ -70,7 +70,7 @@ def rules_block(defs):
         extra = "; needs the user's approval" if a["spawn"] == "ask" else ""
         default = " (default)" if n == DEFAULT else ""
         name = f"`{a['key']}`" + (f" ({n})" if a["key"] != n else "")
-        item = f"- {name}{default}: {a['description']} Not for: {a.get('when_not', '-')}. {think}{extra}."
+        item = f"- {name}{default}: {a['description']} {think}{extra}."
         lines += textwrap.wrap(item, 118, initial_indent="  ", subsequent_indent="    ")
     lines += ["- After spawning, end your turn: you are notified with the report path. Read the report; don't poll the",
               "  session. Prefer a fresh spawn with a brief over `mode: \"fork\"`: a fork copies your whole conversation",
