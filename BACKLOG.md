@@ -6,13 +6,6 @@ History and research notes, not kept current: `~/models/plans/tweaks-backlog.md`
 Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... = checklist J of the tweaks backlog.
 
 ## Next (approved, not built)
-- [ ] **Manual stage 1** (user 2026-11-08): no command runs compaction-manager's stub batch today (only idle at
-      0.5 S or the 0.7 S fallback); `/compact` jumps straight to a summary. Add `/compact-stub` (same batch + pre-warm,
-      ignores the 20K minimum or reports what it would free).
-- [ ] **Summary format on every compaction path**: compaction-manager's SUMMARY extras (<= 1500 tokens, "Tried and
-      failed", verbatim constraints, no harness notes) only reach the idle `ctx.compact` call. pi's threshold
-      compaction and manual `/compact` use the plain format (the code comment says they share one; they don't).
-      Fix: inject it for every compaction (session_before_compact or the pi-prefix-cache-compaction patch).
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. context-guard
       already tracks mtimes.
@@ -125,6 +118,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- compaction-manager: `/compact-stub` (stage 1 on demand + pre-warm); the summary format now reaches every compaction
+  path (threshold and `/compact` used pi's plain one) (2026-11-08)
 - 782acca pi-plan cache-stable (N-L3-1): constant system text, same tool list, mode as tagged messages, tool_call
   enforcement; approved plan -> `.agent/plan-<name>.md` ticked from [DONE:n] (B16); named plan files
   `.agent/plan-<task-name>.md` (rule + compaction-manager re-attaches only this session's plan) (2026-11-08).

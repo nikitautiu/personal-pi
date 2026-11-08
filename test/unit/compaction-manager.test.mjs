@@ -169,3 +169,55 @@ test("after a compaction: plan file + edited files as one tagged steer message; 
   await h.emit("session_compact", { reason: "threshold" });
   assert.match(h.sent[1].m.content, /Plan \(\.agent\/plan-next-task\.md\):\n- \[ \] step one\n/);
 });
+
+test("/compact-stub: stage 1 on demand below the automatic points, pre-warm == next live payload", async () => {
+  const h = await load(["compaction-manager", "harness-guard"], { env: ENV });
+  const fs = await import("node:fs"); const os = await import("node:os"); const path = await import("node:path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cm-home-"));
+  const sent = [];
+  const realFetch = globalThis.fetch, realHome = process.env.HOME;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/v1/status")) return { json: async () => ({ jobs: [] }) };
+    sent.push(JSON.parse(init.body)); return { text: async () => "{}" };
+  };
+  process.env.HOME = home;
+  try {
+    const ctx = h.ctx();
+    await h.commands["compact-stub"].handler("", ctx);
+    assert.match(h.notes.at(-1), /no request seen/);
+    h.usage = 1000;                         // far below the idle (~5K) and live (~7K) stub points
+    await h.payload(payload(10), ctx);      // 10 outputs: all kept
+    await h.commands["compact-stub"].handler("", ctx);
+    assert.match(h.notes.at(-1), /nothing worth stubbing/);
+    assert.equal(sent.length, 0);
+    const p = payload();
+    const before = await h.payload(p, ctx);
+    assert.equal(before.messages.some((m) => typeof m.content === "string" && m.content.startsWith(TAG)), false);
+    await h.commands["compact-stub"].handler("", ctx);
+    assert.match(h.notes.at(-1), /done, cache warm/);
+    assert.equal(h.logsOf("compaction-manager", "stub")[0].via, "manual");
+    assert.equal(sent.length, 1, "pre-warm sent");
+    const live = await h.payload(p, ctx);
+    assert.equal(live.messages.filter((m) => typeof m.content === "string" && m.content.startsWith(TAG + " old output")).length, 5);
+    assert.deepEqual(sent[0].messages, live.messages);
+    await h.emit("session_compact", { reason: "manual" }, ctx);
+    await h.commands["compact-stub"].handler("", ctx);
+    assert.match(h.notes.at(-1), /no request seen/, "old payload dropped after a compaction");
+  } finally { globalThis.fetch = realFetch; process.env.HOME = realHome; }
+});
+
+test("every compaction path gets the summary format (threshold, manual focus kept, idle not doubled)", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  // pi's runner passes the same event object to every handler (h.emit copies it)
+  const emit = async (ev) => { for (const f of h.hs("session_before_compact")) await f(ev, h.ctx()); };
+  const threshold = { reason: "threshold", customInstructions: undefined };
+  await emit(threshold);
+  assert.match(threshold.customInstructions, /^Keep the format above.*Tried and failed/s);
+  const manual = { reason: "manual", customInstructions: "focus on the parser" };
+  await emit(manual);
+  assert.match(manual.customInstructions, /Tried and failed.*\nFocus: focus on the parser$/s);
+  const idle = { reason: "manual", customInstructions: threshold.customInstructions };
+  await emit(idle);
+  assert.equal(idle.customInstructions, threshold.customInstructions, "not doubled");
+  assert.deepEqual(h.logsOf("compaction-manager", "summary-format").map((l) => l.focus), [false, true]);
+});

@@ -11,6 +11,7 @@
 // so every later request stubs exactly the same messages (prefix stays stable). The session file keeps the
 // full outputs. Each stub batch emits harness:context-lost {paths, cwd} (the read paths whose output went),
 // and a compaction emits {paths: "all"}: context-guard, write-guard and nudges reset their per-file state.
+// /compact-stub: stage 1 on demand (min 2K tokens freed instead of 20K), then the same pre-warm when Tabby is idle.
 // One-time UI notice (to the user, never the model) at HANDOFF_AT x S: good moment for /handoff <next task>
 // (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
 // compaction handles length on its side.
@@ -35,6 +36,7 @@ const IDLE_MS = Number(process.env.COMPACT_IDLE_MS ?? 300000);
 const KEEP_TOOL = Number(process.env.COMPACT_KEEP_TOOL ?? 10);
 const KEEP_IMG = Number(process.env.COMPACT_KEEP_IMG ?? 2);
 const MIN_FREE = Number(process.env.COMPACT_MIN_FREE ?? 20000) * SCALE;
+const MANUAL_MIN_FREE = 2000 * SCALE;   // /compact-stub: any batch worth a cache break
 const HANDOFF_AT = Number(process.env.COMPACT_HANDOFF_AT ?? 0.6);
 const TAG = "compaction-manager";
 // Additions to the summarizer's own format (pi / pi-prefix-cache-compaction: Goal, Constraints & Preferences,
@@ -88,7 +90,7 @@ export function resumePointers(ctx: any): string {
 export default function (pi: ExtensionAPI) {
   if (process.env.COMPACT_MANAGER_DISABLE === "1") return;
   let stubbed = new Set<string>();
-  let lastRaw: any = null, lastCtx: any = null, timer: any = null, handoffShown = false;
+  let lastRaw: any = null, lastCtx: any = null, timer: any = null, handoffShown = false, lastCandidate = 0;
 
   const points = (ctx: any) => {
     const W = Number(ctx?.model?.contextWindow ?? 131072);
@@ -130,7 +132,7 @@ export default function (pi: ExtensionAPI) {
     return { ...p, messages };
   }
   // choose a new batch to stub; returns tokens freed (0 = nothing done)
-  function choose(p: any, ctx: any): number {
+  function choose(p: any, ctx: any, minFree = MIN_FREE, via = "auto"): number {
     const msgs = p.messages;
     const tools = msgs.map((m: any, i: number) => [m, i]).filter(([m]: any) => m.role === "tool");
     const keepTool = new Set(tools.slice(-KEEP_TOOL).map(([, i]: any) => i));
@@ -143,7 +145,7 @@ export default function (pi: ExtensionAPI) {
       if (m.role === "tool" && !keepTool.has(i)) { const t = est(textOf(m.content)); if (t > 150) { add.push(k); freed += t - 40; } }
       else if (k.startsWith("i:") && !keepImg.has(i)) { add.push(k); freed += 1200; }
     });
-    if (freed < MIN_FREE) return 0;
+    if (freed < minFree) { lastCandidate = freed; return 0; }
     for (const k of add) stubbed.add(k);
     pi.appendEntry(TAG, { stubbed: add, freed, at: new Date().toISOString() });
     // which files' contents the model no longer has (read calls whose output was stubbed)
@@ -155,7 +157,7 @@ export default function (pi: ExtensionAPI) {
     const paths = [...new Set(add.filter((k) => k.startsWith("t:")).map((k) => readPaths.get(k.slice(2))).filter(Boolean))];
     try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths, cwd: ctx?.cwd }); } catch {}
     console.error(`[${TAG}] stubbed ${add.length} old tool outputs/images, ~${Math.round(freed / 1000)}K tokens freed`);
-    LOG(pi, TAG, "stub", { count: add.length, freed, paths });
+    LOG(pi, TAG, "stub", { count: add.length, freed, paths, ...(via === "auto" ? {} : { via }) });
     return freed;
   }
 
@@ -181,7 +183,19 @@ export default function (pi: ExtensionAPI) {
   // ---- idle handling -----------------------------------------------------------------------------------
   const clear = () => { if (timer) { clearTimeout(timer); timer = null; } };
   pi.on("agent_start", async () => clear());
+  // Same summary format on every compaction path (idle, pi's threshold/overflow, manual /compact [focus]). pi passes ONE
+  // event object through all session_before_compact handlers in load order (runner.emit), and pi-config loads before
+  // the npm packages, so pi-prefix-cache-compaction reads the instructions set here (its patch 0001 appends them;
+  // its incremental mode, which would skip them, is off). A /compact focus is kept after the format.
+  pi.on("session_before_compact", (event: any, ctx: any) => {
+    if (!isLocal(ctx)) return;
+    const cur = String(event.customInstructions ?? "").trim();
+    if (cur.includes(SUMMARY)) return;   // the idle path passed it already
+    event.customInstructions = cur ? `${SUMMARY}\nFocus: ${cur}` : SUMMARY;
+    LOG(pi, TAG, "summary-format", { reason: event.reason, focus: Boolean(cur) });
+  });
   pi.on("session_compact", async (_e: any, ctx: any) => {
+    lastRaw = null;   // the old payload is gone: no idle stub or /compact-stub on it
     try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths: "all", cwd: ctx?.cwd }); } catch {}
     const note = resumePointers(ctx);
     if (!note) return;
@@ -216,6 +230,52 @@ export default function (pi: ExtensionAPI) {
     } catch { return false; }
   }
 
+  /** Send the next request's prefix (stubs + later transforms, byte-identical) with 1 output token: the server caches
+   *  it while nobody is waiting, so the next real request starts warm. Returns ms, or -1 on failure. */
+  async function prewarm(base: string, key?: string): Promise<number> {
+    const body = { ...finalizePayload(pi, lastRaw, lastCtx), max_tokens: 1, stream: false };
+    delete (body as any).stream_options;
+    const t0 = Date.now();
+    let ok = true;
+    await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
+      method: "POST", headers: { "content-type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+      body: JSON.stringify(body),
+    }).then((r) => r.text()).catch((e) => {
+      ok = false;
+      console.error(`[${TAG}] prewarm failed: ${e}`);
+      LOG(pi, TAG, "prewarm-failed", { error: String(e?.message ?? e).slice(0, 200) });
+    });
+    const ms = Date.now() - t0;
+    console.error(`[${TAG}] stub + prewarm done in ${(ms / 1000).toFixed(1)} s`);
+    pi.appendEntry(TAG, { prewarm: true, ms });
+    if (ok) LOG(pi, TAG, "prewarm", { ms });
+    return ok ? ms : -1;
+  }
+
+  // ---- /compact-stub: stage 1 on demand (no summary) -----------------------------------------------------
+  pi.registerCommand("compact-stub", {
+    description: "Stage-1 compaction now: replace old tool outputs/images with short stubs (no summary), then pre-warm the cache",
+    handler: async (_args: string, ctx: any) => {
+      const say = (t: string, level = "info") => { try { ctx.ui?.notify?.(t, level); } catch {} };
+      if (!isLocal(ctx)) return say("compact-stub: only for the local providers");
+      if (!ctx.isIdle?.()) return say("compact-stub: wait until the current reply is done", "warning");
+      if (!lastRaw) return say("compact-stub: no request seen since pi started; send a message first", "warning");
+      lastCandidate = 0;
+      const freed = choose(lastRaw, ctx, MANUAL_MIN_FREE, "manual");
+      if (!freed) {
+        LOG(pi, TAG, "manual-skip", { candidate: lastCandidate });
+        return say(`compact-stub: nothing worth stubbing (~${Math.round(lastCandidate / 1000)}K tokens in old outputs; the last ${KEEP_TOOL} are kept)`);
+      }
+      const base = String(ctx.model?.baseUrl ?? "http://127.0.0.1:8183/v1"), key = apiKey();
+      if (!(await tabbyIdle(base, key))) {
+        return say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed; GPU busy, no pre-warm (your next message re-reads the context)`);
+      }
+      say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed; pre-warming the cache...`);
+      const ms = await prewarm(base, key);
+      say(ms >= 0 ? `compact-stub: done, cache warm (${(ms / 1000).toFixed(1)} s)` : "compact-stub: pre-warm failed; your next message re-reads the context", ms >= 0 ? "info" : "warning");
+    },
+  });
+
   async function onIdle(ctx: any) {
     timer = null;
     if (!ctx.isIdle?.()) { LOG(pi, TAG, "idle-skip", { reason: "not-idle" }); return; }
@@ -233,22 +293,7 @@ export default function (pi: ExtensionAPI) {
       return;
     }
     if (u >= pt.idleStub && lastRaw && choose(lastRaw, lastCtx) > 0) {
-      // pre-warm: same payload as the next real request's prefix, 1 output token, while nobody is waiting
-      const body = { ...finalizePayload(pi, lastRaw, lastCtx), max_tokens: 1, stream: false };
-      delete (body as any).stream_options;
-      const t0 = Date.now();
-      let ok = true;
-      await fetch(`${base.replace(/\/$/, "")}/chat/completions`, {
-        method: "POST", headers: { "content-type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-        body: JSON.stringify(body),
-      }).then((r) => r.text()).catch((e) => {
-        ok = false;
-        console.error(`[${TAG}] prewarm failed: ${e}`);
-        LOG(pi, TAG, "prewarm-failed", { error: String(e?.message ?? e).slice(0, 200) });
-      });
-      console.error(`[${TAG}] idle stub + prewarm done in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-      pi.appendEntry(TAG, { prewarm: true, ms: Date.now() - t0 });
-      if (ok) LOG(pi, TAG, "prewarm", { ms: Date.now() - t0 });
+      await prewarm(base, key);
     }
   }
 }
