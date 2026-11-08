@@ -116,6 +116,10 @@ Your decisions (parked)
   only: [EU providers], allow_fallbacks: false}` on every remote request (refuse to send without it) + account-level
   ZDR; EU end to end needs OpenRouter enterprise (eu.openrouter.ai) or a direct EU provider; secret scan of outgoing
   payloads (mask or block); key only in the remote launcher's env; harness-log per remote call (model, tokens, cost).
+- **Cards for the web tool's inner agents** (user 2026-11-08, low priority): page-reader / page-answer (and maybe
+  search-summary) as `config/agents/*.md` with `runs_in: fetch_content` (not spawnable, out of the AGENTS block):
+  prompt, model, effort, window and nudge knobs in one place; the pi-web-access patch reads the card at call time,
+  falls back to the built-in text. Trigger: the first prompt change for the page reader, or moving it to a remote model.
 - **Remote answer model for fetch_content** (first remote job after the OpenRouter setup): `fetch.answerProvider` +
   `fetch.answerModel` in web-search.json → a small remote model (Claude Code's WebFetch design); then raise or drop
   `answerMaxTokens`. Pages are public, but ZDR/EU and the per-call log still apply.
