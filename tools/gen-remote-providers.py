@@ -20,8 +20,6 @@ TEMPLATE = os.path.join(ROOT, "config", "models.json.template")
 SETTINGS = os.path.join(ROOT, "config", "settings.json")
 BASE_URL = "https://openrouter.ai/api/v1"
 KEY_CMD = "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key"
-ROUTING = {"zdr": True, "data_collection": "deny", "quantizations": ["fp8", "bf16", "fp16", "fp32"],
-           "allow_fallbacks": True}
 WINDOWS = {"remote-256k": 262_144, "remote-1m": None}   # None = the model's own window
 CAP = 160_000
 
@@ -35,6 +33,11 @@ def remote_presets():
     return {k: v for k, v in json.load(open(PRESETS, encoding="utf-8"))["models"].items() if v.get("location") == "remote"}
 
 
+def routing():
+    r = {k: v for k, v in json.load(open(PRESETS, encoding="utf-8"))["routing"].items() if not k.startswith("_")}
+    return {**r, "zdr": True, "data_collection": "deny"}
+
+
 def providers(presets):
     out = {}
     for prov, win in WINDOWS.items():
@@ -46,7 +49,7 @@ def providers(presets):
                            "cost": p["cost"]})
         out[prov] = {"name": f"OpenRouter, ZDR only ({'256k' if win else 'full window'})", "baseUrl": BASE_URL,
                      "api": "openai-completions", "apiKey": KEY_CMD, "authHeader": True,
-                     "compat": {"openRouterRouting": ROUTING}, "models": models}
+                     "compat": {"openRouterRouting": routing()}, "models": models}
     return out
 
 

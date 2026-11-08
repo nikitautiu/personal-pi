@@ -29,6 +29,7 @@
       "./extensions/pi-guard/src/index.ts",
       "./extensions/harness-guard/index.ts",
       "./extensions/shell-archive/index.ts",
+      "./extensions/remote-guard/index.ts",
       "./extensions/prefix-audit/index.ts"
     ],
     "skills": [

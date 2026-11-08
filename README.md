@@ -112,6 +112,7 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | `pi-guard` | permission prompts: allow / session / this project / everywhere; denies for secrets; children never ask | `/guard disable` | pi-guard |
 | `harness-guard` | foreign `[harness:..]` tokens -> `[quoted-harness:..]`; tags pi-guard / loop-guard blocks with a hint | `HARNESS_GUARD_DISABLE` | harness-guard |
 | `shell-archive` | pi-interactive-shell deletes its saved session output after 24 h: each new `session-*`/`snapshot-*` log is copied gzipped (mode 600) to `~/.pi/agent/shell-logs/<date>/` listed in `~/.pi/agent/shell-logs/index.jsonl` (shell id, pi session when known) and logged in the pi session that ran the shell; 30 days / 500 MB, oldest first | `SHELL_ARCHIVE_DISABLE` | shell-archive |
+| `remote-guard` | remote models (OpenRouter): every request bound for openrouter.ai gets the `routing` block from `config/agents/models.json` (ZDR endpoints only, no data collection, fp8 or better; `zdr`/`data_collection` always forced) whatever the provider config says; a non-`remote-*` provider on openrouter.ai is logged + shown to you; every remote reply logged (`call`: tokens + billed cost). Second layer: the OpenRouter workspace guardrail | `REMOTE_GUARD_DISABLE` | remote-guard |
 | `prefix-audit` | logs every prefix-cache break (expected = stub/compaction, else UNEXPECTED) | `PREFIX_AUDIT_DISABLE` | prefix-audit |
 
 Cross-cutting, `test/unit/invariants.test.mjs`: the stack loads together; payload rewrites are deterministic and
