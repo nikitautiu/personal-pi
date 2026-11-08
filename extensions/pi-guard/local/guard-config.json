@@ -199,6 +199,7 @@
       "*": "ask",
       "pi-child": "allow",
       "spawn:default": "allow",
+      "spawn:answer": "allow",
       "spawn:general": "ask",
       "spawn:scout": "allow",
       "spawn:worker": "allow",

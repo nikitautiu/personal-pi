@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 export interface AgentType {
   name: string; description: string; model: string; effort: string; location: string;
   tools: string[] | null; disallowedTools: string[]; skills: string[] | null; isolation: string | null;
-  modes: string[]; spawn: string; nudge: boolean; body: string;
+  modes: string[]; spawn: string; nudge: boolean; body: string; systemPrompt: string; agentsMd: boolean;
 }
 
 export const AGENTS_DIR = (): string =>
@@ -26,7 +26,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   if (end < 0) return null;
   const meta: Record<string, any> = {
     model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
-    modes: ["spawn", "fork"], spawn: "allow", nudge: false,
+    modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true,
   };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");

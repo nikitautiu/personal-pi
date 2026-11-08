@@ -93,3 +93,10 @@ test("/remember -g writes the shared file; empty text only shows usage", async (
   await h.commands.remember.handler("  ", h.ctx());
   assert.match(h.notes.at(-1), /usage/);
 });
+
+test("lean agent types (PI_AGENT_LEAN=1): no <memory> section, today stays", async () => {
+  const { h } = await start({ shared: "- prefers short answers\n" }, { PI_AGENT_LEAN: "1" });
+  const a = await sections(h);
+  assert.equal(a.memory, undefined);
+  assert.match(a.today, /\d{4}-\d{2}-\d{2}/);
+});

@@ -1,7 +1,8 @@
 """Agent types for spawned pi helpers: config/agents/<name>.md (frontmatter + role prompt) and models.json.
 
 Frontmatter follows Claude Code's agent fields where one exists (name, description, model, effort, tools,
-disallowedTools, skills, isolation) plus ours (modes, spawn, nudge). Flat `key: value` lines (no YAML library),
+disallowedTools, skills, isolation) plus ours (modes, spawn, nudge, systemPrompt: append|replace, agentsMd: true|false;
+replace or agentsMd false = a lean type: minimal prompt, spawn only). Flat `key: value` lines (no YAML library),
 lists comma-separated. `model` names a preset in models.json (location; remote: provider) or `inherit`.
 Shared by tools/pi-agent (launcher) and tools/gen-agents.py (generated config); extensions/_lib/agents.ts reads
 the same files.
@@ -12,8 +13,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 AGENTS = os.environ.get("PI_AGENTS_DIR") or os.path.join(ROOT, "config", "agents")
 LIST_FIELDS = {"tools", "disallowedTools", "skills", "modes"}
 DEFAULTS = {"model": "inherit", "effort": "inherit", "tools": None, "disallowedTools": [], "skills": None,
-            "isolation": None, "modes": ["spawn", "fork"], "spawn": "allow", "nudge": False}
-EFFORTS = {"low", "medium", "high", "inherit"}
+            "isolation": None, "modes": ["spawn", "fork"], "spawn": "allow", "nudge": False,
+            "systemPrompt": "append", "agentsMd": True}
+EFFORTS = {"off", "low", "medium", "high", "inherit"}
 KNOWN = set(DEFAULTS) | {"name", "description"}
 
 
@@ -55,6 +57,13 @@ def parse(path, presets=None):
         raise ValueError(f"{path}: isolation must be worktree")
     if meta["isolation"] and "fork" in meta["modes"]:
         raise ValueError(f"{path}: isolation: worktree can't be combined with fork (the changed cwd reads cold)")
+    if meta["systemPrompt"] not in ("append", "replace"):
+        raise ValueError(f"{path}: systemPrompt must be append or replace")
+    if meta["agentsMd"] not in (True, False):
+        raise ValueError(f"{path}: agentsMd must be true or false")
+    meta["lean"] = meta["systemPrompt"] == "replace" or meta["agentsMd"] is False
+    if meta["lean"] and "fork" in meta["modes"]:
+        raise ValueError(f"{path}: a lean type (systemPrompt replace / agentsMd false) can't fork: a fork keeps the parent's prompt")
     if meta["spawn"] not in ("allow", "ask"):
         raise ValueError(f"{path}: spawn must be allow or ask")
     meta["location"] = presets.get(meta["model"], {}).get("location", "local") if meta["model"] != "inherit" else "local"

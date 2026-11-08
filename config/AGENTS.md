@@ -69,6 +69,8 @@
   - `worker` (default): Implements a scoped task from a brief (edits, runs the checks, reports). Not for lookups you
     can do in 1-3 calls or open design questions (decide those yourself or use general). Model local, effort medium,
     fresh or fork.
+  - `answer`: Answers one question from named files or a saved page (read-only, no web, minimal prompt, no thinking).
+    Not for open research across sources (scout) or edits (worker). Model local, effort off, fresh only.
   - `general`: A full copy of your setup (same model, thinking, tools, skills): hard reasoning, design, research
     synthesis. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper
     type. Your model, your effort, fresh or fork; needs the user's approval.

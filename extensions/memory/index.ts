@@ -72,12 +72,13 @@ export default function (pi: ExtensionAPI) {
     }
   };
 
+  const lean = process.env.PI_AGENT_LEAN === "1";
   pi.on("session_start", async (_e: any, ctx: any) => { frozenFor = null; freeze(ctx); });
   pi.on("before_agent_start", async (event: any, ctx: any) => {
     freeze(ctx);   // no-op unless session_start was missed
     const s = event.systemPromptOptions?.sections;
     if (!s) return;
-    if (memory) s.memory = memory;
+    if (memory && !lean) s.memory = memory;   // lean agent types (PI_AGENT_LEAN): minimal prompt
     s.today = date;
   });
 

@@ -323,9 +323,11 @@ export default function planExtension(pi: ExtensionAPI): void {
 		}
 	});
 
+	const lean = process.env.PI_AGENT_LEAN === "1";
 	// The system prompt gets the same text in every mode (cache-stable); a mode change is a message appended to the
 	// conversation at the start of the next run.
 	pi.on("before_agent_start", async (event, ctx) => {
+		if (lean) return;   // lean agent types (tools/pi-agent, PI_AGENT_LEAN=1): minimal prompt, no plan mode
 		const systemPrompt = `${event.systemPrompt}\n\n${PLAN_SYSTEM_TEXT}`;
 		const mode = planModeEnabled ? "plan" : "normal";
 		if (mode === announced) {

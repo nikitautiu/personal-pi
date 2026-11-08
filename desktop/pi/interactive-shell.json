@@ -1,12 +1,17 @@
 {
   "spawn": {
     "commands": {
+      "answer": "/home/nikita/bin/pi-agent",
       "general": "/home/nikita/bin/pi-agent",
       "scout": "/home/nikita/bin/pi-agent",
       "worker": "/home/nikita/bin/pi-agent"
     },
     "defaultAgent": "worker",
     "defaultArgs": {
+      "answer": [
+        "answer",
+        "--spawned"
+      ],
       "general": [
         "general",
         "--spawned"

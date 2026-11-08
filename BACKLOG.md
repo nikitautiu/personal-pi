@@ -149,6 +149,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Lean agent type `answer` (2026-11-08): `systemPrompt: replace`, `agentsMd: false`, effort `off`, read/grep/find/ls;
+  first request 1,194 tokens (scout ~5.6K); memory and pi-plan honour `PI_AGENT_LEAN=1`
 - Answer agent for long pages (2026-11-08): replaces the 12K refusal (which never ran: pi loads pi-web-access's
   bundle dist/index.js, not the .ts files; patch 0002 carries 0001 into the bundle, generated + checked). Over 10K tokens the page is saved, the answer
   call gets an outline + 8K window and reads on with find_in_page/read_page (pi-web-access patch 0001); search

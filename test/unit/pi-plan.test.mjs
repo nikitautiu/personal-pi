@@ -117,3 +117,8 @@ test("resumed session: an unanswered 'plan mode on' is followed by 'plan mode of
   const r = await start(h);
   assert.match(r.message.content, /plan mode off/);
 });
+
+test("lean agent types (PI_AGENT_LEAN=1): nothing added to the system prompt", async () => {
+  const h = await load(["pi-plan"], { env: { PI_AGENT_LEAN: "1" } });
+  assert.equal(await start(h), undefined);
+});

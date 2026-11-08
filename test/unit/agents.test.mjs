@@ -54,6 +54,16 @@ test("fork: no prompt-changing flags for any type; the card goes into the brief"
   assert.doesNotMatch(general, /Reasoning effort|Tools:|Skills:/, "inherit = nothing to say");
 });
 
+test("answer (lean): replaced system prompt, no AGENTS.md, no skills, thinking off, PI_AGENT_LEAN", () => {
+  const { exec, env } = argv("answer", "--spawned", "Q");
+  assert.deepEqual(exec.slice(1, 3), ["--thinking", "off"]);
+  assert.ok(exec.includes("--no-context-files") && exec.includes("--no-skills"));
+  assert.ok(!exec.includes("--append-system-prompt"));
+  assert.match(exec[exec.indexOf("--system-prompt") + 1], /^You answer one question from the files/);
+  assert.equal(env.PI_AGENT_LEAN, "1");
+  assert.equal(argv("scout", "Q").env.PI_AGENT_LEAN, undefined);
+});
+
 test("card validation: unknown field, unknown preset, worktree + fork", () => {
   const dir = execFileSync("mktemp", ["-d"], { encoding: "utf8" }).trim();
   fs.copyFileSync(path.join(ROOT, "config/agents/models.json"), path.join(dir, "models.json"));
@@ -67,6 +77,10 @@ test("card validation: unknown field, unknown preset, worktree + fork", () => {
   assert.match(check("model: local-huge"), /not a preset/);
   assert.match(check("isolation: worktree"), /can't be combined with fork/);
   assert.equal(check("isolation: worktree\nmodes: spawn"), "ok");
+  assert.match(check("systemPrompt: replace"), /lean type .* can't fork/);
+  assert.match(check("agentsMd: false"), /lean type .* can't fork/);
+  assert.equal(check("agentsMd: false\nsystemPrompt: replace\nmodes: spawn\neffort: off"), "ok");
+  assert.match(check("effort: max"), /effort must be one of/);
 });
 
 test("pi-child alias = worker, spawned", () => {

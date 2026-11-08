@@ -12,6 +12,7 @@
   "effort": {
     "_doc": "spawn: --thinking <level> (local: the Qwen template renders it as its first system line). fork: the prefix stays the parent's, so the level is said on top with the template's own sentence (medium has none in the template: ours).",
     "fork_note": {
+      "off": "Reasoning is off for this task: answer directly, without long deliberation.",
       "low": "Reasoning effort is set to low. Keep your thinking brief and focused, moving directly to the conclusion without unnecessary elaboration.",
       "medium": "Reasoning effort is set to medium. Think as much as the task needs, then act.",
       "high": "Reasoning effort is set to xhigh. Please think carefully through the task, validate key assumptions, consider plausible alternatives, and prioritize correctness, consistency, and clarity in the final answer."
