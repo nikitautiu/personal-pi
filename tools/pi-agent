@@ -43,6 +43,8 @@ def build(type_name, spawned, rest):
             flags += ["--append-system-prompt", a["body"]]
     if spawned:
         env.update(PI_SPAWNED="1", PI_GUARD_NO_ASK="1", PI_AGENT_LOCATION=a["location"])
+        if "--fork" in rest:
+            env["PI_FORKED"] = "1"
     return a, flags + rest, env
 
 

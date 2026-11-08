@@ -1,32 +1,99 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { load, TAG } from "../harness.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { load, TAG, tmpdir } from "../harness.mjs";
 
-test("fork with a big parent context is blocked with a tagged reason", async () => {
-  const h = await load(["spawn-guard"]);
-  h.usage = 90000;
-  const r = await h.toolCall("interactive_shell", { spawn: { agent: "pi", mode: "fork" } });
-  assert.equal(r.block, true);
-  assert.ok(r.reason.startsWith(TAG));
-  assert.equal(h.logsOf("spawn-guard", "fork-blocked").length, 1);
-});
+// fake runtime dir for the pid files of spawned children
+function runtime() {
+  const d = tmpdir("rt-");
+  return { XDG_RUNTIME_DIR: d, dir: (loc) => { const p = path.join(d, "pi-spawned", loc); fs.mkdirSync(p, { recursive: true }); return p; } };
+}
+const spawn = (agent, extra = {}) => ({ spawn: { ...(agent ? { agent } : {}), prompt: "brief", ...extra }, mode: "dispatch", background: true });
 
 test("non-pi interactive_shell commands are not its business", async () => {
   const h = await load(["spawn-guard"]);
   assert.equal((await h.toolCall("interactive_shell", { command: "htop" })).block, undefined);
+  assert.equal((await h.toolCall("interactive_shell", { command: "pip install x" })).block, undefined);
 });
 
-test("only pi agents: other structured agents and raw pi (not pi-child) are blocked", async () => {
-  const h = await load(["spawn-guard"]);
-  for (const input of [{ spawn: { agent: "claude", prompt: "x" } }, { spawn: { agent: "codex" } }, { command: "pi --provider local-256k 'do x'" }, { command: "cd src && pi-local 'x'" }]) {
+test("only the agent type keys: worker/scout pass, unknown keys and raw pi (not pi-child) are blocked", async () => {
+  const rt = runtime();
+  const h = await load(["spawn-guard"], { env: { XDG_RUNTIME_DIR: rt.XDG_RUNTIME_DIR } });
+  process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
+  for (const input of [spawn("worker"), spawn("scout"), spawn(undefined), { command: "pi-child 'brief'" }]) {
+    assert.equal((await h.toolCall("interactive_shell", input)).block, undefined, JSON.stringify(input));
+  }
+  for (const input of [spawn("claude"), spawn("codex"), { command: "pi --provider local-256k 'x'" }, { command: "pi-agent worker x" }]) {
     const r = await h.toolCall("interactive_shell", input);
     assert.equal(r.block, true, JSON.stringify(input));
     assert.ok(r.reason.startsWith(TAG));
   }
-  for (const input of [{ command: "pi-child 'brief'" }, { command: "pip install x" }, { command: "./scripts/pi.sh" }]) {
-    // pi-child passes the agent checks (the running-children count may still apply); pip/pi.sh are not pi
-    const r = await h.toolCall("interactive_shell", input);
-    assert.ok(!r.block || /already running/.test(r.reason), JSON.stringify(input));
-  }
-  assert.deepEqual(h.logsOf("spawn-guard").map((l) => l.kind), ["agent-blocked", "agent-blocked", "raw-pi-blocked", "raw-pi-blocked"]);
+  assert.match((await h.toolCall("interactive_shell", spawn("claude"))).reason, /Only these keys: .*worker/);
+});
+
+test("general (key pi): nudge once per session, then passes (pi-guard asks next)", async () => {
+  const h = await load(["spawn-guard"]);
+  const first = await h.toolCall("interactive_shell", spawn("pi"));
+  assert.equal(first.block, true);
+  assert.match(first.reason, /full model.*Do you really need it/);
+  assert.equal((await h.toolCall("interactive_shell", spawn("pi"))).block, undefined);
+  assert.equal(h.logsOf("spawn-guard", "nudge").length, 1);
+});
+
+test("fork: one strong STOP note per session with the context size, no second nudge for the same call", async () => {
+  const h = await load(["spawn-guard"]);
+  h.usage = 95000;
+  const r = await h.toolCall("interactive_shell", spawn("pi", { mode: "fork" }));
+  assert.equal(r.block, true);
+  assert.match(r.reason, /STOP: a fork copies your whole ~95K-token conversation.*Spawn a fresh agent with a brief/);
+  assert.equal((await h.toolCall("interactive_shell", spawn("pi", { mode: "fork" }))).block, undefined);
+});
+
+test("limits per location from live pid files; dead pids are cleaned up", async () => {
+  const rt = runtime();
+  const h = await load(["spawn-guard"]);
+  process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
+  const d = rt.dir("local");
+  fs.writeFileSync(path.join(d, String(process.pid)), "worker\n");   // alive
+  fs.writeFileSync(path.join(d, "999999999"), "worker\n");          // dead
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, undefined, "1 live < 2");
+  assert.equal(fs.existsSync(path.join(d, "999999999")), false, "dead pid removed");
+  fs.writeFileSync(path.join(d, String(process.ppid)), "worker\n");  // second live one
+  const r = await h.toolCall("interactive_shell", spawn("scout"));
+  assert.equal(r.block, true);
+  assert.match(r.reason, /2 spawned local agents are already running \(max 2\)/);
+});
+
+test("in a spawned child: no spawning, but monitors and command dispatch still work", async () => {
+  const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1" } });
+  assert.match((await h.toolCall("interactive_shell", spawn("worker"))).reason, /spawned helper: don't spawn agents/);
+  assert.equal((await h.toolCall("interactive_shell", { command: "pi-child x" })).block, true);
+  assert.equal((await h.toolCall("interactive_shell", { command: "tail -F app.log", mode: "monitor" })).block, undefined);
+  assert.equal((await h.toolCall("interactive_shell", { command: "npm test", mode: "dispatch" })).block, undefined);
+});
+
+test("in a spawned child: the first run's final answer becomes .agent/reports/<session>.md, then shutdown", async () => {
+  const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1" } });
+  let shut = 0;
+  const ctx = h.ctx({ shutdown: () => { shut++; } });
+  h.entries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "Changed: a.py\nChecked: pytest ok\nOpen: none" }] } });
+  await h.emit("before_agent_start", { messageType: "user", prompt: "brief" }, ctx);
+  await h.emit("message_end", { message: { role: "assistant", usage: { input: 900, cacheRead: 5000 } } }, ctx);
+  await h.emit("agent_settled", {}, ctx);
+  const file = path.join(h.cwd, ".agent/reports", `${h.sessionId}.md`);
+  assert.equal(fs.readFileSync(file, "utf8"), "Changed: a.py\nChecked: pytest ok\nOpen: none\n");
+  assert.equal(shut, 1);
+  assert.deepEqual(h.logsOf("spawn-guard").map((l) => l.kind), ["first-request", "report"]);
+  assert.equal(h.logsOf("spawn-guard", "first-request")[0].cacheRead, 5000);
+});
+
+test("in a spawned child: after the user typed into it (second run), no auto-exit", async () => {
+  const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1" } });
+  let shut = 0;
+  const ctx = h.ctx({ shutdown: () => { shut++; } });
+  await h.emit("before_agent_start", { messageType: "user" }, ctx);
+  await h.emit("before_agent_start", { messageType: "user" }, ctx);
+  await h.emit("agent_settled", {}, ctx);
+  assert.equal(shut, 0);
 });
