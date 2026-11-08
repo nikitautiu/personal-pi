@@ -96,6 +96,7 @@ export function normalizeArg(input: string): string {
 export interface TodoItem {
 	step: number;
 	text: string;
+	raw?: string;   // LOCAL PATCH: the step as written (text drops leading verbs); used for .agent/plan-<name>.md
 	completed: boolean;
 }
 
@@ -124,9 +125,13 @@ export function extractTodoItems(message: string): TodoItem[] {
 	const headerMatch = message.match(/\*{0,2}Plan:\*{0,2}\s*\n/i);
 	if (!headerMatch) return items;
 
-	const planSection = message.slice(
+	let planSection = message.slice(
 		message.indexOf(headerMatch[0]) + headerMatch[0].length,
 	);
+	// LOCAL PATCH: the steps end at the next section ("Done when", "Risks", ...), whose numbered heading
+	// ("6) Risks and rollback") would otherwise become a step.
+	const end = planSection.search(/^[\s>*_#-]*(?:\d+[.)]\s*)?[*_]*(?:Done when|Risks?|Rollback|Plan name|Ready to execute)\b/im);
+	if (end >= 0) planSection = planSection.slice(0, end);
 	const numberedPattern = /^\s*(\d+)[.)]\s+\*{0,2}([^*\n]+)/gm;
 
 	for (const match of planSection.matchAll(numberedPattern)) {
@@ -145,6 +150,7 @@ export function extractTodoItems(message: string): TodoItem[] {
 				items.push({
 					step: items.length + 1,
 					text: cleaned,
+					raw: text,
 					completed: false,
 				});
 			}

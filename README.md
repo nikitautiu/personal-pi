@@ -72,7 +72,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 
 ### Rules (`config/AGENTS.md`, linked as `~/.pi/agent/AGENTS.md`; `claude-local` appends the same file)
-Scope/stop rules, read/edit habits (plan in `.agent/plan.md`), memory (`<memory>` is loaded by the harness; one dated
+Scope/stop rules, read/edit habits (plan in `.agent/plan-<task-name>.md`), memory (`<memory>` is loaded by the harness; one dated
 line per fact, detail in `.agent/notes/`), web answer mode, images, and a **Harness notes** section that lists every
 `[harness:` note kind so the model treats them as hints, not errors to debug (it may ignore one that clearly doesn't
 fit; block, loop and permission notes always apply). Spawned children get a constant preamble from `pi-child`
@@ -92,9 +92,9 @@ firing writes a `harness-log` session entry (never sent to the model). Disable a
 | Extension | What / why | Off | Test |
 |---|---|---|---|
 | `memory` | `.agent/memory.md` (project) + `~/.pi/agent/memory.md` (shared preferences) loaded into a frozen `<memory>` section (~400-token budget, over it: user notice, nothing deleted) + `<today>` date; `/remember [-g] <fact>`; sets `PI_SESSION_ID` for recall. Loads BEFORE pi-plan (pi-plan forces the prompt rendered at its turn) | `MEMORY_DISABLE` | memory |
-| `pi-plan` | plan mode (`/plan`), fixed for pi 1.5; doesn't grow the system prompt per step (third-party, no harness log) | remove from manifest | - |
+| `pi-plan` | plan mode (`/plan`), fixed for pi 1.5. Cache-stable: one constant system-prompt text and the same tool list in every mode; the mode is announced by tagged messages ("plan mode on/off") and enforced in tool_call (read-only tools only, bash only read-only). An approved plan is saved to `.agent/plan-<name>.md` and ticked from `[DONE:n]` markers | remove from manifest | pi-plan |
 | `thinking-budget` | thinking cap per request: 8K first, 4K follow-ups, 3K children; tagged budget message | `THINK_BUDGET_DISABLE` | thinking-budget |
-| `compaction-manager` | staged compaction: stub old tool outputs (stage 1, persisted, idle pre-warm), idle summary (stage 2, adds tried-and-failed + verbatim constraints to the shared summary format), one-time UI notice at 0.6 x summary point suggesting `/handoff` (nothing to the model: the old note acted as an exit cue); announces lost context; after a compaction one tagged message with `.agent/plan.md` + the files edited this session ("re-read only what the next step needs") | `COMPACT_MANAGER_DISABLE` | compaction-manager |
+| `compaction-manager` | staged compaction: stub old tool outputs (stage 1, persisted, idle pre-warm), idle summary (stage 2, adds tried-and-failed + verbatim constraints to the shared summary format), one-time UI notice at 0.6 x summary point suggesting `/handoff` (nothing to the model: the old note acted as an exit cue); announces lost context; after a compaction one tagged message with this session's plan file (the last `.agent/plan*.md` it wrote/edited or pi-plan saved; never another task's) + the files edited this session ("re-read only what the next step needs") | `COMPACT_MANAGER_DISABLE` | compaction-manager |
 | `loop-breaker` | aborts a reply whose thinking repeats a passage 3x (tells you, not the model) | `LOOP_BREAKER_DISABLE` | loop-breaker |
 | `dropped-call` | Tabby dropped a cut-off/text tool call: tagged "send it again", max 2 per prompt | `DROPPED_CALL_DISABLE` | dropped-call |
 | `spawn-guard` | max 2 running children; no fork of a big parent into a 64K child | `SPAWN_GUARD_DISABLE` | spawn-guard |
@@ -138,7 +138,7 @@ append-only; every extension logs; every extension has a row above.
 - **Permissions**: new allow/ask rows come from `sessionstats --propose-allow` data; edit patterns yourself (no
   approval-guessing patches in vendored pi-guard).
 - **Always-on budget**: first-request prefix ~7.7K tokens (2026-11-05, `--tokens`): rules 1.7K, skills 0.7K, pi
-  sections ~1.2K, tool schemas 4.0K (interactive_shell 1.5K). Memory adds up to ~400 when its files exist.
+  sections ~1.2K, tool schemas 4.0K (interactive_shell 1.5K); pi-plan's constant text ~0.35K since 2026-11-08 (+0.27K). Memory adds up to ~400 when its files exist.
 - **Backlog**: `BACKLOG.md` is the one live list (next / waiting with triggers / rejected / done).
 - **Improving from sessions**: the runbook and failure-mode catalog are in `docs/improvement-loop.md`.
 - **Evidence**: items waiting for evidence are in `~/models/plans/cc-steering-backlog-2026-11-05.md` (section 4, each

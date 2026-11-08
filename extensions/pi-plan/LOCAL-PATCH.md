@@ -15,3 +15,18 @@ To go back to upstream: delete this directory and `pi install npm:@devkade/pi-pl
 Patch 2 (2026-11-05): execution-mode system prompt text is now constant (it listed the remaining steps, so the
 system prompt changed after every step -> full re-read of the whole conversation on the local GPU each time).
 Backup: ~/.config/llm-serve/old-2026-11-04/pi-plan-index.ts.before-overnight2.bak
+
+Patch 3 (2026-11-08): cache-stable mode switches. Entering, approving and leaving plan mode each changed the prompt
+prefix (plan text appended to the system prompt, tool list narrowed with setActiveTools, the execution text swapped
+in), measured as three full re-reads (58K + 66K + 88K tokens) for one /plan round trip. Now:
+- one constant system-prompt text for every mode (`PLAN_SYSTEM_TEXT`: normal-mode rule, plan-mode rules and answer
+  structure, the [DONE:n] convention); no setActiveTools;
+- the mode is announced by a tagged custom message at the start of the next run ("plan mode on" / "plan mode off");
+  the approval follow-up carries "Plan mode off" itself (a follow-up continues the run: no before_agent_start);
+- enforcement in tool_call: only PLAN_TOOL_CANDIDATES (+ zoom_image), bash only read-only commands; the block reason
+  is a tagged harness note that says not to retry or work around it;
+- the step list ends at the next section (Done when, Risks, ...): numbered section headings were parsed as steps.
+
+Patch 4 (2026-11-08, backlog B16): an approved plan is written to `.agent/plan-<name>.md` (name from the plan's
+"Plan name:" line, else the first step; `-2`, `-3` if taken) as `- [ ]` steps (as written, `TodoItem.raw`) plus a
+"Done when:" line, recorded as a `pi-plan` session entry for compaction-manager, and ticked from [DONE:n] markers.

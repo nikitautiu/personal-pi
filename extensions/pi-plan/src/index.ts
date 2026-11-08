@@ -1,4 +1,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { ensureAgentDir, HT, LOG } from "../../_lib/harness.ts";
 import { selectPlanNextActionWithInlineNote } from "./plan-action-ui";
 import {
 	extractTodoItems,
@@ -22,52 +25,58 @@ const PLAN_TOOL_CANDIDATES = [
 	"web_search",
 	"fetch_content",
 	"get_search_content",
+	"zoom_image",
 ] as const;
 
 const WRITE_LIKE_TOOLS = new Set(["edit", "write", "ast_rewrite"]);
 
-const PLAN_MODE_SYSTEM_PROMPT = `
-[PLAN MODE ACTIVE - READ ONLY]
-You are in planning mode.
-
-Hard rules:
-- Allowed actions: inspection, analysis, and plan creation only.
-- Never perform any write/change action.
-- Never use edit/write or mutating shell commands.
-
-MANDATORY workflow:
-1) Context gathering first
-   - Inspect relevant files/symbols/config/tests before proposing a plan.
-   - If external dependency behavior matters, gather official docs/reference evidence.
-   - No evidence-free planning.
-2) Requirement clarification
-   - List uncertainties/assumptions explicitly.
-   - If there is a blocking ambiguity, ask concise clarifying question(s) before finalizing.
-3) Plan design
-   - Build a concrete execution plan grounded in gathered evidence.
-
-Output contract (use this structure):
-1) Goal understanding (brief)
-2) Evidence gathered
-   - files/paths/symbols/docs checked
-3) Uncertainties / assumptions
-4) Plan:
-   1. step objective
-   2. target files/components
-   3. validation method
-5) Risks and rollback notes
-6) End with: "Ready to execute when approved."
-`.trim();
-
-const YOLO_MODE_SYSTEM_PROMPT = `
-[DEFAULT MODE: YOLO]
-- Execute tasks directly unless the user explicitly asks for planning.
-- Do NOT force a plan/approval gate in normal mode.
-- The read-only plan/approval flow is only active when /plan mode is enabled.
+// LOCAL PATCH 3 (2026-11-08): ONE constant system-prompt text for every mode. Plan mode used to append its own
+// text and narrow the tool list (setActiveTools), so entering, approving and leaving it each changed the prompt
+// prefix -> full re-read of the conversation on the local GPU (measured 58K + 66K + 88K tokens for one round trip).
+// Now the mode is announced by tagged messages ("plan mode on" / "plan mode off") and enforced in tool_call.
+const PLAN_SYSTEM_TEXT = `
+[/plan MODE]
+By default, do tasks directly; don't add a plan or approval step unless the user asks for planning.
+The user can switch on a read-only plan mode with /plan. It starts with a harness note "plan mode on" and ends with
+"plan mode off" or the user's approval of the plan. While it is on:
+- Only inspect, analyse and plan: edits, writes and mutating commands are blocked (don't retry or work around it).
+- Gather context first: read the relevant files, symbols, config and tests (official docs when external behaviour
+  matters). No evidence-free planning.
+- List uncertainties and assumptions; if one blocks the plan, ask a short question before finalising.
+- Answer in this structure: Goal (brief); Evidence checked (files, symbols, docs); Uncertainties / assumptions;
+  "Plan name: <3-6 word kebab-case name>"; "Plan:" with numbered steps, one line each (objective - files - how to
+  validate); "Done when: <one check that proves the whole task works>"; Risks and rollback. End with "Ready to
+  execute when approved."
+After approval, do the steps in order and put a [DONE:n] marker in your reply after finishing step n.
 `.trim();
 
 const EXECUTION_TRIGGER_PROMPT =
 	"Plan approved. Switch to implementation mode and execute the latest plan now.";
+
+const MODE_MESSAGE_TYPE = "pi-plan-mode";
+
+/** "Fix the parser off-by-one!" -> "fix-the-parser-off-by-one" (<= 50 chars, whole words). */
+export function slugify(text: string): string {
+	const words = text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean);
+	let out = "";
+	for (const w of words) {
+		const next = out ? `${out}-${w}` : w;
+		if (next.length > 50) break;
+		out = next;
+	}
+	return out || words[0]?.slice(0, 50) || "";
+}
+
+/** Plan name, steps and done-when line from the approved plan -> markdown for .agent/plan-<name>.md. */
+export function planFileFor(planText: string, items: TodoItem[]): { name: string; body: string } | null {
+	if (items.length === 0) return null;
+	const named = /^[\s>*_-]*Plan name:?[*_]*\s*[`"']?([^`"'\n]+)/im.exec(planText)?.[1] ?? "";
+	const name = slugify(named) || slugify((items[0].raw ?? items[0].text).split(/\s+/).slice(0, 6).join(" ")) || "plan";
+	const doneWhen = /^[\s>*_-]*(?:\d+[.)]\s*)?[*_]*Done when:?[*_]*\s*(.+)$/im.exec(planText)?.[1]?.trim()
+		|| "all steps are done and their validation passes";
+	const steps = items.map((item) => `- [${item.completed ? "x" : " "}] ${item.raw ?? item.text}`);
+	return { name, body: `# ${name}\n\n${steps.join("\n")}\n\nDone when: ${doneWhen}\n` };
+}
 
 function notify(
 	pi: ExtensionAPI,
@@ -120,32 +129,10 @@ function getAssistantTextFromMessage(message: unknown): string {
 export default function planExtension(pi: ExtensionAPI): void {
 	let planModeEnabled = false;
 	let executionMode = false;
-	let restoreTools: string[] | null = null;
 	let todoItems: TodoItem[] = [];
-
-	const getAllToolNames = (): string[] => pi.getAllTools().map((tool) => tool.name);
-
-	const getPlanTools = (): string[] => {
-		const available = new Set(getAllToolNames());
-		const planTools = PLAN_TOOL_CANDIDATES.filter((tool) => available.has(tool));
-		if (planTools.length > 0) {
-			return [...planTools];
-		}
-
-		const fallback = pi.getActiveTools().filter((tool) => !WRITE_LIKE_TOOLS.has(tool));
-		return [...new Set(fallback)];
-	};
-
-	const restoreNormalTools = (): void => {
-		const toolsToRestore =
-			restoreTools && restoreTools.length > 0
-				? [...restoreTools]
-				: [...getAllToolNames()];
-		if (toolsToRestore.length > 0) {
-			pi.setActiveTools(toolsToRestore);
-		}
-		restoreTools = null;
-	};
+	// mode the model was last told about (messages in the conversation, never the system prompt)
+	let announced: "plan" | "normal" = "normal";
+	let planFile: string | null = null;   // .agent/plan-<name>.md of the approved plan (relative to cwd)
 
 	const updateTodoWidget = (ctx: ExtensionContext): void => {
 		if (!ctx.hasUI) {
@@ -198,21 +185,12 @@ export default function planExtension(pi: ExtensionAPI): void {
 			return;
 		}
 
-		const currentTools = pi.getActiveTools();
-		restoreTools = currentTools.length > 0 ? [...currentTools] : null;
-
-		const planTools = getPlanTools();
-		if (planTools.length === 0) {
-			notify(pi, ctx, "No read-only tool set could be resolved.", "error");
-			return;
-		}
-
 		todoItems = [];
 		executionMode = false;
-		pi.setActiveTools(planTools);
+		planFile = null;
 		planModeEnabled = true;
 		setStatus(ctx);
-		notify(pi, ctx, `Plan mode enabled (read-only): ${planTools.join(", ")}`);
+		notify(pi, ctx, "Plan mode enabled (read-only: edits and mutating commands are blocked).");
 	};
 
 	const exitPlanMode = (
@@ -233,7 +211,6 @@ export default function planExtension(pi: ExtensionAPI): void {
 		}
 
 		planModeEnabled = false;
-		restoreNormalTools();
 		if (options.resetProgress) {
 			executionMode = false;
 			todoItems = [];
@@ -252,7 +229,7 @@ export default function planExtension(pi: ExtensionAPI): void {
 
 			if (raw.length === 0) {
 				if (planModeEnabled) {
-					exitPlanMode(ctx, "Plan mode disabled. Back to YOLO mode.", {
+					exitPlanMode(ctx, "Plan mode disabled. Back to normal mode.", {
 						resetProgress: true,
 					});
 				} else {
@@ -268,7 +245,7 @@ export default function planExtension(pi: ExtensionAPI): void {
 			}
 
 			if (["off", "disable", "stop", "exit"].includes(command)) {
-				exitPlanMode(ctx, "Plan mode disabled. Back to YOLO mode.", {
+				exitPlanMode(ctx, "Plan mode disabled. Back to normal mode.", {
 					resetProgress: true,
 				});
 				return;
@@ -282,7 +259,7 @@ export default function planExtension(pi: ExtensionAPI): void {
 						? "Plan mode: ON (read-only planning)"
 						: executionMode
 							? "Plan mode: OFF (executing approved plan)"
-							: "Plan mode: OFF (default YOLO mode)",
+							: "Plan mode: OFF (normal mode)",
 				);
 				return;
 			}
@@ -317,54 +294,81 @@ export default function planExtension(pi: ExtensionAPI): void {
 		},
 	});
 
-	pi.on("tool_call", async (event) => {
+	// Plan mode is enforced here, not by hiding tools (setActiveTools changes the request's tool list = cache break):
+	// only the read-only tools below, and bash only for read-only commands.
+	const PLAN_TOOLS = new Set<string>(PLAN_TOOL_CANDIDATES);
+	const blocked = (ctx: ExtensionContext, what: string) => ({
+		block: true,
+		reason: `${HT(ctx)} plan mode is read-only: ${what} is blocked until the user approves the plan. Don't retry it or try to get the same result another way; keep inspecting and finish the plan.`,
+	});
+
+	pi.on("tool_call", async (event, ctx) => {
 		if (!planModeEnabled) {
 			return;
-		}
-
-		if (WRITE_LIKE_TOOLS.has(event.toolName)) {
-			return {
-				block: true,
-				reason:
-					"Plan mode is read-only. Approve execution first (choose 'Approve and execute now').",
-			};
 		}
 
 		if (event.toolName === "bash") {
 			const input = event.input as { command?: unknown };
 			const command = typeof input.command === "string" ? input.command : "";
 			if (!isSafeReadOnlyCommand(command)) {
-				return {
-					block: true,
-					reason: `Plan mode blocked a potentially mutating bash command: ${command}`,
-				};
+				LOG(pi, "pi-plan", "block", { tool: "bash", command: command.slice(0, 200) });
+				return blocked(ctx, "this command (it may change files or state)");
 			}
+			return;
+		}
+
+		if (WRITE_LIKE_TOOLS.has(event.toolName) || !PLAN_TOOLS.has(event.toolName)) {
+			LOG(pi, "pi-plan", "block", { tool: event.toolName });
+			return blocked(ctx, `the ${event.toolName} tool`);
 		}
 	});
 
-	pi.on("before_agent_start", async (event) => {
-		if (planModeEnabled) {
-			return {
-				systemPrompt: `${event.systemPrompt}\n\n${PLAN_MODE_SYSTEM_PROMPT}`,
-			};
+	// The system prompt gets the same text in every mode (cache-stable); a mode change is a message appended to the
+	// conversation at the start of the next run.
+	pi.on("before_agent_start", async (event, ctx) => {
+		const systemPrompt = `${event.systemPrompt}\n\n${PLAN_SYSTEM_TEXT}`;
+		const mode = planModeEnabled ? "plan" : "normal";
+		if (mode === announced) {
+			return { systemPrompt };
 		}
-
-		if (executionMode && todoItems.length > 0) {
-			// LOCAL PATCH 2026-11-05: constant text. The remaining steps used to be listed here, which changed the
-			// system prompt after every completed step -> full prompt re-read (no prefix cache) on a local GPU.
-			// The approved plan is already in the conversation; progress goes through [DONE:n] markers.
-			const executionPrompt =
-				"[APPROVED PLAN EXECUTION]\nComplete the remaining steps of the approved plan (in the conversation above) in order. After each completed step, include a [DONE:n] marker.";
-
-			return {
-				systemPrompt: `${event.systemPrompt}\n\n${YOLO_MODE_SYSTEM_PROMPT}\n\n${executionPrompt}`,
-			};
-		}
-
-		return {
-			systemPrompt: `${event.systemPrompt}\n\n${YOLO_MODE_SYSTEM_PROMPT}`,
-		};
+		announced = mode;
+		LOG(pi, "pi-plan", mode === "plan" ? "mode-on" : "mode-off");
+		const content = mode === "plan"
+			? `${HT(ctx)} plan mode on: read-only. Inspect and write the plan in the structure from your instructions; edits and mutating commands are blocked.`
+			: `${HT(ctx)} plan mode off: back to normal mode, edits allowed.`;
+		return { systemPrompt, message: { customType: MODE_MESSAGE_TYPE, content, display: true } };
 	});
+
+	/** Approved plan -> .agent/plan-<name>.md (B16): it comes back after a compaction (compaction-manager). */
+	const writePlanFile = (ctx: ExtensionContext, planText: string): string | null => {
+		const plan = planFileFor(planText, todoItems);
+		if (!plan || !ctx.cwd) return null;
+		try {
+			const dir = ensureAgentDir(ctx.cwd);
+			let rel = `.agent/plan-${plan.name}.md`;
+			for (let i = 2; existsSync(join(ctx.cwd, rel)); i++) rel = `.agent/plan-${plan.name}-${i}.md`;
+			writeFileSync(join(dir, rel.slice(".agent/".length)), plan.body.replace(/^# .*$/m, `# ${rel.slice(12, -3)}`));
+			pi.appendEntry("pi-plan", { planFile: rel });
+			LOG(pi, "pi-plan", "plan-file", { path: rel, steps: todoItems.length });
+			return rel;
+		} catch (err) {
+			LOG(pi, "pi-plan", "plan-file-failed", { error: String(err).slice(0, 200) });
+			return null;
+		}
+	};
+
+	/** [DONE:n] -> "- [x]" in the plan file (only lines still matching the step text; the model may edit it too). */
+	const tickPlanFile = (ctx: ExtensionContext): void => {
+		if (!planFile || !ctx.cwd) return;
+		try {
+			const file = join(ctx.cwd, planFile);
+			let text = readFileSync(file, "utf8");
+			for (const item of todoItems) {
+				if (item.completed) text = text.replace(`- [ ] ${item.raw ?? item.text}\n`, `- [x] ${item.raw ?? item.text}\n`);
+			}
+			writeFileSync(file, text);
+		} catch {}
+	};
 
 	pi.on("turn_end", async (event, ctx) => {
 		if (!executionMode || todoItems.length === 0) {
@@ -379,6 +383,7 @@ export default function planExtension(pi: ExtensionAPI): void {
 		const completedCount = markCompletedSteps(text, todoItems);
 		if (completedCount > 0) {
 			setStatus(ctx);
+			tickPlanFile(ctx);
 		}
 
 		if (todoItems.every((item) => item.completed)) {
@@ -413,17 +418,17 @@ export default function planExtension(pi: ExtensionAPI): void {
 
 		if (selection.action === "approve") {
 			executionMode = todoItems.length > 0;
-			exitPlanMode(ctx, "Plan approved. Entering YOLO mode for execution.");
+			planFile = writePlanFile(ctx, lastAssistantText ?? "");
+			exitPlanMode(ctx, `Plan approved.${planFile ? ` Saved to ${planFile}.` : ""} Executing it now.`);
 
+			// The follow-up runs inside the current run (no before_agent_start), so it carries the mode change itself.
+			announced = "normal";
+			const saved = planFile ? ` The plan is saved in ${planFile}; the harness ticks its steps from your [DONE:n] markers.` : "";
 			const firstOpenStep = todoItems.find((item) => !item.completed);
-			if (firstOpenStep) {
-				pi.sendUserMessage(
-					`${EXECUTION_TRIGGER_PROMPT} Start with step ${firstOpenStep.step}: ${firstOpenStep.text}`,
-					{ deliverAs: "followUp" },
-				);
-			} else {
-				pi.sendUserMessage(EXECUTION_TRIGGER_PROMPT, { deliverAs: "followUp" });
-			}
+			const start = firstOpenStep ? ` Start with step ${firstOpenStep.step}: ${firstOpenStep.text}` : "";
+			pi.sendUserMessage(`${EXECUTION_TRIGGER_PROMPT} (Plan mode off: edits allowed.)${saved}${start}`, {
+				deliverAs: "followUp",
+			});
 			return;
 		}
 
@@ -472,6 +477,12 @@ export default function planExtension(pi: ExtensionAPI): void {
 	});
 
 	pi.on("session_start", async (_event, ctx) => {
+		announced = "normal";
+		for (const e of (ctx.sessionManager?.getBranch?.() ?? []) as any[]) {
+			const content = e?.customType === MODE_MESSAGE_TYPE ? e.content : e?.message?.customType === MODE_MESSAGE_TYPE ? e.message.content : null;
+			if (typeof content === "string") announced = content.includes("plan mode on") ? "plan" : "normal";
+			else if (e?.type === "message" && e.message?.role === "user" && String(JSON.stringify(e.message.content)).includes(EXECUTION_TRIGGER_PROMPT)) announced = "normal";
+		}
 		setStatus(ctx);
 	});
 
