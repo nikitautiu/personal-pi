@@ -2,8 +2,9 @@
 # Local patches for the npm package pi-interactive-shell, which pi installs into ~/.pi/agent/npm/node_modules
 # (a reinstall or update silently drops them):
 #   0001 the spawn.agent field descriptions (full and lean tool schema) no longer list the built-in agents
-#        'pi', 'codex', 'claude', 'cursor': spawn-guard blocks all but our agent types, which AGENTS.md lists
-#        (exception to backlog B62: the old text suggested agents we block; one-time prefix change)
+#        'pi', 'codex', 'claude', 'cursor' (spawn-guard blocks all but our agent types, which AGENTS.md lists), and
+#        the lean command description no longer says "put an agent's prompt in the command" (a model sent both
+#        command and spawn, 2026-11-08). Exception to backlog B62: one-time prefix change, small upkeep.
 # Usage: ./apply.sh           check: installed version matches and the patched files == pristine + patches
 #        ./apply.sh --apply   write the patched files over the installed package (after the version check)
 set -euo pipefail

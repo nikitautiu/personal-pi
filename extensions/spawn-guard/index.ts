@@ -41,6 +41,8 @@ export default function (pi: ExtensionAPI) {
     const block = (kind: string, data: Record<string, unknown>, text: string) =>
       (LOG(pi, "spawn-guard", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
 
+    // both fields: pi-interactive-shell rejects it anyway, and pi-guard would first ask the user about the "command"
+    if (sp && cmd.trim()) return block("command-and-spawn", {}, `use spawn alone: put the brief in spawn.prompt and leave out "command".`);
     if (spawned) return block("child-spawn-blocked", {}, "you are a spawned helper: don't spawn agents. Do it yourself, or say in your report what needs another agent.");
 
     const types = agentsByKey();

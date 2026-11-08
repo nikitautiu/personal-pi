@@ -1,5 +1,5 @@
 --- a/tool-schema.ts	1985-10-26 09:15:00.000000000 +0100
-+++ b/tool-schema.ts	2026-11-08 14:12:00.660438000 +0100
++++ b/tool-schema.ts	2026-11-08 14:32:46.715210894 +0100
 @@ -34,7 +34,7 @@
  	spawn: Type.Optional(
  		Type.Object({
@@ -9,9 +9,12 @@
  			})),
  			mode: Type.Optional(Type.Union([
  				Type.Literal("fresh"),
-@@ -390,7 +390,7 @@
+@@ -388,9 +388,9 @@
+ // each listed path and must never set additionalProperties, so undeclared advanced fields reach
+ // prepareArguments, which validates against the full schema.
  export const leanToolParameters = Type.Object({
- 	command: Type.Optional(Type.String({ description: "CLI command to run. Put an agent's prompt in the command." })),
+-	command: Type.Optional(Type.String({ description: "CLI command to run. Put an agent's prompt in the command." })),
++	command: Type.Optional(Type.String({ description: "CLI command to run (not an agent: agents use spawn, with the brief in spawn.prompt; never both)." })),
  	spawn: Type.Optional(Type.Object({
 -		agent: Type.Optional(Type.String({ description: "Configured agent key (pi, claude, codex, cursor, ...)." })),
 +		agent: Type.Optional(Type.String({ description: "Agent type key (see your instructions)." })),

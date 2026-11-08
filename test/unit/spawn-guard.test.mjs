@@ -97,3 +97,10 @@ test("in a spawned child: after the user typed into it (second run), no auto-exi
   await h.emit("agent_settled", {}, ctx);
   assert.equal(shut, 0);
 });
+
+test("command + spawn together: blocked with a fix hint before pi-guard would ask about the command", async () => {
+  const h = await load(["spawn-guard"]);
+  const r = await h.toolCall("interactive_shell", { command: "Describe the folder", ...spawn("scout") });
+  assert.equal(r.block, true);
+  assert.match(r.reason, /use spawn alone: put the brief in spawn.prompt/);
+});
