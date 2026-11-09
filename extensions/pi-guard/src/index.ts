@@ -2,6 +2,9 @@ import type {
 	ExtensionAPI,
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { GuardContext } from "./commands.ts";
 import { handleGuardCommand, parseGuardArgs } from "./commands.ts";
 import {
@@ -312,6 +315,37 @@ export default function (pi: ExtensionAPI) {
 		return repo === undefined ? layers : [repo, ...layers];
 	};
 
+	// LOCAL PATCH 0011: spawned children inherit the parent's session approvals. The parent (it can ask) writes
+	// context.sessionRules to $XDG_RUNTIME_DIR/pi-guard/<session>.json (mode 600) whenever they change and exports
+	// PI_GUARD_INHERIT=<that file>, so every process it spawns inherits the path. A child (PI_GUARD_NO_ASK=1) reads
+	// the file before each call as its session layer, so approvals made after the spawn count too. Global denies
+	// still win (applyUserDenies). A call allowed only thanks to an inherited rule is logged (inherited-allow).
+	const isChild = process.env.PI_GUARD_NO_ASK === "1";
+	let written = "{}";
+	const publishSessionRules = (force = false) => {
+		const file = process.env.PI_GUARD_INHERIT;
+		if (isChild || !file) return;
+		const json = JSON.stringify(context.sessionRules);
+		if (!force && json === written) return;
+		try {
+			fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+			fs.writeFileSync(file, json, { mode: 0o600 });
+			written = json;
+		} catch (e) {
+			console.warn(`[pi-guard] could not write ${file}: ${e}`);
+		}
+	};
+	const readInherited = (): Record<string, Record<string, Action>> => {
+		const file = process.env.PI_GUARD_INHERIT;
+		if (!isChild || !file) return {};
+		try {
+			const r = JSON.parse(fs.readFileSync(file, "utf8"));
+			return r && typeof r === "object" && !Array.isArray(r) ? r : {};
+		} catch {
+			return {};
+		}
+	};
+
 	const inheritedProfile =
 		process.env.PI_GUARD_PROFILE &&
 		process.env.PI_GUARD_PROFILE in (loaded.config.profiles ?? {})
@@ -382,8 +416,13 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	// Clear stale blocked indicators when reopening a session after an interrupted prompt.
-	pi.on("session_start", () => {
+	pi.on("session_start", (_event, ctx) => {
 		pi.events.emit("herdr:blocked", { active: false });
+		if (isChild) return;
+		const id = String((ctx as any)?.sessionManager?.getSessionId?.() ?? process.pid);
+		const dir = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), "pi-guard");
+		process.env.PI_GUARD_INHERIT = path.join(dir, `${id.replace(/[^\w.-]/g, "_")}.json`);
+		publishSessionRules(true);
 	});
 
 	// The core interception hook
@@ -408,6 +447,7 @@ export default function (pi: ExtensionAPI) {
 			}
 		}
 
+		if (isChild) context.sessionRules = readInherited();
 		const effectiveRules = getEffectiveRulesForEvent(
 			context.config.rules,
 			projectLayers(ctx),
@@ -423,6 +463,22 @@ export default function (pi: ExtensionAPI) {
 			ctx,
 			context,
 		);
+		publishSessionRules();
+		if (isChild && !result?.block && Object.keys(context.sessionRules).length > 0) {
+			const own = { ...context, sessionRules: {} };
+			const without = await handleToolCall(
+				pi,
+				event.toolName,
+				event.input as ToolCallInput,
+				getEffectiveRulesForEvent(context.config.rules, projectLayers(ctx), envRules, own),
+				ctx,
+				own,
+			);
+			if (without?.block) {
+				const inp = event.input as ToolCallInput;
+				LOG("inherited-allow", { tool: event.toolName, what: String(inp.command ?? inp.path ?? "").slice(0, 300) });
+			}
+		}
 		if (result?.block) {
 			const inp = event.input as ToolCallInput;
 			LOG("block", {

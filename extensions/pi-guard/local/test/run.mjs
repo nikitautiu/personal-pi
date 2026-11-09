@@ -8,6 +8,8 @@ const handlers = {}, log = [];
 const pi = { on: (e, f) => (handlers[e] = f), registerCommand() {}, events: { emit() {} },
   appendEntry: (t, d) => log.push(d) };
 ext(pi);
+// LOCAL PATCH 0011 test: a parent's session_start publishes PI_GUARD_INHERIT (children skip it)
+await handlers.session_start?.({}, { cwd: S + "proj", hasUI: false, sessionManager: { getSessionId: () => "test-parent" } });
 const cases = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 let fail = 0;
 for (const c of cases) {

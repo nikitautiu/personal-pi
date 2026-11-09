@@ -1,0 +1,10 @@
+[
+ {
+  "input": {
+   "command": "rm -rf build"
+  },
+  "want": "ALLOW",
+  "ui": "Temporarily allow rm (this session only)",
+  "dialogs": 1
+ }
+]
