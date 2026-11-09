@@ -24,16 +24,20 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       today: `streamSimple` fires no provider hook and its usage is never saved).
 
 ## Ideas to pick up (designed, not approved)
-- **Extension naming by subject + an action axis in the docs** (user 2026-11-09: pick up in another session).
-  Name = the subject governed, plain noun: `bash` (bash-cap + bash-hints + context-guard's rg|head rule), `read`
-  (context-guard + edit-hint's missing-file hint), `edit` (path-guard + write-guard + edit-hint + syntax-check),
-  `web` (web-save + its notes), `images` (image-zoom), `tags` (harness-guard rest), `thinking` (thinking-budget +
-  loop-breaker), `nudges` (+ dropped-call), `agents` (spawn-guard), `remote`, `compaction`, `cache-audit`
-  (prefix-audit), `skills` (skill-judge); unchanged: memory, coding, shell-archive, vendored pi-guard/pi-plan.
-  24 -> 18. Per-feature switches `<SUBJECT>_<FEATURE>_DISABLE` (old names as aliases), sessionstats maps old log
-  names. Load order kept (memory < pi-plan; edit guards < pi-guard < tags; skills last). README gets an "acts"
-  column: guard (block a call), arg rewrite, shaping (rewrite/cut a result), data note, advice note, nudge
-  (pattern-triggered), request rewrite, message inject, abort, observer, command/tool/UI. One pure refactor commit.
+- **Extension naming: `<subject>-harness` + an action axis in the docs** (user 2026-11-09; naming agreed, refactor
+  not started). The suffix marks our extensions vs npm packages and the vendored pi-guard / pi-plan (keep names).
+  bash-harness (bash-cap + bash-hints), read-harness (context-guard + edit-hint's missing-file hint), edit-harness
+  (path-guard + write-guard + edit-hint + syntax-check), web-harness (web-save, incl. the web notes),
+  tags-harness (harness-guard), thinking-harness (thinking-budget + loop-breaker), nudges-harness (nudges),
+  toolcall-harness (dropped-call; not merged into nudges: it repairs a call), images-harness (image-zoom),
+  agents-harness (spawn-guard), remote-harness (remote-guard), compaction-harness (compaction-manager),
+  cache-harness (prefix-audit), memory-harness (memory), skills-harness (skill-judge + side-call capture),
+  commands-harness (coding), shell-archive-harness (shell-archive). 24 -> 19.
+  Log `ext` = folder name (`bash-harness:capped`); model-facing notes unchanged (`[harness:xxxx]`). Off-switches
+  `<SUBJECT>_<FEATURE>_DISABLE` (e.g. BASH_CAP_DISABLE, EDIT_SYNTAX_DISABLE), old env names as aliases; sessionstats
+  maps old log names. Load order kept (memory < pi-plan; edit guards < pi-guard < tags; skills last). README gets an
+  "acts" column: guard, arg rewrite, shaping, data note, advice note, nudge, request rewrite, message inject, abort,
+  observer, command/tool/UI. One pure refactor commit; npm test + invariants + a pi -p smoke run.
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
