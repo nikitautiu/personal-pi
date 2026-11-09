@@ -42,7 +42,7 @@ for f in "$HOME"/bin/llm-serve*.sh "$HOME"/bin/llm-serve-plan.py "$HOME"/bin/pi-
   [ -e "$f" ] && cp "$f" "$D/bin/"
 done
 # ~/bin/pi-agent and pi-child are links into this repo (tools/pi-agent), made by install.sh
-for f in llm-serve@.service searxng.service; do
+for f in llm-serve@.service searxng.service crawl4ai.service; do
   [ -e "$HOME/.config/systemd/user/$f" ] && cp "$HOME/.config/systemd/user/$f" "$D/systemd/"
 done
 for f in sched_proxy.py anthropic_bridge.py warm_tails.py requirements.lock; do

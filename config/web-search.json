@@ -21,5 +21,7 @@
   "summaryModel": "current:off",
   "fetchContent": {
     "curl": "curl_chrome146"
-  }
+  },
+  "crawl4aiBaseUrl": "http://127.0.0.1:11235",
+  "crawl4aiApiToken": "!sed -n 's/^CRAWL4AI_API_TOKEN=//p' ~/.config/crawl4ai/env"
 }

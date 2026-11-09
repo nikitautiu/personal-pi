@@ -1,0 +1,28 @@
+--- a/extract.ts	2026-11-09 12:27:51.446550312 +0100
++++ b/extract.ts	2026-11-09 12:27:51.463574423 +0100
+@@ -68,7 +68,10 @@
+ 	return Math.max(1, timeoutMs);
+ }
+ 
+-const NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found"];
++const NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found",
++	// LOCAL PATCH 0003: a page that doesn't exist is final; a headless fallback (Crawl4AI) would render the site's
++	// "not found" page as content and hide the 404.
++	"HTTP 404", "HTTP 410"];
+ const MIN_USEFUL_CONTENT = 500;
+ const SUPPORTED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+ const FETCH_PROVIDERS = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "search1api", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"] as const;
+--- a/dist/index.js	2026-11-09 12:27:51.444808695 +0100
++++ b/dist/index.js	2026-11-09 12:27:51.465897799 +0100
+@@ -12135,7 +12135,10 @@
+     MAX_CONFIGURED_TIMEOUT_MS = 2147483647;
+     CONCURRENT_LIMIT = 3;
+     WEB_SEARCH_CONFIG_PATH3 = getWebSearchConfigPath();
+-    NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found"];
++    NON_RECOVERABLE_ERRORS = ["Unsupported content type", "Response too large", "PDF extraction is disabled", "Image fetching is disabled", "fetchContent.curl command not found",
++	// LOCAL PATCH 0003: a page that doesn't exist is final; a headless fallback (Crawl4AI) would render the site's
++	// "not found" page as content and hide the 404.
++	"HTTP 404", "HTTP 410"];
+     MIN_USEFUL_CONTENT2 = 500;
+     SUPPORTED_IMAGE_TYPES = /* @__PURE__ */ new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+     FETCH_PROVIDERS = ["http", "firecrawl", "crawl4ai", "jina", "tinyfish", "search1api", "querit", "kagi", "ollama", "parallel", "parallel-mcp", "brightdata", "gemini", "deepseek", "exa", "tabstack"];
