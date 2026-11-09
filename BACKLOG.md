@@ -67,6 +67,10 @@ Coding
 - **Advice-note sentence in AGENTS.md** (about 35 tokens): "notes from a reviewer model that judged your request before
   you started: weigh them seriously; if you don't follow one, say why in one line". Trigger: the "strongly consider"
   hint is declined again on research requests (sessionstats router said scout, did none, hinted), >= 2.
+- **End-of-run claim check** (hook card, after the hook mechanism): a side call compares the final answer's specific
+  claims (names, numbers, dates) with this session's tool results and flags unsupported ones. Seen 2026-11-09: "Seth
+  Rogen voiced Zazu (2019)" added from memory as an unasked extra while a result in front of it named John Oliver.
+  Trigger: a second wrong fact that no tool result supported, after the "don't add unasked facts" clause.
 - **Lost completion notice** (2026-11-09): the JoJo scout finished while the main session was busy with another
   request; its notice never reached the main session, so on "did it come back?" the model read the 9.6K shell log
   (+3.2K tail) instead of the 0.7K report: more than half of that request's saving. Find where pi-interactive-shell
@@ -236,6 +240,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- AGENTS.md: "Don't add facts the user didn't ask for unless you checked them this session" (2026-11-09; the Zazu
+  answer added an unchecked 2019 voice actor, wrong, and bent a source that named the right one to fit recall).
 - recap-harness (2026-11-09): Claude Code's away summary (2.1.319, read from the binary: 3 min after the turn,
   min(3 min, 0.8 x cache TTL), only while the cache is warm, terminal blurred, >= 3 user messages, >= 2 since the last
   recap, no draft, no background work, first 3 recaps say how to disable). Ours: 3 min idle, no focus check, no
