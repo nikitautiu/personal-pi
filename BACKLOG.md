@@ -23,8 +23,24 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       memory proposals (below), digest of a big tool output, the web tool's answer agent (its calls are invisible
       today: `streamSimple` fires no provider hook and its usage is never saved).
 
+- [ ] **Delegation threshold check** (moderate since 2026-11-09): after ~10 real sessions read `sessionstats`
+      "Delegation" + "Router (shadow)". Too sparse = reading-only or edit runs still keep > 20K of tool output in
+      the main context (baseline 2026-11-09: 1 of 250 reading-only runs, 8 of 33 edit runs; p90 33K in edit runs),
+      or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
+      reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
+      exploration beyond one known file) or conservative accordingly.
+- [ ] **Router: promote delegate to a hint** after one or two test sessions (user 2026-11-09): when it says
+      scout/answer, one tagged line after the prompt ("this looks like a lookup across files: a scout keeps it
+      out of your context"). Live check 2026-11-09: 8/9 synthetic prompts right (missed: "what did we decide last
+      week" -> recall skill, delegate none), ~0.3 s, ~350 prompt tokens.
+
 ## Ideas to pick up (designed, not approved)
-(none)
+- **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
+  generic one: a card declares its event (`on: user-prompt | run-end | tool-result | before-compact ...`), input
+  builder, JSON schema and action (`log` = shadow, `hint` = tagged message, later `block`/`ask`), with the mode per
+  card in config instead of env vars. Claude Code's prompt/agent hooks (`{ok, reason}` evaluators on Stop etc.)
+  are the prior art. Router, done-check at run end and memory proposals become cards. Do it when a second side-call
+  user exists (done-check), so the shape comes from two real uses.
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
@@ -102,6 +118,11 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
   on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
+- **Remote delegation lane** (parked by the user 2026-11-09): `remote` as the truly parallel helper (keep working,
+  don't wait), maybe per-session approval instead of per call. Revisit after the local delegation threshold check.
+- **Fork STOP nudge vs delegation**: the first fork per session is blocked with a cost warning; local forks are warm
+  (same prefix). If the threshold moves to aggressive, soften it to a note. Trigger: fork-nudge followed by a
+  fresh spawn whose brief lacks context the fork would have had, >= 2.
 - **Child permission asks relayed to the parent** (user 2026-11-09, parked): instead of blocking (PI_GUARD_NO_ASK),
   the child writes the ask to `$XDG_RUNTIME_DIR/pi-guard/asks/<parent-session>/` and waits (timeout -> block as
   today); the parent's pi-guard shows the normal dialog labelled with the child's type; once / this session (goes
@@ -201,6 +222,12 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Delegation, moderate (2026-11-09; Claude Code's Explore/delegation prompts, its 2.1.319 restraint text not
+  copied: opposite cost model): AGENTS.md says when to hand reading to `scout`/`answer` (several files/logs/pages
+  you won't need verbatim; 1-3 known calls stay), guesses in briefs marked unverified, helpers check brief claims
+  and open their report with the task as understood (+~75 tokens); fork header "the conversation above is
+  reference, not work to continue"; `answer` checks stated facts. skill-judge -> router card (skill + delegate,
+  delegate shadow only, `route {said, did}`); sessionstats "Delegation" section (baseline above).
 - Unlisted skill loads logged 2026-11-09: a model read of a skill not in the session's prompt list (hidden helper
   skill, or not given to the agent) is `skills-harness:load-unlisted`; never blocked (skills advertise, not enforce).
 - Extension naming 2026-11-09: 24 extensions -> 19 `<subject>-harness` (bash, read, edit, web, tags, thinking,

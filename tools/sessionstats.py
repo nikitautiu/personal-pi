@@ -17,6 +17,10 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
   - how runs end (user message -> last reply before the next one): completed, cut-off (length), aborted, error,
     dropped-call (toolUse without a call), turn-limit (agents-harness), unfinished (ends on tool results); length stops
     and how many pi recovered with a compaction (backlog trigger for the cut-off note)
+  - delegation (main sessions, not spawned children): runs that started a spawn (by type, `fork:<type>` for forks),
+    runs that only read (no edit/write, no spawn) and how much tool output they kept in the main context (median,
+    p90, runs over 20K tokens = candidates for a scout); the router's shadow verdicts (skills-harness:route said ->
+    did). Backlog check for the delegation threshold (moderate since 2026-11-09): too sparse or too much.
   --cache: prefix-cache misses per request. Expected reuse = the previous request on the same branch (input +
     cacheRead + output); miss = expected - cacheRead (>= 1024: Tabby caches in 512-token blocks). Cause = what lies
     between the two requests: compaction, stub batch, cache-harness break, model/thinking change, idle gap > 10 min,
@@ -99,6 +103,11 @@ ends = collections.Counter()                         # how runs end
 length_stops = [0, 0]                                # [length stops, not recovered by a compaction]
 misses = []                                          # --cache: one row per request with usage
 MIN_MISS, IDLE_GAP_S = 1024, 600
+READING = {"read", "grep", "find", "ls", "bash", "fetch_content", "web_search", "get_search_content"}
+EDITING = {"edit", "write"}
+BIG_READ = 20000                                     # tokens of tool output kept in one reading-only run
+deleg = {"runs": 0, "spawn_runs": 0, "spawns": collections.Counter(), "reading": [], "editing": []}
+routes = collections.Counter()                       # (said, did) from skills-harness:route
 
 
 def ts(x):
@@ -138,6 +147,42 @@ def run_ends(ents):
             capped = True
     close()
     return out
+
+
+def delegation(ents):
+    """Per run of a main session: spawns started, edits made, tool output tokens from reading tools."""
+    run = None
+    def close():
+        if run is None:
+            return
+        deleg["runs"] += 1
+        if run["spawns"]:
+            deleg["spawn_runs"] += 1
+            deleg["spawns"].update(run["spawns"])
+        else:
+            deleg["editing" if run["edits"] else "reading"].append(round(run["chars"] / EST))
+    for e in ents:
+        m = e.get("message") or {}
+        if e.get("type") != "message":
+            continue
+        if m.get("role") == "user":
+            close(); run = {"spawns": [], "edits": 0, "chars": 0}
+        elif run is None:
+            continue
+        elif m.get("role") == "assistant":
+            for c in m.get("content") or []:
+                if not (isinstance(c, dict) and c.get("type") == "toolCall"):
+                    continue
+                args = c.get("arguments") or {}
+                if c.get("name") in EDITING:
+                    run["edits"] += 1
+                sp = args.get("spawn") if c.get("name") == "interactive_shell" else None
+                if isinstance(sp, dict):
+                    agent = str(sp.get("agent") or "worker")
+                    run["spawns"].append(("fork:" if sp.get("mode") == "fork" else "") + ("general" if agent == "pi" else agent))   # key "pi" = general before 2026-11-08
+        elif m.get("role") == "toolResult" and m.get("toolName") in READING:
+            run["chars"] += sum(len(c.get("text", "")) for c in m.get("content") or [] if isinstance(c, dict))
+    close()
 
 
 def cache_rows(ents, s):
@@ -222,6 +267,8 @@ for d in a.dirs:
                     for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
+                if dd.get("ext") == "skills-harness" and dd.get("kind") == "route":
+                    routes[(str(dd.get("said")), str(dd.get("did")))] += 1
                 if a.details and (k == a.details or dd.get("ext") == a.details):
                     details.append((s["start"][:16], Path(s["cwd"]).name, dd))
             elif t == "custom" and e.get("customType") == "compaction-manager":
@@ -276,6 +323,8 @@ for d in a.dirs:
             continue
         if not s["turns"]:
             continue                      # empty session files (e.g. pi -p runs that never reached the model)
+        if not s["fired"]["agents-harness:first-request"]:     # main sessions only (children log their first request)
+            delegation(ents)
         s["ends"] = run_ends(ents)
         ends.update(s["ends"])
         if a.cache:
@@ -310,6 +359,23 @@ print(f"\n## How runs end ({runs} runs)\n| end | runs | share |\n|---|---|---|")
 for k, n in ends.most_common():
     print(f"| {k} | {n} | {100 * n / max(runs, 1):.0f}% |")
 print(f"length stops: {length_stops[0]} ({length_stops[1]} not recovered by a compaction)")
+if deleg["runs"]:
+    sp = ", ".join(f"{k} {n}" for k, n in deleg["spawns"].most_common()) or "none"
+    print(f"\n## Delegation (main sessions, {deleg['runs']} runs)")
+    print(f"runs that started a spawn: {deleg['spawn_runs']} ({sp})")
+    print("tool output from reading tools kept in the main context, per run without a spawn:")
+    print("| runs | count | median | p90 | max | total | over 20K |\n|---|---|---|---|---|---|---|")
+    for label, key in (("reading only (no edit)", "reading"), ("with edits", "editing")):
+        rd = sorted(deleg[key])
+        if not rd:
+            continue
+        pct = lambda q: rd[min(len(rd) - 1, int(q * len(rd)))]
+        print(f"| {label} | {len(rd)} | {pct(0.5):,} | {pct(0.9):,} | {rd[-1]:,} | {sum(rd):,} | "
+              f"{sum(1 for x in rd if x > BIG_READ)} |")
+if routes:
+    print("\n## Router (shadow): said -> did\n| said | did | runs |\n|---|---|---|")
+    for (said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], -x[1])):
+        print(f"| {said} | {did} | {n} |")
 print("\n| session start | project | turns | tools | peak ctx | runs ok | fired |\n|---|---|---|---|---|---|---|")
 for x in sorted(per_session, key=lambda x: x["start"])[-25:]:
     top = ", ".join(f"{k} {n}" for k, n in x["fired"].most_common(4))

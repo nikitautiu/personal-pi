@@ -89,3 +89,29 @@ test("side calls: per card, tokens and cached tokens", () => {
     log("side-call", "call", { card: "skill-judge", ok: false, ms: 200, prompt: 900, cached: 800, completion: 2 }), reply(10, 0, 1)]);
   assert.match(run(dir), /\| skill-judge \| 2 \| 1 \| 300 \| 1,800 \| 800 \| 10 \|/);
 });
+
+test("delegation: spawn runs by type (fork:, old key pi = general), reading tokens per run with/without edits; router said -> did", () => {
+  const call = (name, args) => ({ entry: { type: "message", message: { role: "assistant", stopReason: "toolUse",
+    usage: { input: 10, cacheRead: 0, output: 1 }, content: [{ type: "toolCall", name, arguments: args }] } } });
+  const res = (name, chars) => ({ entry: { type: "message", message: { role: "toolResult", toolName: name, content: [{ type: "text", text: "x".repeat(chars) }] } } });
+  const dir = session([
+    user(), call("interactive_shell", { spawn: { agent: "scout", prompt: "b" } }), res("interactive_shell", 50), reply(10, 0, 1),
+    log("skills-harness", "route", { said: "scout", did: "scout" }),
+    user(), call("interactive_shell", { spawn: { agent: "pi", mode: "fork", prompt: "b" } }), reply(10, 0, 1),
+    user(), call("read", { path: "a" }), res("read", 33000), call("grep", {}), res("grep", 66000), reply(10, 0, 1),   // 30K, read only
+    log("skills-harness", "route", { said: "scout", did: "none" }),
+    user(), call("read", { path: "a" }), res("read", 3300), call("edit", { path: "a" }), res("edit", 99000), reply(10, 0, 1), // edit output isn't reading
+  ]);
+  const out = run(dir);
+  assert.match(out, /## Delegation \(main sessions, 4 runs\)/);
+  assert.match(out, /runs that started a spawn: 2 \(scout 1, fork:general 1\)/);
+  assert.match(out, /\| reading only \(no edit\) \| 1 \| 30,000 \| 30,000 \| 30,000 \| 30,000 \| 1 \|/);
+  assert.match(out, /\| with edits \| 1 \| 1,000 \| 1,000 \| 1,000 \| 1,000 \| 0 \|/);
+  assert.match(out, /\| scout \| scout \| 1 \|/);
+  assert.match(out, /\| scout \| none \| 1 \|/);
+});
+
+test("delegation: spawned children (agents-harness first-request) are not counted as main sessions", () => {
+  const dir = session([user(), log("agents-harness", "first-request", { input: 5 }), reply(10, 0, 1)]);
+  assert.doesNotMatch(run(dir), /## Delegation/);
+});
