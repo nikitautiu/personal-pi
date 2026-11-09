@@ -67,6 +67,12 @@ Coding
 - **Advice-note sentence in AGENTS.md** (about 35 tokens): "notes from a reviewer model that judged your request before
   you started: weigh them seriously; if you don't follow one, say why in one line". Trigger: the "strongly consider"
   hint is declined again on research requests (sessionstats router said scout, did none, hinted), >= 2.
+- **Lost completion notice** (2026-11-09): the JoJo scout finished while the main session was busy with another
+  request; its notice never reached the main session, so on "did it come back?" the model read the 9.6K shell log
+  (+3.2K tail) instead of the 0.7K report: more than half of that request's saving. Find where pi-interactive-shell
+  drops a notice that arrives mid-run; backstop: a read of a finished child's shell log points at its report.
+- **Quote the user's words in briefs** (~10 tokens in the AGENTS.md brief example): "obslisks" was briefed as
+  "ostriches" and the scout spent 16.7K on the wrong topic (it can't ask). Trigger: a second wrong-topic brief.
 - **First-class `delegate` tool** (instead of `interactive_shell` spawn with nested fields; Claude Code Agent,
   OpenCode/Qwen Code task tools). ~100+ schema tokens. Trigger: router or nudge hints shown and the model still
   researches in the main context, >= 3 runs (sessionstats router said -> did).
@@ -230,6 +236,12 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Router in parent mode + "Judging…" widget (2026-11-09; session test: delegation kept ~19K out of the main context,
+  but the lean router routed follow-ups as research and blocked 12-15 s behind a running scout with nothing on
+  screen): the router sees the conversation (lean on the first message); TabbyAPI `json_schema` constrains its output
+  (live: parent mode without it slipped into prose / a tool call in 2 of 7, with it 0 of 3; warm 0.3-0.5 s);
+  side calls show a spinner widget with label + preview while they wait (pi draws neither the message nor its
+  working indicator before before_agent_start returns); timeout 90 s, never skipped.
 - Router hint, second round (2026-11-09; the first "a scout can do it" was read and declined: "just 1-2 web_search
   calls"): AGENTS.md says why context matters ("the scarce resource: everything you read stays in it, slows every
   later turn, is what gets summarized away"), replacing the first delegation bullet (+~20 tokens); hint "strongly

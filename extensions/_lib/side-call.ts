@@ -8,6 +8,13 @@
 // stays the same), output capped by the card's maxTokens, reply parsed as JSON. Local providers only for now.
 // Every call is logged as `side-call:call` (card, mode, ms, prompt/cached/completion tokens, ok), so it shows up in
 // the session file next to the normal requests (sessionstats counts it).
+// While a call runs, a one-line widget above the editor shows a spinner, the label ("Judging..." by default) and a
+// preview (e.g. the user's message): a call in before_agent_start runs before pi draws the message or its own
+// working indicator, so without it the screen shows nothing (2026-11-09, waits of 12-15 s behind a running scout).
+// opts.fallbackLean: a parent-mode card with no parent request yet (first message of a session) runs lean.
+// opts.schema: TabbyAPI's `json_schema` (constrained sampling, not part of the prompt: the prefix cache is
+// unaffected). In parent mode the model sees the conversation and the tools and sometimes slips back into being the
+// assistant (prose, a tool call); the schema leaves it only the JSON (live 2026-11-09: 2 of 7 failed without, 0 with).
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -41,10 +48,23 @@ export function parseJson(text: string): any | undefined {
   try { return JSON.parse(t.slice(a, b + 1)); } catch { return undefined; }
 }
 
-/** The request body for a side call (exported for tests). */
-export function buildBody(card: AgentType, input: string, ctx: any, parent: any | undefined): any {
+const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+/** Spinner widget while a side call runs; returns the function that removes it. No UI (tests, -p): no-op. */
+export function indicator(ctx: any, label: string, preview = ""): () => void {
+  const ui = ctx?.hasUI === false ? undefined : ctx?.ui;
+  if (typeof ui?.setWidget !== "function") return () => {};
+  let i = 0;
+  const p = preview.replace(/\s+/g, " ").trim();
+  const show = () => { try { ui.setWidget("side-call", [`${SPIN[i++ % SPIN.length]} ${label}${p ? `  › ${p.length > 70 ? p.slice(0, 70) + "…" : p}` : ""}`]); } catch {} };
+  show();
+  const t = setInterval(show, 120);
+  return () => { clearInterval(t); try { ui.setWidget("side-call", undefined); } catch {} };
+}
+
+/** The request body for a side call (exported for tests). lean: card prompt as the system message. */
+export function buildBody(card: AgentType, input: string, ctx: any, parent: any | undefined, lean = card.systemPrompt === "replace"): any {
   const max_tokens = card.maxTokens ?? 200;
-  if (card.systemPrompt === "replace") {
+  if (lean) {
     return {
       model: ctx?.model?.id, stream: false, max_tokens, temperature: 0,
       messages: [{ role: "system", content: card.body }, { role: "user", content: input }],
@@ -66,7 +86,7 @@ export interface SideResult {
 }
 
 export async function sideCall(pi: any, ctx: any, cardName: string, input: string,
-  opts: { timeoutMs?: number; fetchImpl?: typeof fetch } = {}): Promise<SideResult> {
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; label?: string; preview?: string; fallbackLean?: boolean; schema?: any } = {}): Promise<SideResult> {
   const t0 = Date.now();
   const done = (r: Omit<SideResult, "ms">, mode: string): SideResult => {
     const out = { ...r, ms: Date.now() - t0 };
@@ -76,18 +96,22 @@ export async function sideCall(pi: any, ctx: any, cardName: string, input: strin
   };
   const card = agentsByName().get(cardName);
   if (!card || !card.modes.includes("side")) return done({ ok: false, text: "", error: `no side card ${cardName}` }, "?");
-  const mode = card.systemPrompt === "replace" ? "lean" : "parent";
+  let mode = card.systemPrompt === "replace" ? "lean" : "parent";
   if (card.location !== "local") return done({ ok: false, text: "", error: "remote side calls not supported yet" }, mode);
   if (!String(ctx?.model?.provider ?? "").startsWith("local-")) return done({ ok: false, text: "", error: "session not on a local provider" }, mode);
   const parent = mode === "parent" ? lastPayload(ctx) : undefined;
-  if (mode === "parent" && !parent) return done({ ok: false, text: "", error: "no parent request yet" }, mode);
+  if (mode === "parent" && !parent) {
+    if (!opts.fallbackLean) return done({ ok: false, text: "", error: "no parent request yet" }, mode);
+    mode = "lean";
+  }
   const base = String(ctx.model.baseUrl ?? "http://127.0.0.1:8183/v1").replace(/\/$/, "");
   const key = apiKey();
+  const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview);
   try {
     const r = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
       headers: { "content-type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify(buildBody(card, input, ctx, parent)),
+      body: JSON.stringify({ ...buildBody(card, input, ctx, parent, mode === "lean"), ...(opts.schema ? { json_schema: opts.schema } : {}) }),
     });
     const j: any = await r.json();
     if (!r.ok) return done({ ok: false, text: "", error: `HTTP ${r.status}: ${JSON.stringify(j).slice(0, 150)}` }, mode);
@@ -100,5 +124,7 @@ export async function sideCall(pi: any, ctx: any, cardName: string, input: strin
     return done(json === undefined ? { ok: false, text, error: "no JSON in the reply", ...usage } : { ok: true, json, text, ...usage }, mode);
   } catch (e: any) {
     return done({ ok: false, text: "", error: String(e?.message ?? e) }, mode);
+  } finally {
+    stop();
   }
 }

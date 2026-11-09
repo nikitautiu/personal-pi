@@ -8,9 +8,10 @@
 //    skills/ dirs; other SKILL.md files are ignored.
 // 2. Payload capture for side calls: the last before_provider_request handler in the load order (this extension
 //    is listed last in package.json) remembers the final request, for parent-mode side calls (_lib/side-call.ts).
-// 3. Router, on each user prompt in the main session (not children, not slash-expanded skills): a lean side call
-//    with the router card (config/agents/router.md) gets the skill names + descriptions, the loaded ones and the
-//    prompt, and answers {"skill": name|none, "delegate": scout|answer|none}. Logged as `verdict {skill, delegate}`.
+// 3. Router, on each user prompt in the main session (not children, not slash-expanded skills): a parent-mode side
+//    call (the session's last request + one question: it sees the conversation, so follow-ups aren't routed as new
+//    research; lean on the first message) with the router card (config/agents/router.md) gets the skill names +
+//    descriptions, the loaded ones and the prompt, and answers {"skill": name|none, "delegate": scout|answer|none}. Logged as `verdict {skill, delegate}`.
 //    skill, SKILL_JUDGE_MODE=shadow (default): only logged (at the run's end `verdict-followed` / `verdict-missed`
 //    = did the model read it on its own). hint: a tagged message after the prompt points at the file. off: no
 //    router call at all (the counter stays).
@@ -56,6 +57,13 @@ export function planModeOn(ctx: any): boolean {
   }
   return on;
 }
+
+/** Constrained output for the router: a real skill name or none, one of the three delegate values. */
+export const routerSchema = (skills: SkillInfo[]) => ({
+  type: "object", required: ["skill", "delegate"],
+  properties: { skill: { type: "string", enum: [...skills.map((s) => s.name), "none"] },
+                delegate: { type: "string", enum: ["scout", "answer", "none"] } },
+});
 
 const DELEGATE_HINT: Record<string, string> = {
   scout: "Router: this looks like reading across several pages or files. Strongly consider a scout, so the reading " +
@@ -113,7 +121,10 @@ export default function (pi: ExtensionAPI) {
     const prompt = String(event.prompt ?? "");
     if (!prompt.trim() || prompt.includes("<skill name=")) return;
     const open = skills.filter((s) => !loaded.has(s.name));
-    const r = await sideCall(pi, ctx, "router", judgeInput(skills, loaded, prompt), { timeoutMs: 15_000 });
+    // parent mode (sees the conversation; lean on the first message), never skipped when the GPU is busy: a wait
+    // behind a running scout shows the "Judging…" widget instead
+    const r = await sideCall(pi, ctx, "router", judgeInput(skills, loaded, prompt),
+      { timeoutMs: 90_000, label: "Judging…", preview: prompt, fallbackLean: true, schema: routerSchema(skills) });
     const pick = r.ok ? String(r.json?.skill ?? "none") : "error";
     const skill = open.find((s) => s.name === pick);
     const del = r.ok ? String(r.json?.delegate ?? "none") : "error";

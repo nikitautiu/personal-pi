@@ -183,3 +183,35 @@ test("payload capture: the last request per session is kept for parent-mode side
   assert.deepEqual(SC.lastPayload(h.ctx()).messages[0].content, "a");
   assert.equal(SC.lastPayload(h.ctx({ sessionManager: { getSessionId: () => "other" } })), undefined);
 });
+
+test("router runs in parent mode once a request exists (sees the conversation); lean on the first message", async () => {
+  globalThis[Symbol.for("pi-config.side-call.last-payload")] = undefined;   // no request captured yet
+  const h = await load(["skills-harness"]);
+  const bodies = [];
+  const f = async (_u, o) => { bodies.push(JSON.parse(o.body)); return reply('{"skill":"none","delegate":"none"}')(); };
+  await withFetch(() => userStart(h, "first"), f);
+  assert.equal(bodies[0].messages[0].role, "system", "lean: card prompt as system");
+  assert.match(bodies[0].messages[0].content, /You are now the router/);
+  await h.emit("before_provider_request", { payload: { model: "m", tools: [{ t: 1 }], messages: [{ role: "system", content: "S" }, { role: "user", content: "who is the pope?" }] } });
+  await withFetch(() => userStart(h, "who was the pope again?"), f);
+  const b = bodies[1];
+  assert.deepEqual(b.messages.slice(0, 2), [{ role: "system", content: "S" }, { role: "user", content: "who is the pope?" }], "parent prefix kept");
+  assert.match(b.messages[2].content, /^You are now the router[\s\S]*who was the pope again\?/);
+  assert.deepEqual(b.tools, [{ t: 1 }]);
+  assert.deepEqual(b.json_schema.properties.skill.enum, ["web-research", "recall", "none"], "constrained to real skills");
+  assert.deepEqual(b.json_schema.properties.delegate.enum, ["scout", "answer", "none"]);
+  assert.deepEqual(h.logsOf("side-call", "call").map((c) => c.mode), ["lean", "parent"]);
+});
+
+test("side-call indicator: a widget with spinner, label and preview while the call runs, removed after", async () => {
+  const SC2 = SC;
+  const calls = [];
+  const ui = { setWidget: (k, v) => calls.push([k, v]) };
+  const stop = SC2.indicator({ ui }, "Judging…", "See how many episodes jojo has per part (aired until now) and a lot more text after that");
+  assert.equal(calls[0][0], "side-call");
+  assert.match(calls[0][1][0], /^. Judging…  › See how many episodes jojo has per part/);
+  assert.match(calls[0][1][0], /…$/, "long preview cut");
+  stop();
+  assert.deepEqual(calls.at(-1), ["side-call", undefined]);
+  assert.equal(typeof SC2.indicator({}, "x")(), "undefined", "no UI: no-op");
+});
