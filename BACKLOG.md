@@ -163,6 +163,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Fetched web text marked as untrusted (2026-11-09, harness critic #11): harness-guard prepends one tagged line
+  (~25 tokens) to non-error `fetch_content` / `web_search` / `get_search_content` results. Watch: prefix-audit
+  UNEXPECTED stays 0. Fingerprinting retried denials (critic #17/#18): dropped (targets can't be pulled out of
+  arbitrary shell/Python reliably; the guard texts already say don't work around a block).
 - Compaction failure breaker (2026-11-09, harness critic #1; Claude Code `mfr=3`): `compact-failed` logged for
   every failure (pi emits it on all paths, also the idle `ctx.compact`); 3 in a row cancel automatic compaction for
   the session, one notice; `/compact` always runs. Watch: `compaction-manager:compact-failed` / `breaker-tripped`.
