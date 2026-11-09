@@ -201,6 +201,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Unlisted skill loads logged 2026-11-09: a model read of a skill not in the session's prompt list (hidden helper
+  skill, or not given to the agent) is `skills-harness:load-unlisted`; never blocked (skills advertise, not enforce).
 - Extension naming 2026-11-09: 24 extensions -> 19 `<subject>-harness` (bash, read, edit, web, tags, thinking,
   nudges, toolcall, images, agents, remote, compaction, cache, memory, skills, commands, shell-archive; pi-guard /
   pi-plan keep upstream names). Merged ones keep their old extensions as parts (`edit-harness/path.ts`...);

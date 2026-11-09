@@ -54,6 +54,18 @@ test("skill loads are counted: model read/bash, user /skill:; other SKILL.md fil
   assert.equal(h.logsOf("skills-harness", "verdict").length, 0, "judge off");
 });
 
+test("a model read of a skill outside the prompt list is load-unlisted (hidden or not given); never blocked", async () => {
+  const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "off" } });
+  await h.emit("before_agent_start", { messageType: "user", prompt: "hi", systemPromptOptions: { skills: [
+    ...SKILLS, { name: "page-render", description: "x", filePath: "/p/skills/page-render/SKILL.md", disableModelInvocation: true }] } });
+  assert.equal((await h.toolCall("read", { path: "/p/skills/page-render/SKILL.md" })).block, undefined);
+  await h.toolCall("bash", { command: "cat ~/x/skills/wait-and-watch/SKILL.md" });   // package skill, not loaded here
+  await h.emit("input", { text: "/skill:page-render" });                              // the user's own call: a load
+  assert.deepEqual(h.logsOf("skills-harness", "load-unlisted").map((l) => `${l.skill}:${l.how}`),
+    ["page-render:model read", "wait-and-watch:model bash"]);
+  assert.deepEqual(h.logsOf("skills-harness", "load").map((l) => l.skill), ["page-render"]);
+});
+
 test("shadow: verdict logged, no message; side call logged with tokens; missed vs followed at the run's end", async () => {
   const h = await load(["skills-harness"]);
   const r = await withFetch(() => userStart(h, "compare three web sources on X"), reply('{"skill": "web-research"}'));

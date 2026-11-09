@@ -60,3 +60,4 @@ Copy the latest file `~/models/plans/pi-session-evidence-<date>.md` to today's d
 | Work redone after a compaction | `compaction-harness:resume-pointers`, then re-reads | plan + edited files re-attached |
 | Repeated identical calls or thinking | `loop-guard:*`, `thinking-harness:abort` | loop-guard (pi package), thinking-harness |
 | Dropped or malformed tool calls | `toolcall-harness:resend`, `tool-error:schema` / `bad-json` | toolcall-harness resend note |
+| Skills used outside what the agent was told about (helper skills via a parent, roaming agents) | `skills-harness:load-unlisted` | nothing: skills are advertised, never enforced; look before acting |
