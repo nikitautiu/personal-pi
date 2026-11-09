@@ -163,6 +163,9 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Compaction failure breaker (2026-11-09, harness critic #1; Claude Code `mfr=3`): `compact-failed` logged for
+  every failure (pi emits it on all paths, also the idle `ctx.compact`); 3 in a row cancel automatic compaction for
+  the session, one notice; `/compact` always runs. Watch: `compaction-manager:compact-failed` / `breaker-tripped`.
 - sessionstats: how runs end (harness critic #9) + length stops; `--cache` misses by cause (2026-11-09). First
   run (local, 4 days): 94.2% hit; re-read after the first request ~1.48M tokens: stub batches 482K, compactions
   420K, previous reply re-rendered 276K (normal), 3 UNEXPECTED prefix breaks 210K (2026-11-07), thinking-level

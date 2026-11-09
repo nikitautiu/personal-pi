@@ -250,3 +250,35 @@ test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown
   await h.toolResult("read", { path: "b" }, "x", {}, ctx);
   assert.equal(h.logsOf("compaction-manager", "handoff-notify").length, 1);
 });
+
+const LOCAL = { model: { provider: "local-128k", id: "qwen3.8-27b", contextWindow: 131072 } };
+const fail = (h, ctx, extra = {}) => h.emit("session_compact_failed", { reason: "threshold", errorMessage: "boom", ...extra }, ctx);
+
+test("breaker: 2 failures then a success: no trip, count reset; every failure logged", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  const ctx = h.ctx(LOCAL);
+  await fail(h, ctx); await fail(h, ctx);
+  await h.emit("session_compact", { reason: "threshold" }, ctx);
+  await fail(h, ctx); await fail(h, ctx);
+  assert.equal((await h.emit("session_before_compact", { reason: "threshold" }, ctx))?.cancel, undefined);
+  assert.equal(h.logsOf("compaction-manager", "compact-failed").length, 4);
+  assert.equal(h.logsOf("compaction-manager", "breaker-tripped").length, 0);
+});
+
+test("breaker: 3 failures in a row pause automatic compaction; /compact still runs and a success resets", async () => {
+  const h = await load(["compaction-manager"], { env: ENV });
+  const ctx = h.ctx(LOCAL);
+  await fail(h, ctx, { aborted: true, errorMessage: undefined });     // a cancel is not a failure
+  await fail(h, ctx); await fail(h, ctx, { reason: "overflow" }); await fail(h, ctx);
+  assert.equal(h.logsOf("compaction-manager", "breaker-tripped").length, 1);
+  assert.equal(h.notes.filter((n) => /compaction failed 3 times in a row/.test(n)).length, 1, "one notice");
+  assert.equal((await h.emit("session_before_compact", { reason: "threshold" }, ctx))?.cancel, true);
+  assert.equal((await h.emit("session_before_compact", { reason: "overflow" }, ctx))?.cancel, true);
+  await fail(h, ctx);
+  assert.equal(h.notes.filter((n) => /compaction failed/.test(n)).length, 1, "no second notice");
+  const manual = { reason: "manual", customInstructions: "" };
+  assert.equal((await h.emit("session_before_compact", manual, ctx))?.cancel, undefined, "/compact runs");
+  await h.emit("session_compact", { reason: "manual" }, ctx);
+  assert.equal((await h.emit("session_before_compact", { reason: "threshold" }, ctx))?.cancel, undefined, "reset");
+  assert.equal(h.logsOf("compaction-manager", "breaker-cancel").length, 2);
+});

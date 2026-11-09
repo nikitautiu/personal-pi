@@ -7,6 +7,9 @@
 //       idle (>= IDLE_MS, Tabby queue empty) at >= 0.50 S   |  fallback while working at >= 0.70 S
 //   stage 2 (pi summary via ctx.compact, short structured snapshot):
 //       idle at >= 0.85 S                                   |  fallback = pi's own trigger (reserveTokens)
+// Breaker (Claude Code: 3 consecutive autocompact failures): every failed compaction is logged (compact-failed);
+//   after BREAKER_AT failures in a row, automatic compaction (threshold, overflow, idle summary) is cancelled for the
+//   rest of the session, with one notice to the user. /compact always runs; a success resets the count.
 // Stubbing is done on the provider payload (before_provider_request) and as a listener of the shared
 // harness:finalize step (_lib), which the idle pre-warm runs too: so the pre-warm gets the same stubs AND the later
 // transforms (harness-guard's tags) as the live request, byte-identical. The set of stubbed messages is persisted with appendEntry,
@@ -42,6 +45,7 @@ const MIN_FREE = Number(process.env.COMPACT_MIN_FREE ?? 20000) * SCALE;
 const MANUAL_MIN_FREE = 2000 * SCALE;   // /compact-stub: any batch worth a cache break
 const HANDOFF_AT = Number(process.env.COMPACT_HANDOFF_AT ?? 0.6);
 const HEADROOM = Number(process.env.COMPACT_HEADROOM ?? 32768);
+const BREAKER_AT = 3;
 const TAG = "compaction-manager";
 // Additions to the summarizer's own format (pi / pi-prefix-cache-compaction: Goal, Constraints & Preferences,
 // Progress, Key Decisions, Next Steps, Critical Context), so the idle path and pi's threshold path share one format.
@@ -95,6 +99,7 @@ export default function (pi: ExtensionAPI) {
   if (process.env.COMPACT_MANAGER_DISABLE === "1") return;
   let stubbed = new Set<string>();
   let lastRaw: any = null, lastCtx: any = null, timer: any = null, handoffShown = false, lastCandidate = 0;
+  let failures = 0, tripped = false;
 
   const points = (ctx: any) => {
     const W = Number(ctx?.model?.contextWindow ?? 131072);
@@ -195,13 +200,27 @@ export default function (pi: ExtensionAPI) {
   // the npm packages, so pi-prefix-cache-compaction reads the instructions set here (its patch 0001 appends them;
   // its incremental mode, which would skip them, is off). A /compact focus is kept after the format.
   pi.on("session_before_compact", (event: any, ctx: any) => {
+    if (tripped && event.reason !== "manual") {
+      LOG(pi, TAG, "breaker-cancel", { reason: event.reason });
+      return { cancel: true };
+    }
     if (!managed(ctx)) return;
     const cur = String(event.customInstructions ?? "").trim();
     if (cur.includes(SUMMARY)) return;   // the idle path passed it already
     event.customInstructions = cur ? `${SUMMARY}\nFocus: ${cur}` : SUMMARY;
     LOG(pi, TAG, "summary-format", { reason: event.reason, focus: Boolean(cur) });
   });
+  pi.on("session_compact_failed", async (event: any, ctx: any) => {
+    LOG(pi, TAG, "compact-failed", { reason: event?.reason, aborted: Boolean(event?.aborted),
+      error: String(event?.errorMessage ?? "").slice(0, 200) });
+    if (event?.aborted || tripped) return;   // a cancel (ours or Esc) is not a failure
+    if (++failures < BREAKER_AT) return;
+    tripped = true;
+    LOG(pi, TAG, "breaker-tripped", { failures });
+    try { ctx.ui?.notify?.(`compaction failed ${failures} times in a row: automatic compaction is paused for this session. /compact to retry, /handoff to start fresh.`, "warning"); } catch {}
+  });
   pi.on("session_compact", async (_e: any, ctx: any) => {
+    failures = 0; tripped = false;
     lastRaw = null;   // the old payload is gone: no idle stub or /compact-stub on it
     try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths: "all", cwd: ctx?.cwd }); } catch {}
     const note = resumePointers(ctx);
@@ -290,13 +309,12 @@ export default function (pi: ExtensionAPI) {
     const base = String(ctx.model?.baseUrl ?? "http://127.0.0.1:8183/v1"), key = apiKey();
     if (!(await tabbyIdle(base, key))) { console.error(`[${TAG}] idle: GPU busy, skipped`); LOG(pi, TAG, "idle-skip", { reason: "busy" }); return; }
     const u = usage(ctx), pt = points(ctx);
-    if (u >= pt.idleSummary) {
+    if (u >= pt.idleSummary && !tripped) {
       console.error(`[${TAG}] idle summary at ${Math.round(u / 1000)}K`);
       pi.appendEntry(TAG, { idleCompact: true, tokens: u, at: new Date().toISOString() });
       LOG(pi, TAG, "idle-summary", { tokens: u });
       ctx.compact({ customInstructions: SUMMARY, onError: (e: any) => {
-        console.error(`[${TAG}] compact failed: ${e?.message}`);
-        LOG(pi, TAG, "compact-failed", { error: String(e?.message ?? e).slice(0, 200) });
+        console.error(`[${TAG}] compact failed: ${e?.message}`);   // logged by the session_compact_failed handler
       } });
       return;
     }
