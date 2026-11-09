@@ -29,11 +29,6 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
-- [ ] **Saved web pages lose their tables** (JoJo post-mortem 2026-11-09): the saved Wikipedia episode list has
-      every season heading with nothing under it (`/tmp/pi-web/en.wikipedia.org-wiki-List-of-JoJo-...md`), so the
-      answer agent and a full read found no counts and the run went on for 4 more fetches. Find where tables are lost
-      (pi-web-access extraction / Readability / markdown conversion) and keep them as markdown tables.
-
 ## Ideas to pick up (designed, not approved)
 - **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
   generic one: a card declares its event (`on: user-prompt | run-end | tool-result | before-compact ...`), input
@@ -154,8 +149,14 @@ Spawned agents
   Code handles it first. Lead: its Agent tool guidance says "brief it like a peer: the goal and what you have
   already ruled out" and "an agent handed your hypothesis tends to return it confirmed". Trigger to act: the
   investigation, or a third case.
-- Fandom wikis answer page fetches with 403 (bot protection); `<wiki>/api.php?action=parse&page=<Title>&prop=wikitext
-  &format=json` returns 200 with the page (Monster timeline, 2026-11-08). Trigger for a web-research line: a 2nd case.
+- **Tables missing from fetched pages** (diagnosed 2026-11-09, JoJo post-mortem): a Mozilla Readability bug, not
+  ours: its "unlikely candidate" filter matches `header` in a class name and removes the whole table (Wikipedia's
+  `wikitable plainrowheaders`). Upstream: mozilla/readability issue #1036, open PR #1038. pi-web-access requires
+  readability ^0.6.0, so a 0.6.x release with the fix arrives on reinstall/update (0.7.0 needs a pi-web-access
+  bump). No local patch of the library (user). Workaround for the main case: web-research skill line (MediaWiki
+  wikitext via api.php, JSON skips the HTML extractor). Also: pi-web-access's Turndown has no table rule, so kept
+  tables come out with cells run together. Trigger to revisit: tables missing on non-MediaWiki sites in >= 2
+  sessions, or the upstream fix released (then check the JoJo page).
 - **Byte-stable forks** (the rest: forks already add no flags and can't use a worktree): frozen `<memory>`/`<today>`
   persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (agents-harness `first-request`
   with `forked: true` and cacheRead < 50% of input).
@@ -240,6 +241,8 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- web-research skill: MediaWiki tables / blocked Fandom pages via the wiki's api.php wikitext (2026-11-09; second case
+  after Fandom 403 on 2026-11-08: Wikipedia tables dropped by Readability, see Waiting).
 - AGENTS.md: "Don't add facts the user didn't ask for unless you checked them this session" (2026-11-09; the Zazu
   answer added an unchecked 2019 voice actor, wrong, and bent a source that named the right one to fit recall).
 - recap-harness (2026-11-09): Claude Code's away summary (2.1.319, read from the binary: 3 min after the turn,

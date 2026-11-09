@@ -16,6 +16,10 @@ Each rule below fixes a failure seen in real sessions.
 - Raw curl only when needed, and always with the status: `mkdir -p .agent/tmp && curl -sSL -o .agent/tmp/page.html -w '%{http_code}\n' URL`.
   Not 2xx = no content: don't parse it. An HTTP error page note from the harness means the same.
 - Never guess URLs from a pattern; take them from a search result or a page you fetched.
+- Wikipedia and other MediaWiki sites (Fandom): page extraction drops their tables, and Fandom blocks page
+  fetches. For tables or a blocked page, fetch the wikitext from the wiki's API: Wikipedia
+  `https://en.wikipedia.org/w/api.php?action=parse&page=<Title>&prop=wikitext&format=json`, Fandom
+  `https://<wiki>.fandom.com/api.php?...` with the same parameters.
 - How a page looks (layout, a chart, text drawn as images): `python3 -I <this skill's dir>/screenshot.py URL
   .agent/tmp/page.png`, then `read` the PNG.
 
