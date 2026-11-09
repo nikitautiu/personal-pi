@@ -30,7 +30,8 @@
       "./extensions/harness-guard/index.ts",
       "./extensions/shell-archive/index.ts",
       "./extensions/remote-guard/index.ts",
-      "./extensions/prefix-audit/index.ts"
+      "./extensions/prefix-audit/index.ts",
+      "./extensions/skill-judge/index.ts"
     ],
     "skills": [
       "./skills"

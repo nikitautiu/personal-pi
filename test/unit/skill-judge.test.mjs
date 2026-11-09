@@ -1,0 +1,104 @@
+// skill-judge (skill-load counter, payload capture, shadow/hint judge) and _lib/side-call.ts (body, parsing, logging).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { load, NM, ROOT, TAG } from "../harness.mjs";
+const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
+
+const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
+const SC = await jiti.import(path.join(ROOT, "extensions/_lib/side-call.ts"));
+
+const SKILLS = [
+  { name: "web-research", description: "Researching on the web", filePath: "/p/skills/web-research/SKILL.md" },
+  { name: "recall", description: "Earlier sessions", filePath: "/p/skills/recall/SKILL.md" },
+];
+const reply = (content, usage = { prompt_tokens: 900, completion_tokens: 8, prompt_tokens_details: { cached_tokens: 0 } }) =>
+  async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }], usage }) });
+async function withFetch(fn, impl) {
+  const saved = globalThis.fetch; globalThis.fetch = impl;
+  try { return await fn(); } finally { globalThis.fetch = saved; }
+}
+const userStart = (h, prompt) => h.emit("before_agent_start", { messageType: "user", prompt, systemPromptOptions: { skills: SKILLS } });
+
+test("side-call buildBody: lean = card prompt + input; parent = byte-identical prefix + one question, thinking off", () => {
+  const card = { body: "Answer JSON.", systemPrompt: "replace", maxTokens: 30 };
+  const lean = SC.buildBody(card, "Q", { model: { id: "m" } }, undefined);
+  assert.deepEqual(lean.messages, [{ role: "system", content: "Answer JSON." }, { role: "user", content: "Q" }]);
+  assert.equal(lean.max_tokens, 30);
+  assert.equal(lean.chat_template_kwargs.enable_thinking, false);
+  const parent = { model: "m", stream: true, stream_options: {}, tools: [{ x: 1 }], reasoning_budget_tokens: 8192,
+    chat_template_kwargs: { enable_thinking: true, reasoning_effort: "high" }, messages: [{ role: "system", content: "S" }, { role: "user", content: "U" }] };
+  const b = SC.buildBody({ ...card, systemPrompt: "append" }, "Q", {}, parent);
+  assert.deepEqual(b.messages.slice(0, 2), parent.messages, "prefix unchanged");
+  assert.deepEqual(b.messages[2], { role: "user", content: "Answer JSON.\n\nQ" });
+  assert.deepEqual(b.tools, parent.tools, "same tool list (part of the prefix)");
+  assert.deepEqual(b.chat_template_kwargs, { enable_thinking: false, reasoning_effort: "high" });
+  assert.equal(b.stream, false); assert.equal(b.stream_options, undefined); assert.equal(b.reasoning_budget_tokens, undefined);
+  assert.equal(parent.messages.length, 2, "parent payload not mutated");
+});
+
+test("side-call parseJson: think blocks and fences stripped; garbage -> undefined", () => {
+  assert.deepEqual(SC.parseJson('<think>hm {"a":0}</think>```json\n{"skill": "recall"}\n```'), { skill: "recall" });
+  assert.equal(SC.parseJson("no json here"), undefined);
+});
+
+test("skill loads are counted: model read/bash, user /skill:; other SKILL.md files ignored once skills are known", async () => {
+  const h = await load(["skill-judge"], { env: { SKILL_JUDGE_MODE: "off" } });
+  await userStart(h, "hi");
+  await h.toolCall("read", { path: "/p/skills/web-research/SKILL.md" });
+  await h.toolCall("bash", { command: "cat /p/skills/recall/SKILL.md" });
+  await h.toolCall("read", { path: "/elsewhere/other/SKILL.md" });
+  await h.emit("input", { text: "/skill:recall now" });
+  assert.deepEqual(h.logsOf("skill-judge", "load").map((l) => `${l.skill}:${l.how}`),
+    ["web-research:model read", "recall:model bash", "recall:user /skill:"]);
+  assert.equal(h.logsOf("skill-judge", "verdict").length, 0, "judge off");
+});
+
+test("shadow: verdict logged, no message; side call logged with tokens; missed vs followed at the run's end", async () => {
+  const h = await load(["skill-judge"]);
+  const r = await withFetch(() => userStart(h, "compare three web sources on X"), reply('{"skill": "web-research"}'));
+  assert.equal(r, undefined, "shadow sends nothing");
+  assert.deepEqual(h.logsOf("skill-judge", "verdict").map((l) => l.skill), ["web-research"]);
+  const call = h.logsOf("side-call", "call")[0];
+  assert.equal(call.card, "skill-judge"); assert.equal(call.mode, "lean"); assert.equal(call.ok, true);
+  assert.equal(call.prompt, 900); assert.equal(call.cached, 0); assert.equal(call.completion, 8);
+  await h.emit("agent_end", { messages: [] });
+  assert.equal(h.logsOf("skill-judge", "verdict-missed").length, 1);
+  await withFetch(() => userStart(h, "again"), reply('{"skill": "web-research"}'));
+  await h.toolCall("read", { path: "/p/skills/web-research/SKILL.md" });
+  await h.emit("agent_end", { messages: [] });
+  assert.equal(h.logsOf("skill-judge", "verdict-followed").length, 1);
+});
+
+test("hint mode: tagged message with the file path; none/invalid/errors send nothing; loaded skills not offered", async () => {
+  const h = await load(["skill-judge"], { env: { SKILL_JUDGE_MODE: "hint" } });
+  const r = await withFetch(() => userStart(h, "what did we decide last time?"), reply('{"skill":"recall"}'));
+  assert.equal(r.message.content, `${TAG} The skill "recall" likely applies to this request: read /p/skills/recall/SKILL.md before acting.`);
+  assert.equal(await withFetch(() => userStart(h, "hi"), reply('{"skill":"none"}')), undefined);
+  assert.equal(await withFetch(() => userStart(h, "hi"), reply('{"skill":"bogus"}')), undefined);
+  assert.equal(await withFetch(() => userStart(h, "hi"), async () => { throw new Error("down"); }), undefined);
+  assert.deepEqual(h.logsOf("skill-judge", "verdict").map((l) => l.skill), ["recall", "none", "invalid:bogus", "error"]);
+  await h.toolCall("read", { path: "/p/skills/recall/SKILL.md" });
+  let sent;
+  await withFetch(() => userStart(h, "x"), async (_u, o) => { sent = JSON.parse(o.body); return reply('{"skill":"none"}')(); });
+  assert.match(sent.messages[1].content, /Already loaded: recall/);
+});
+
+test("judge skipped: spawned children, remote sessions log an error, all skills loaded", async () => {
+  const h = await load(["skill-judge"], { env: { PI_SPAWNED: "1" } });
+  let calls = 0;
+  await withFetch(() => userStart(h, "q"), async () => { calls++; return reply('{"skill":"recall"}')(); });
+  assert.equal(calls, 0);
+  delete process.env.PI_SPAWNED;
+  const h2 = await load(["skill-judge"]);
+  await h2.emit("before_agent_start", { messageType: "user", prompt: "q", systemPromptOptions: { skills: SKILLS } },
+    h2.ctx({ model: { provider: "remote-256k", id: "x" } }));
+  assert.match(h2.logsOf("side-call", "call")[0].error, /local provider/);
+});
+
+test("payload capture: the last request per session is kept for parent-mode side calls", async () => {
+  const h = await load(["skill-judge"]);
+  await h.emit("before_provider_request", { payload: { messages: [{ role: "user", content: "a" }] } });
+  assert.deepEqual(SC.lastPayload(h.ctx()).messages[0].content, "a");
+  assert.equal(SC.lastPayload(h.ctx({ sessionManager: { getSessionId: () => "other" } })), undefined);
+});

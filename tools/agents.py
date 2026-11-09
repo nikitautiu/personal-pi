@@ -2,7 +2,9 @@
 
 Frontmatter follows Claude Code's agent fields where one exists (name, description, model, effort, tools,
 disallowedTools, skills, isolation, maxTurns) plus ours (modes, spawn, nudge, systemPrompt: append|replace, agentsMd: true|false;
-replace or agentsMd false = a lean type: minimal prompt, spawn only). Flat `key: value` lines (no YAML library),
+replace or agentsMd false = a lean type: minimal prompt, spawn only; maxTokens = output cap of a side call).
+`modes: side` = an in-process side call (extensions/_lib/side-call.ts), never a spawned process: replace = lean
+(card prompt + input only), append = the parent's last request + one question. Side cards are not spawnable. Flat `key: value` lines (no YAML library),
 lists comma-separated. `model` names a preset in models.json (location; remote: provider) or `inherit`.
 Shared by tools/pi-agent (launcher) and tools/gen-agents.py (generated config); extensions/_lib/agents.ts reads
 the same files.
@@ -14,7 +16,7 @@ AGENTS = os.environ.get("PI_AGENTS_DIR") or os.path.join(ROOT, "config", "agents
 LIST_FIELDS = {"tools", "disallowedTools", "skills", "modes"}
 DEFAULTS = {"model": "inherit", "effort": "inherit", "tools": None, "disallowedTools": [], "skills": None,
             "isolation": None, "modes": ["spawn", "fork"], "spawn": "allow", "nudge": False,
-            "systemPrompt": "append", "agentsMd": True, "maxTurns": None}
+            "systemPrompt": "append", "agentsMd": True, "maxTurns": None, "maxTokens": None}
 EFFORTS = {"off", "low", "medium", "high", "inherit"}
 KNOWN = set(DEFAULTS) | {"name", "description"}
 
@@ -51,8 +53,14 @@ def parse(path, presets=None):
         raise ValueError(f"{path}: model {meta['model']!r} is not a preset in models.json")
     if meta["effort"] not in EFFORTS:
         raise ValueError(f"{path}: effort must be one of {sorted(EFFORTS)}")
-    if not meta["modes"] or set(meta["modes"]) - {"spawn", "fork"}:
-        raise ValueError(f"{path}: modes must be spawn and/or fork")
+    if not meta["modes"] or set(meta["modes"]) - {"spawn", "fork", "side"}:
+        raise ValueError(f"{path}: modes must be spawn and/or fork, or side")
+    if "side" in meta["modes"] and len(meta["modes"]) > 1:
+        raise ValueError(f"{path}: side is a mode of its own (an in-process call, not a process)")
+    if meta["maxTokens"] is not None:
+        if not str(meta["maxTokens"]).isdigit() or int(meta["maxTokens"]) < 1:
+            raise ValueError(f"{path}: maxTokens must be a positive whole number")
+        meta["maxTokens"] = int(meta["maxTokens"])
     if meta["isolation"] not in (None, "worktree"):
         raise ValueError(f"{path}: isolation must be worktree")
     if meta["isolation"] and "fork" in meta["modes"]:
@@ -62,7 +70,7 @@ def parse(path, presets=None):
     if meta["agentsMd"] not in (True, False):
         raise ValueError(f"{path}: agentsMd must be true or false")
     meta["lean"] = meta["systemPrompt"] == "replace" or meta["agentsMd"] is False
-    if meta["lean"] and "fork" in meta["modes"]:
+    if meta["lean"] and "fork" in meta["modes"]:   # a side call's parent mode is append, so side is fine
         raise ValueError(f"{path}: a lean type (systemPrompt replace / agentsMd false) can't fork: a fork keeps the parent's prompt")
     if meta["maxTurns"] is not None:
         if not str(meta["maxTurns"]).isdigit():
@@ -87,6 +95,11 @@ def load_all():
                 raise ValueError(f"{f}: name {a['name']!r} must match the file name")
             out[a["name"]] = a
     return out
+
+
+def spawnable(defs):
+    """Types that run as spawned pi processes (side-call cards are in-process only)."""
+    return {n: a for n, a in defs.items() if "side" not in a["modes"]}
 
 
 def limits():

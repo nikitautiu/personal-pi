@@ -53,6 +53,7 @@ tool_chars = collections.Counter()                   # tool result chars per too
 note_chars = collections.Counter()                   # harness-note chars per note start
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
+side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion
 skill_loads = collections.Counter()                  # (skill, how): model read / bash / user /skill:
 skill_sessions = collections.defaultdict(set)        # skill -> session files that loaded it
 SKILL_PATH = re.compile(r"([\w.-]+)/SKILL\.md")
@@ -182,6 +183,10 @@ for d in a.dirs:
                     r = remote[str(dd.get("model"))]
                     r["calls"] += 1; r["cost"] += float(dd.get("cost") or 0); r["billed"] += bool(dd.get("fromProvider"))
                     for fld in ("input", "cacheRead", "output"): r[fld] += int(dd.get(fld) or 0)
+                if dd.get("ext") == "side-call" and dd.get("kind") == "call":       # in-process side calls per card
+                    sc = side_calls[str(dd.get("card"))]
+                    sc["calls"] += 1; sc["ok"] += bool(dd.get("ok")); sc["ms"] += int(dd.get("ms") or 0)
+                    for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
                 if a.details and (k == a.details or dd.get("ext") == a.details):
@@ -256,6 +261,10 @@ if remote:
 print("| what fired | count | sessions |\n|---|---|---|")
 for k, n in kinds.most_common():
     print(f"| {k} | {n} | {sum(1 for x in per_session if x['fired'][k])} |")
+if side_calls:
+    print("\n## Side calls\n| card | calls | ok | mean ms | prompt | cached | completion |\n|---|---|---|---|---|---|---|")
+    for card, c in sorted(side_calls.items()):
+        print(f"| {card} | {c['calls']} | {c['ok']} | {c['ms'] // max(c['calls'], 1)} | {c['prompt']:,} | {c['cached']:,} | {c['completion']:,} |")
 if skill_loads:
     files = {x["file"] for x in per_session}
     print("\n## Skills loaded\n| skill | how | loads | sessions |\n|---|---|---|---|")

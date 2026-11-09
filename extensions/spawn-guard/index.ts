@@ -25,7 +25,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir } from "../_lib/harness.ts";
-import { agentModels, agentsByName, fill, liveChildren, maxTurnsOf, spawnedDir, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, spawnedDir, toolAllowed } from "../_lib/agents.ts";
 
 const DEFAULT_TYPE = "worker";
 const PI_CMD = /(^|[\s;&|/(])pi(-child|-local|-agent)?(\s|$)/;
@@ -81,7 +81,7 @@ export default function (pi: ExtensionAPI) {
 
     const cfg = agentModels();
     const T = { ...(cfg.spawn ?? {}) }, F = { ...(cfg.fork ?? {}) };
-    const types = agentsByName();
+    const types = spawnable(agentsByName());
     let name: string;
     if (sp) {
       name = String(sp.agent ?? DEFAULT_TYPE);

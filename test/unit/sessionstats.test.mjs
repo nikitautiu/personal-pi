@@ -83,3 +83,9 @@ test("skills loaded: model read of SKILL.md, bash cat, user /skill: expansion", 
   assert.match(out, /\| recall \| model bash \| 1 \| 1 \|/);
   assert.match(out, /\| code-search \| user \/skill: \| 1 \| 1 \|/);
 });
+
+test("side calls: per card, tokens and cached tokens", () => {
+  const dir = session([user(), log("side-call", "call", { card: "skill-judge", ok: true, ms: 400, prompt: 900, cached: 0, completion: 8 }),
+    log("side-call", "call", { card: "skill-judge", ok: false, ms: 200, prompt: 900, cached: 800, completion: 2 }), reply(10, 0, 1)]);
+  assert.match(run(dir), /\| skill-judge \| 2 \| 1 \| 300 \| 1,800 \| 800 \| 10 \|/);
+});

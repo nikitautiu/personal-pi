@@ -95,7 +95,7 @@ def agents_md(defs, text):
 
 def main():
     check = "--check" in sys.argv
-    defs = agents.load_all()
+    defs = agents.spawnable(agents.load_all())
     if DEFAULT not in defs:
         raise SystemExit(f"no {DEFAULT} type")
     stale = []

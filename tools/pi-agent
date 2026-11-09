@@ -39,7 +39,7 @@ def fork_message(a, texts, brief):
 
 
 def build(name, spawned, rest):
-    defs = agents.load_all()
+    defs = agents.spawnable(agents.load_all())
     a = defs.get(name)
     if not a:
         sys.exit(f"pi-agent: unknown agent type {name!r} (types: {', '.join(defs)})")

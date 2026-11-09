@@ -100,6 +100,12 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
   on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
+- **Child permission asks relayed to the parent** (user 2026-11-09, parked): instead of blocking (PI_GUARD_NO_ASK),
+  the child writes the ask to `$XDG_RUNTIME_DIR/pi-guard/asks/<parent-session>/` and waits (timeout -> block as
+  today); the parent's pi-guard shows the normal dialog labelled with the child's type; once / this session (goes
+  into the parent's session rules, which patch 0011 already passes to every child) / project / everywhere / reject.
+  Claude Code shows a subagent's prompts in the main UI. Trigger: `pi-guard:block` "No interactive session" in
+  children after 0011, >= 3.
 - **Failure mode: a brief primes the helper with the parent's guess** (2 sessions, 2026-11-08): the parent wrote
   its own unverified memory into the brief ("2023 Part 5 OVA" - doesn't exist; Monster "likely 1950s-1960s" -
   really 1986 + 1995-97). The scout turned the guess into tasks / search terms, kept hits that fit, dropped the one

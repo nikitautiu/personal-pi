@@ -10,6 +10,7 @@ export interface AgentType {
   tools: string[] | null; disallowedTools: string[]; skills: string[] | null; isolation: string | null;
   modes: string[]; spawn: string; nudge: boolean; body: string; systemPrompt: string; agentsMd: boolean;
   maxTurns: number | null;   // null = models.json turns.default; 0 = no cap
+  maxTokens: number | null;  // side calls: output cap
 }
 
 export const AGENTS_DIR = (): string =>
@@ -27,7 +28,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   if (end < 0) return null;
   const meta: Record<string, any> = {
     model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
-    modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true, maxTurns: null,
+    modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true, maxTurns: null, maxTokens: null,
   };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");
@@ -37,6 +38,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   }
   if (!meta.name) return null;
   if (meta.maxTurns !== null) meta.maxTurns = Number.isInteger(Number(meta.maxTurns)) && Number(meta.maxTurns) >= 0 ? Number(meta.maxTurns) : null;
+  if (meta.maxTokens !== null) meta.maxTokens = Number.isInteger(Number(meta.maxTokens)) && Number(meta.maxTokens) > 0 ? Number(meta.maxTokens) : null;
   meta.location = meta.model === "inherit" ? "local" : String(presets[meta.model]?.location ?? "remote");
   if (meta.location !== "local") meta.spawn = "ask";
   meta.body = text.slice(end + 5).trim();
@@ -55,6 +57,11 @@ export function agentsByName(dir = AGENTS_DIR()): Map<string, AgentType> {
     }
   } catch {}
   return out;
+}
+
+/** Types that run as spawned pi processes (`modes: side` cards are in-process side calls only). */
+export function spawnable(types: Map<string, AgentType>): Map<string, AgentType> {
+  return new Map([...types].filter(([, a]) => !a.modes.includes("side")));
 }
 
 /** Turn cap for a type: the card's maxTurns, else models.json turns.default (100); 0 = none. */
