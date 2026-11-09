@@ -12,10 +12,10 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
-- [ ] **Refinement round 2026-11-09** (plan `~/.claude/plans/what-can-we-plan-jiggly-codd.md`): web fetch fixes
-      (browser User-Agent, "URLs from search results", fetch-failed note, Crawl4AI after your OK), skill-load counter,
-      children inherit the parent's session approvals, side-call helper + skill judge (shadow), examples instead
-      of prose in AGENTS.md.
+- [ ] **Refinement round 2026-11-09, open parts**: (a) browser User-Agent for fetch_content: your call (Claude
+      Code's safety classifier refused the UA comparison as bot-check circumvention; the 403s are fandom/npmjs/namu
+      bot protection, which a UA may not pass anyway); (b) Crawl4AI under podman for JS-only pages: needs your OK for
+      a new service; (c) skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with.
 - [ ] **Side calls** (user 2026-11-09: the old rejection was too harsh; a call that reuses a prefix is not cold):
       one in-process helper (`_lib/side-call.ts`) driven by agent cards with `modes: side`. `systemPrompt: replace`
       = lean call with the card's short prompt (like `answer`); `append` = the parent's last finalized payload +
@@ -199,6 +199,12 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Refinement round 2026-11-09: fetch-failed note + curl-after-fail log (harness-guard), web-research line;
+  sessionstats skills table (baseline 81 sessions: recall 3, web-research 2, code-search/wait-and-watch 0);
+  pi-guard 0011 children inherit session approvals; side calls (`_lib/side-call.ts`, `modes: side` cards) +
+  skill-judge in shadow; AGENTS.md examples for report, memory line, web lookup, brief (+~50 tokens). Live:
+  judge 4/4 right on test prompts, ~400 ms, ~240 prompt tokens; parent-mode side call on a 15.5K prefix 0.3 s with
+  15,360 cached (cold 13.5 s), and the main request after it still 15,360 cached (no eviction).
 - Fetched web text marked as untrusted (2026-11-09, harness critic #11): harness-guard prepends one tagged line
   (~25 tokens) to non-error `fetch_content` / `web_search` / `get_search_content` results. Watch: prefix-audit
   UNEXPECTED stays 0. Fingerprinting retried denials (critic #17/#18): dropped (targets can't be pulled out of
