@@ -107,3 +107,21 @@ test("failed fetch_content gets one tagged note (404 vs other), later curl to th
   await h.toolCall("bash", { command: "curl -s https://other.org/" });
   assert.deepEqual(h.logsOf("web-save", "fetch-curl-after-fail").map((l) => l.host), ["x.fandom.com"]);
 });
+
+test("a URL that already failed is blocked on the next fetch (time + error); 503/timeouts get one retry; success forgets", async () => {
+  const h = await load(["web-save"]);
+  const u = "https://en.wikipedia.org/wiki/Guess";
+  await h.toolResult("fetch_content", { url: u }, "Error: HTTP 404: Not Found\n\nmore", { isError: true });
+  const b = await h.toolCall("fetch_content", { url: u });
+  assert.ok(b?.block);
+  assert.match(b.reason, /^\[harness:\w+\] https:\/\/en\.wikipedia\.org\/wiki\/Guess already failed at \d\d:\d\d \(HTTP 404: Not Found\)\. Fetching it again gives the same result/);
+  assert.equal(h.logsOf("web-save", "repeat-blocked").length, 1);
+  assert.ok(!(await h.toolCall("fetch_content", { urls: [u, "https://other.org/"] }))?.block, "a new URL in the batch: allowed");
+  const a = "http://web.archive.org/cdx/search/cdx?url=x";
+  await h.toolResult("fetch_content", { url: a }, "Error: HTTP 503: Service Unavailable", { isError: true });
+  assert.ok(!(await h.toolCall("fetch_content", { url: a }))?.block, "503: one retry");
+  await h.toolResult("fetch_content", { url: a }, "Error: HTTP 503: Service Unavailable", { isError: true });
+  assert.ok((await h.toolCall("fetch_content", { url: a }))?.block, "second retry blocked");
+  await h.toolResult("fetch_content", { url: u }, "page text");
+  assert.ok(!(await h.toolCall("fetch_content", { url: u }))?.block, "succeeded later: forgotten");
+});
