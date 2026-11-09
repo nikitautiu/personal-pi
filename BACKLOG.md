@@ -12,6 +12,17 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
+- [ ] **Refinement round 2026-11-09** (plan `~/.claude/plans/what-can-we-plan-jiggly-codd.md`): web fetch fixes
+      (browser User-Agent, "URLs from search results", fetch-failed note, Crawl4AI after your OK), skill-load counter,
+      children inherit the parent's session approvals, side-call helper + skill judge (shadow), examples instead
+      of prose in AGENTS.md.
+- [ ] **Side calls** (user 2026-11-09: the old rejection was too harsh; a call that reuses a prefix is not cold):
+      one in-process helper (`_lib/side-call.ts`) driven by agent cards with `modes: side`. `systemPrompt: replace`
+      = lean call with the card's short prompt (like `answer`); `append` = the parent's last finalized payload +
+      one appended question (warm, like a fork, nothing added to the main conversation). Structured JSON answer,
+      every call logged with tokens + cached tokens. Uses after the skill judge: `/aside`, done-check at run end,
+      memory proposals (below), digest of a big tool output, the web tool's answer agent (its calls are invisible
+      today: `streamSimple` fires no provider hook and its usage is never saved).
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
@@ -23,6 +34,10 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   effort-only models, so the local 8K/4K cap may not be reproducible remotely (see the live check in the Done entry).
   Trigger: remote replies with > 8K reasoning tokens in `remote-guard:call` / session usage.
 Coding
+- Parked 2026-11-09 (coding-specific, user): repo map (aider: tree-sitter symbol map ranked by relevance, ~1-2K
+  token budget, as a skill script); outline-first reads (Zed's read_file returns a symbol outline for big files;
+  context-guard cut 118 reads at 200 lines); diff on re-read of a changed file (Claude Code file-change
+  attachments); LSP diagnostics after an edit, new errors only (opencode; prior art for the checker item below).
 - Per-edit checker runs (ruff/pyright/tsc/cargo, new errors only, project tools only). Trigger: broken code reaches
   the end of a task in >= 2 sessions despite `/done-when`. Meanwhile: `/done-when ruff check . && pytest -q`.
 - YAML/TOML parse check in syntax-check (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
@@ -34,6 +49,15 @@ Coding
 - B13 rg -o recipe on bash-cap's cut-line note. Trigger: >= 3 line cuts followed by another full dump.
 - B7 run-app recipes in wait-and-watch (name the protected ports). Trigger: >= 2 "run/check the app" requests.
 Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automatic saving)
+- **Design pass 2026-11-09, after side calls exist** (user: involved, needs the side model; don't dive in yet):
+  | Question | Options | Lean |
+  |---|---|---|
+  | What | preferences, corrections + why, gotchas, decisions | all four; never task progress |
+  | Who writes | model inline / user `/remember` / side call proposes at task end, you approve | side call + approval (fixes the misfires behind the B52 rejection) |
+  | When | anytime / rule triggers / task end / `/handoff` | task end + handoff: never mid-work |
+  | Loading | all (~400 tokens) / index + detail files | all until over budget |
+  | Staleness | date + session id; verify on use; tidy pass | date + session; `/memory-tidy` = Claude's "dream" consolidation on demand, as a side call |
+  The "when does a memory/skill apply" judgement may serve the skill judge too.
 - **Save triggers in the rule** (candidate for Next, ~+20 tokens). Today AGENTS.md only *permits* saving. Claude
   Code's memory prompt lists *when* to save and what never to save. Draft: "Save one line, without being asked, when
   the user corrects you or states a preference, or you find a non-obvious fact a future session needs (command,
@@ -112,6 +136,11 @@ Context and thinking
   count to sessionstats first). Never observed so far.
 - B85 extras / N-L2-1 event-to-skill pointers / N-L2-4 skill-trigger probe: when a skill is seen not to load.
 Errors and web
+- Web fetch findings 2026-11-09 (35 fetch_content failures in 81 sessions: 19 empty/JS pages, 16 "page may have
+  moved"): pi-web-access fetches as `OpenAI File Downloader, XaiImageApiFetch/1.0` (bot UA, many sites refuse it);
+  self-hosted Crawl4AI (headless Chromium) is a supported automatic fallback; keyless Jina Reader is off
+  (`allowRemoteHostedProviders: false`); the 16 dead links look like URLs typed from memory; after a failure the
+  model falls back to curl. Fixes in the refinement round (Next).
 - B38 more error cards mined from sessions. Trigger: the same normalised error in >= 3 sessions.
 - B29 environment facts (podman not docker, no apt/sudo). Trigger: >= 2 wrong-environment errors.
 - B75 retry budget for a down backend. Trigger: >= 3 retries against it in one session.
@@ -149,8 +178,9 @@ Your decisions (parked)
 
 ## Rejected (with the reason; re-propose only with new evidence)
 - pi-guard patches that guess approval prefixes or rank rules (0010/0011, reverted): you edit patterns yourself.
-- Multi-agent fan-out, LLM classifiers or side models (memory picker, safety classifier, consolidation "dream"
-  agents): one shared GPU, cold 64K children.
+- Multi-agent fan-out and background consolidation agents running on their own: one shared GPU. (LLM
+  classifiers / side models were also here until 2026-11-09: re-opened, see Side calls in Next.)
+- Project card (`/memory-init` grown into Claude's `/init`): too fiddly (user 2026-11-09).
 - Automatic memory extraction or regex "correction" detection (B52): misfires, memory spam.
 - Strict per-edit linting on every file type: Claude Code itself only relays the IDE's new diagnostics.
 - A todo tool, deferred tool schemas, per-request dynamic system text: cache breaks or training-dependent.
