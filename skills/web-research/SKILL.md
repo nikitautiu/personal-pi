@@ -33,3 +33,5 @@ Each rule below fixes a failure seen in real sessions.
 - After 2 sites fail the same way, stop and change the approach (another source, another query, the search
   tool instead of curl), or report what you tried. Repeating the method on a third site is a loop.
 - A block page (403, 429, captcha, "Just a moment") means stop on that site: don't try to get around it.
+- A failed `fetch_content` (403, 404, empty page) is the answer for that URL: don't fetch it again with curl or
+  wget. Take the next search result.
