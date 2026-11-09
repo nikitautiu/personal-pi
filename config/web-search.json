@@ -18,5 +18,8 @@
     "answerSoftNudgeCalls": 5,
     "answerHardNudgeCalls": 15
   },
-  "summaryModel": "current:off"
+  "summaryModel": "current:off",
+  "fetchContent": {
+    "curl": "curl_chrome146"
+  }
 }

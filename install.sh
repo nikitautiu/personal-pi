@@ -109,17 +109,25 @@ PY
 ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
 cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
 cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
+# web-search.json: SearXNG/Crawl4AI listen on the desktop's localhost only; fetchContent.curl needs curl-impersonate
+python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$MODE" <<'PY'
+import json, shutil, sys
+d = json.load(open(sys.argv[1]))
+if sys.argv[3] != "desktop":
+    d.pop("searxngBaseUrl", None); d.pop("crawl4aiBaseUrl", None)
+cmd = (d.get("fetchContent") or {}).get("curl")
+if cmd and not shutil.which(cmd if isinstance(cmd, str) else cmd[0]):
+    d["fetchContent"].pop("curl")   # a missing command would fail every page fetch
+    print(f"note: {cmd} not found (install curl-impersonate, e.g. pacman -S curl-impersonate); page fetches use Node's fetch")
+json.dump(d, open(sys.argv[2], "w"), indent=2); open(sys.argv[2], "a").write("\n")
+PY
 if [ "$MODE" = desktop ]; then
-  cp "$HERE/config/web-search.json" "$AGENT/web-search.json"
   # agent types (config/agents/): launcher + old pi-child alias, generated spawn config
   if [ -x "$HOME/bin/pi-local" ]; then
     ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-agent"
     ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-child"
     cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
   fi
-else   # SearXNG listens on the desktop's localhost only
-  python3 -I -c "import json,sys;d=json.load(open(sys.argv[1]));d.pop('searxngBaseUrl',None);json.dump(d,open(sys.argv[2],'w'),indent=2)" \
-    "$HERE/config/web-search.json" "$AGENT/web-search.json"
 fi
 # remote models (OpenRouter, any machine): ~/bin/pi-remote; the key file is yours to create (see README)
 if [ -d "$HOME/bin" ]; then ln -sfn "$HERE/tools/pi-remote" "$HOME/bin/pi-remote"
