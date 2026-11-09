@@ -12,10 +12,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
-- [ ] **Refinement round 2026-11-09, open parts**: (a) browser User-Agent for fetch_content: your call (Claude
-      Code's safety classifier refused the UA comparison as bot-check circumvention; the 403s are fandom/npmjs/namu
-      bot protection, which a UA may not pass anyway); (b) Crawl4AI under podman for JS-only pages: needs your OK for
-      a new service; (c) skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with.
+- [ ] Skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with.
 - [ ] **Side calls** (user 2026-11-09: the old rejection was too harsh; a call that reuses a prefix is not cold):
       one in-process helper (`_lib/side-call.ts`) driven by agent cards with `modes: side`. `systemPrompt: replace`
       = lean call with the card's short prompt (like `answer`); `append` = the parent's last finalized payload +
@@ -211,6 +208,12 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Web fetch round 2026-11-09: web notes moved to web-save; refetch of a URL that already failed is blocked
+  (`repeat-blocked`, one retry for timeout/network/429/503); curl-impersonate (`curl_chrome146`) for page fetches;
+  Crawl4AI 0.9.5 headless fallback (user service, token) - Reddit + YouTube results pages now return text,
+  npmjs/fandom 403 stay blocked; npm patch 0003 keeps 404/410 final (the fallback rendered Wikipedia's not-found
+  page as content); `screenshot.py` in the web-research skill. Not done: YouTube transcripts via yt-dlp - YouTube
+  asks to sign in ("confirm you're not a bot") from this IP; cookies would be authFetch-style access (excluded).
 - Refinement round 2026-11-09: fetch-failed note + curl-after-fail log (harness-guard), web-research line;
   sessionstats skills table (baseline 81 sessions: recall 3, web-research 2, code-search/wait-and-watch 0);
   pi-guard 0011 children inherit session approvals; side calls (`_lib/side-call.ts`, `modes: side` cards) +

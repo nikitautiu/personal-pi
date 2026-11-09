@@ -16,6 +16,8 @@ Each rule below fixes a failure seen in real sessions.
 - Raw curl only when needed, and always with the status: `mkdir -p .agent/tmp && curl -sSL -o .agent/tmp/page.html -w '%{http_code}\n' URL`.
   Not 2xx = no content: don't parse it. An HTTP error page note from the harness means the same.
 - Never guess URLs from a pattern; take them from a search result or a page you fetched.
+- How a page looks (layout, a chart, text drawn as images): `python3 -I <this skill's dir>/screenshot.py URL
+  .agent/tmp/page.png`, then `read` the PNG.
 
 ## Parse
 - Save the page once, then parse it once with a real parser (`python3 -I` with html.parser or json), not a new
