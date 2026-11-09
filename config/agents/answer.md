@@ -8,7 +8,7 @@ skills:
 agentsMd: false
 systemPrompt: replace
 modes: spawn
-maxTurns: 15
+maxTurns: 8
 spawn: allow
 nudge: false
 ---

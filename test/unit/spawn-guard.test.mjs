@@ -178,7 +178,7 @@ test("maxTurns: card value parsed, default from models.json, 0 = no cap", async 
   assert.equal(maxTurnsOf(card("maxTurns: lots")), 100, "junk falls back to the default");
 });
 
-test("in a spawned child: warn at max-5, tools blocked from max on, abort after grace; report says so", async () => {
+test("in a spawned child: warn at max - min(5, max/3), tools blocked from max on, abort after grace; report says so", async () => {
   const dir = tmpdir("agents-");
   fs.copyFileSync(path.join(import.meta.dirname, "../../config/agents/models.json"), path.join(dir, "models.json"));
   fs.writeFileSync(path.join(dir, "capped.md"), "---\nname: capped\ndescription: t\nmaxTurns: 8\n---\nbody\n");
@@ -189,12 +189,12 @@ test("in a spawned child: warn at max-5, tools blocked from max on, abort after 
     const ctx = h.ctx({ abort: () => { aborted++; }, shutdown: () => { shut++; } });
     await h.emit("before_agent_start", { messageType: "user" }, ctx);
     const turn = () => h.turnEnd({ message: { role: "assistant", content: [] }, toolResults: [{}], outcome: "completed" }, ctx);
-    for (let i = 1; i <= 2; i++) assert.equal((await turn()).entries.length, 0);
-    const w = await turn();                                         // turn 3 = 8 - 5
-    assert.match(w.entries[0].content, /5 turns left of your 8/);
+    for (let i = 1; i <= 5; i++) assert.equal((await turn()).entries.length, 0);
+    const w = await turn();                                         // turn 6 = 8 - min(5, floor(8 / 3))
+    assert.match(w.entries[0].content, /2 turns left of your 8/);
     assert.equal(w.continue, false, "the note rides on the natural continuation");
     assert.equal((await h.toolCall("read", { path: "a" }, ctx)).block, undefined);
-    for (let i = 4; i <= 8; i++) await turn();
+    for (let i = 7; i <= 8; i++) await turn();
     const b = await h.toolCall("read", { path: "a" }, ctx);
     assert.equal(b.block, true);
     assert.match(b.reason, /Turn limit reached \(8\).*Write your report now/);

@@ -5,7 +5,7 @@
     "remote": 2
   },
   "turns": {
-    "_doc": "maxTurns for spawned children (card field maxTurns overrides default; 0 = no cap). A turn = one model response plus its tool calls. Counted in the brief's run only (a user takeover is not capped). At max - warn_before the child gets the warn note; from max on every tool call is blocked with the stop note; after grace more turns it is aborted and its last answer is written as the report. Defaults from past children (2026-11-09): scout <= 12 turns, worker 27-93, remote-worker up to 102.",
+    "_doc": "maxTurns for spawned children (card field maxTurns overrides default; 0 = no cap). A turn = one model response plus its tool calls. Counted in the brief's run only (a user takeover is not capped). At max - min(warn_before, max/3) the child gets the warn note; from max on every tool call is blocked with the stop note; after grace more turns it is aborted and its last answer is written as the report. Defaults from past children (2026-11-09): scout <= 12 turns, worker 27-93, remote-worker up to 102.",
     "default": 100,
     "warn_before": 5,
     "grace": 2,

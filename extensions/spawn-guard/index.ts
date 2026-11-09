@@ -18,7 +18,7 @@
 //   Not after the user typed into it (an attached takeover keeps running).
 // - its first request is logged (first-request: input, cacheRead, forked) to see warm vs cold forks.
 // - turn cap (card maxTurns, else models.json turns.default; a turn = one model response + its tool calls), brief's
-//   run only: a warn note at max - warn_before, every tool call blocked from max on, aborted after `grace` more
+//   run only: a warn note at max - min(warn_before, max/3), every tool call blocked from max on, aborted after `grace` more
 //   turns; the last answer is still written as the report, with a note on top. Logged: max-turns-warn/-stop/-abort.
 // Env: SPAWN_GUARD_DISABLE=1, PI_AGENTS_DIR (tests).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -131,7 +131,7 @@ export default function (pi: ExtensionAPI) {
   pi.on("turn_end", async (event: any, ctx: any) => {
     if (!maxTurns || runs !== 1) return;
     turns++;
-    const warnAt = maxTurns - Number(TT.warn_before ?? 5);
+    const warnAt = maxTurns - Math.min(Number(TT.warn_before ?? 5), Math.floor(maxTurns / 3));   // small caps: warn late, not at turn 3
     if (turns === warnAt && warnAt > 0) {
       LOG(pi, "spawn-guard", "max-turns-warn", { turns, max: maxTurns });
       return { entries: [...(event.entries ?? []), { type: "custom_message", customType: "spawn-guard", display: true,

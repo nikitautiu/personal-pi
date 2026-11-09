@@ -180,8 +180,8 @@ Your decisions (parked)
   compacts at 32K; 256K at 229K. Risk: the 160K cap was for cold re-reads near pi's 5-minute request timeout
   (2026-11-05); watch for a timeout on a cold request above ~160K (after a server restart or a tier switch).
 - Turn cap for spawned children (2026-11-09, harness critic #14; Claude Code forks: `maxTurns: 200`): card field
-  `maxTurns`, default `turns.default` 100 in models.json (texts there too); scout 30, answer 15, remote-worker 150,
-  from past children (scout <= 12 turns, worker 27-93, remote-worker up to 102). Warn note at max-5, every tool call
+  `maxTurns`, default `turns.default` 100 in models.json (texts there too); scout 30, answer 8, remote-worker 150,
+  from past children (scout <= 12 turns, worker 27-93, remote-worker up to 102). Warn note at max - min(5, max/3), every tool call
   blocked from max, abort after 2 more turns, report marked "stopped at the turn limit". Brief's run only.
   Watch: `spawn-guard:max-turns-*` logs.
 - Remote models via OpenRouter (2026-11-08): providers `remote-256k` (= local-256k compaction) / `remote-1m`
