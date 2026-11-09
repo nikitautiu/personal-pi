@@ -58,7 +58,7 @@
     }
   },
   "fork": {
-    "header": "[fork: {name}] You are a fork of this session, not the main session: the spawn call above started you. The user is not reading this; the parent session gets your final reply as your report.",
+    "header": "[fork: {name}] You are a fork of this session, not the main session: the spawn call above started you. The conversation above is reference for your task, not work to continue. The user is not reading this; the parent session gets your final reply as your report.",
     "tools": "Tools: {tools} only (others are blocked).",
     "tools_except": "Tools: all except {tools} (those are blocked).",
     "skills": "Skills: {skills} only.",

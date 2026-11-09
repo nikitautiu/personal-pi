@@ -80,8 +80,8 @@ def rules_block(defs):
         item = f"- `{n}`{default}: {a['description']} {model.capitalize()}, {effort}, {modes}{extra}."
         lines += textwrap.wrap(item, 118, initial_indent="  ", subsequent_indent="    ")
     lines += ["- After starting one, end your turn: you are notified with the report path. Read the report; don't poll",
-              "  the session. Prefer a fresh start with a brief (goal, what's ruled out, files). `spawn.mode: \"fork\"`",
-              "  continues this whole conversation in the child as that type: only when it truly needs this conversation.",
+              "  the session. `spawn.mode: \"fork\"` continues this whole conversation in the child as that type: only",
+              "  when it truly needs this conversation.",
               END]
     return "\n".join(lines)
 
