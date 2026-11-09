@@ -54,6 +54,8 @@ note_chars = collections.Counter()                   # harness-note chars per no
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
 side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion
+MOVED_LOGS = {("harness-guard", "fetch-failed"): "web-save",          # web notes moved to web-save (2026-11-09)
+              ("harness-guard", "fetch-curl-after-fail"): "web-save"}
 skill_loads = collections.Counter()                  # (skill, how): model read / bash / user /skill:
 skill_sessions = collections.defaultdict(set)        # skill -> session files that loaded it
 SKILL_PATH = re.compile(r"([\w.-]+)/SKILL\.md")
@@ -171,7 +173,9 @@ for d in a.dirs:
             if t == "session":
                 s["cwd"], s["start"] = e.get("cwd", ""), e.get("timestamp", "")
             elif t == "custom" and e.get("customType") == "harness-log":
-                dd = e.get("data") or {}
+                dd = dict(e.get("data") or {})
+                if (dd.get("ext"), dd.get("kind")) in MOVED_LOGS:                  # renamed log kinds count under the new name
+                    dd["ext"] = MOVED_LOGS[(dd.get("ext"), dd.get("kind"))]
                 k = f'{dd.get("ext")}:{dd.get("kind")}'
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision":   # split by answer: allow/temporarily/always/permanently/reject
                     k += "-" + str(dd.get("choice") or "?").split()[0].strip("()").lower()
