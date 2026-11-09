@@ -1,4 +1,4 @@
-// skill-judge (skill-load counter, payload capture, shadow/hint judge) and _lib/side-call.ts (body, parsing, logging).
+// skills-harness (skill-load counter, payload capture, router: shadow/hint skill verdict + shadow delegate verdict) and _lib/side-call.ts (body, parsing, logging).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -72,7 +72,7 @@ test("shadow: verdict logged, no message; side call logged with tokens; missed v
   assert.equal(r, undefined, "shadow sends nothing");
   assert.deepEqual(h.logsOf("skills-harness", "verdict").map((l) => l.skill), ["web-research"]);
   const call = h.logsOf("side-call", "call")[0];
-  assert.equal(call.card, "skill-judge"); assert.equal(call.mode, "lean"); assert.equal(call.ok, true);
+  assert.equal(call.card, "router"); assert.equal(call.mode, "lean"); assert.equal(call.ok, true);
   assert.equal(call.prompt, 900); assert.equal(call.cached, 0); assert.equal(call.completion, 8);
   await h.emit("agent_end", { messages: [] });
   assert.equal(h.logsOf("skills-harness", "verdict-missed").length, 1);
@@ -106,6 +106,33 @@ test("judge skipped: spawned children, remote sessions log an error, all skills 
   await h2.emit("before_agent_start", { messageType: "user", prompt: "q", systemPromptOptions: { skills: SKILLS } },
     h2.ctx({ model: { provider: "remote-256k", id: "x" } }));
   assert.match(h2.logsOf("side-call", "call")[0].error, /local provider/);
+});
+
+test("router: delegate verdict logged (shadow only, never a message); route {said, did} at the run's end", async () => {
+  const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "hint" } });
+  const r = await withFetch(() => userStart(h, "where is retry handled across the code?"), reply('{"skill":"none","delegate":"scout"}'));
+  assert.equal(r, undefined, "a delegate verdict alone sends nothing, even in hint mode");
+  await h.toolCall("interactive_shell", { spawn: { agent: "scout", prompt: "Goal: ..." }, mode: "dispatch" });
+  await h.toolCall("interactive_shell", { spawn: { agent: "worker", mode: "fork", prompt: "x" } });
+  await h.emit("agent_end", { messages: [] });
+  await withFetch(() => userStart(h, "fix the typo in a.ts"), reply('{"skill":"none","delegate":"none"}'));
+  await h.emit("agent_end", { messages: [] });
+  await withFetch(() => userStart(h, "x"), reply('{"skill":"none","delegate":"general"}'));
+  await h.emit("agent_end", { messages: [] });
+  await withFetch(() => userStart(h, "y"), reply('{"skill":"none"}'));
+  await h.emit("agent_end", { messages: [] });
+  assert.deepEqual(h.logsOf("skills-harness", "verdict").map((l) => l.delegate), ["scout", "none", "invalid:general", "none"]);
+  assert.deepEqual(h.logsOf("skills-harness", "route").map((l) => `${l.said}->${l.did}`),
+    ["scout->scout,fork:worker", "none->none", "invalid:general->none", "none->none"]);
+});
+
+test("router runs with every skill loaded or none advertised (delegation is still judged)", async () => {
+  const h = await load(["skills-harness"]);
+  let sent;
+  await withFetch(() => h.emit("before_agent_start", { messageType: "user", prompt: "q", systemPromptOptions: { skills: [] } }),
+    async (_u, o) => { sent = JSON.parse(o.body); return reply('{"skill":"none","delegate":"none"}')(); });
+  assert.match(sent.messages[1].content, /Skills:\n\(none\)/);
+  assert.equal(h.logsOf("skills-harness", "verdict").length, 1);
 });
 
 test("payload capture: the last request per session is kept for parent-mode side calls", async () => {

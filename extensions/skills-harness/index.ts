@@ -1,4 +1,5 @@
-// skills-harness: counts skill loads and (first side-call user) judges which skill a user message needs.
+// skills-harness: counts skill loads and (first side-call user) routes each user message: which skill it needs and
+// whether the work should go to a helper agent.
 // 1. Counter (always on): `skills-harness:load {skill, how}` when the model reads a skill's SKILL.md (read tool or
 //    bash) or the user types /skill:<name>. pi has no skill tool or event; skills load through plain reads.
 //    Skills are advertised, never enforced (user 2026-11-09): any agent may read any SKILL.md. A model read of a
@@ -7,12 +8,14 @@
 //    skills/ dirs; other SKILL.md files are ignored.
 // 2. Payload capture for side calls: the last before_provider_request handler in the load order (this extension
 //    is listed last in package.json) remembers the final request, for parent-mode side calls (_lib/side-call.ts).
-// 3. Judge, on each user prompt in the main session (not children, not slash-expanded skills), when some skill
-//    is not loaded yet: a lean side call with the skill-judge card (config/agents/skill-judge.md) gets the skill
-//    names + descriptions, the loaded ones and the prompt, and answers {"skill": name|none}.
-//    SKILL_JUDGE_MODE=shadow (default): only logged (`verdict`; at the run's end `verdict-followed` /
-//    `verdict-missed` = did the model read it on its own). hint: a tagged message after the prompt points at the
-//    file. off: no judge (the counter stays).
+// 3. Router, on each user prompt in the main session (not children, not slash-expanded skills): a lean side call
+//    with the router card (config/agents/router.md) gets the skill names + descriptions, the loaded ones and the
+//    prompt, and answers {"skill": name|none, "delegate": scout|answer|none}. Logged as `verdict {skill, delegate}`.
+//    skill, SKILL_JUDGE_MODE=shadow (default): only logged (at the run's end `verdict-followed` / `verdict-missed`
+//    = did the model read it on its own). hint: a tagged message after the prompt points at the file. off: no
+//    router call at all (the counter stays).
+//    delegate: always shadow (2026-11-09: promote to a hint after a test or two). At the run's end
+//    `route {said, did}`: did = the spawns the model started in that run (`scout`, `fork:worker`, ...; "none").
 // Env: SKILLS_DISABLE=1 (alias SKILL_JUDGE_DISABLE) (everything), SKILL_JUDGE_MODE=shadow|hint|off.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readdirSync } from "node:fs";
@@ -31,7 +34,7 @@ export function judgeInput(skills: SkillInfo[], loaded: Set<string>, prompt: str
   const p = prompt.length > MAX_PROMPT ? `${prompt.slice(0, MAX_PROMPT)} [...]` : prompt;
   return [
     "Skills:",
-    ...skills.map((s) => `- ${s.name}: ${s.description}`),
+    ...(skills.length ? skills.map((s) => `- ${s.name}: ${s.description}`) : ["(none)"]),
     `Already loaded: ${[...loaded].join(", ") || "(none)"}`,
     "User message:",
     '"""', p, '"""',
@@ -46,6 +49,9 @@ export default function (pi: ExtensionAPI) {
   let known = new Set<string>(PKG_SKILLS());   // pi's skills for this session (incl. hidden) + the package's
   const loaded = new Set<string>();
   let pending: string | null = null;
+  let routed: string | null = null;       // the router's delegate verdict for this run
+  const spawns = new Set<string>();       // spawns the model started in this run
+  const DELEGATES = new Set(["scout", "answer", "none"]);
 
   const markLoaded = (name: string, how: string) => {
     const listed = skills.some((s) => s.name === name);
@@ -54,7 +60,7 @@ export default function (pi: ExtensionAPI) {
     loaded.add(name);
   };
 
-  pi.on("session_start", () => { loaded.clear(); pending = null; });
+  pi.on("session_start", () => { loaded.clear(); pending = null; routed = null; spawns.clear(); });
 
   pi.on("input", async (event: any) => {
     const m = /^\/skill:([\w.-]+)/.exec(String(event?.text ?? ""));
@@ -65,6 +71,8 @@ export default function (pi: ExtensionAPI) {
     const src = event.toolName === "read" ? String(event.input?.path ?? "")
       : event.toolName === "bash" ? String(event.input?.command ?? "") : "";
     for (const m of src.matchAll(SKILL_PATH)) markLoaded(m[1], `model ${event.toolName}`);
+    const sp = event.toolName === "interactive_shell" ? event.input?.spawn : undefined;
+    if (sp && typeof sp === "object") spawns.add(`${sp.mode === "fork" ? "fork:" : ""}${String(sp.agent ?? "worker")}`);
   });
 
   pi.on("before_provider_request", (event: any, ctx: any) => { rememberPayload(event.payload, ctx); });
@@ -75,16 +83,18 @@ export default function (pi: ExtensionAPI) {
     skills = all
       .filter((s: any) => !s.disableModelInvocation)
       .map((s: any) => ({ name: s.name, description: s.description, filePath: s.filePath }));
-    pending = null;
+    pending = null; routed = null; spawns.clear();
     if (mode === "off" || spawned || event.messageType !== "user") return;
     const prompt = String(event.prompt ?? "");
     if (!prompt.trim() || prompt.includes("<skill name=")) return;
     const open = skills.filter((s) => !loaded.has(s.name));
-    if (!open.length) return;
-    const r = await sideCall(pi, ctx, "skill-judge", judgeInput(skills, loaded, prompt), { timeoutMs: 15_000 });
+    const r = await sideCall(pi, ctx, "router", judgeInput(skills, loaded, prompt), { timeoutMs: 15_000 });
     const pick = r.ok ? String(r.json?.skill ?? "none") : "error";
     const skill = open.find((s) => s.name === pick);
-    LOG(pi, "skills-harness", "verdict", { skill: skill ? skill.name : pick === "none" || pick === "error" ? pick : `invalid:${pick}`, ms: r.ms, mode });
+    const del = r.ok ? String(r.json?.delegate ?? "none") : "error";
+    routed = DELEGATES.has(del) || del === "error" ? del : `invalid:${del}`;
+    LOG(pi, "skills-harness", "verdict", { skill: skill ? skill.name : pick === "none" || pick === "error" ? pick : `invalid:${pick}`,
+      delegate: routed, ms: r.ms, mode });
     if (!skill) return;
     pending = skill.name;
     if (mode !== "hint") return;
@@ -93,6 +103,8 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("agent_end", async () => {
+    if (routed) LOG(pi, "skills-harness", "route", { said: routed, did: [...spawns].join(",") || "none" });
+    routed = null; spawns.clear();
     if (!pending) return;
     LOG(pi, "skills-harness", loaded.has(pending) ? "verdict-followed" : "verdict-missed", { skill: pending, mode });
     pending = null;
