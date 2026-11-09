@@ -53,6 +53,10 @@ tool_chars = collections.Counter()                   # tool result chars per too
 note_chars = collections.Counter()                   # harness-note chars per note start
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
+skill_loads = collections.Counter()                  # (skill, how): model read / bash / user /skill:
+skill_sessions = collections.defaultdict(set)        # skill -> session files that loaded it
+SKILL_PATH = re.compile(r"([\w.-]+)/SKILL\.md")
+SKILL_TAG = re.compile(r'<skill name=\\?"([\w.-]+)\\?"')
 newest_system = (None, "")                           # (system message, session start)
 fired_ext = set()
 remote = collections.defaultdict(collections.Counter)  # remote-guard call entries per model
@@ -199,7 +203,17 @@ for d in a.dirs:
                     tool_chars[m.get("toolName", "?")] += len(raw)
                     for n in NOTE.findall(raw):
                         note_chars[re.sub(r"\d+", "N", n[15:55])] += len(n)
+                if role == "user" and "<skill name=" in text:            # /skill:name expanded by pi
+                    for sk in SKILL_TAG.findall(text):
+                        skill_loads[(sk, "user /skill:")] += 1; skill_sessions[sk].add(s["file"])
                 if role == "assistant":
+                    for c in m.get("content") or []:                       # the model loading a skill body
+                        if not (isinstance(c, dict) and c.get("type") == "toolCall"):
+                            continue
+                        args = c.get("arguments") or {}
+                        src = str(args.get("path", "")) if c.get("name") == "read" else str(args.get("command", "")) if c.get("name") == "bash" else ""
+                        for sk in SKILL_PATH.findall(src):
+                            skill_loads[(sk, "model " + c["name"])] += 1; skill_sessions[sk].add(s["file"])
                     s["turns"] += 1
                     s["tools"] += sum(1 for c in m.get("content") or [] if isinstance(c, dict) and c.get("type") == "toolCall")
                     u = m.get("usage") or {}
@@ -242,6 +256,13 @@ if remote:
 print("| what fired | count | sessions |\n|---|---|---|")
 for k, n in kinds.most_common():
     print(f"| {k} | {n} | {sum(1 for x in per_session if x['fired'][k])} |")
+if skill_loads:
+    files = {x["file"] for x in per_session}
+    print("\n## Skills loaded\n| skill | how | loads | sessions |\n|---|---|---|---|")
+    for (sk, how), n in sorted(skill_loads.items(), key=lambda x: (-x[1], x[0])):
+        print(f"| {sk} | {how} | {n} | {len(skill_sessions[sk] & files)} |")
+else:
+    print("\nSkills loaded: none")
 runs = sum(ends.values())
 print(f"\n## How runs end ({runs} runs)\n| end | runs | share |\n|---|---|---|")
 for k, n in ends.most_common():

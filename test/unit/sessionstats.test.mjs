@@ -68,3 +68,18 @@ test("--cache: expected reuse from the previous request; causes; small and reply
   assert.match(out, /\| provider-side miss \(our prefix unchanged\) \| 1 \| 9,100 \|/);
   assert.doesNotMatch(out, /\| unexplained \|/);
 });
+
+test("skills loaded: model read of SKILL.md, bash cat, user /skill: expansion", () => {
+  const call = (name, args) => ({ entry: { type: "message", message: { role: "assistant", provider: "local-128k", stopReason: "toolUse",
+    usage: { input: 10, cacheRead: 0, output: 1 }, content: [{ type: "toolCall", name, arguments: args }] } } });
+  const dir = session([
+    user(), call("read", { path: "/home/u/pi-config/skills/web-research/SKILL.md" }), tool(),
+    call("bash", { command: "cat /x/skills/recall/SKILL.md" }), tool(),
+    { entry: { type: "message", message: { role: "user", content: [{ type: "text", text: '<skill name="code-search" location="/s/code-search/SKILL.md">body</skill>' }] } } },
+    reply(10, 0, 1),
+  ]);
+  const out = run(dir);
+  assert.match(out, /\| web-research \| model read \| 1 \| 1 \|/);
+  assert.match(out, /\| recall \| model bash \| 1 \| 1 \|/);
+  assert.match(out, /\| code-search \| user \/skill: \| 1 \| 1 \|/);
+});
