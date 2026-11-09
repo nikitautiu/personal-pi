@@ -215,3 +215,15 @@ test("side-call indicator: a widget with spinner, label and preview while the ca
   assert.deepEqual(calls.at(-1), ["side-call", undefined]);
   assert.equal(typeof SC2.indicator({}, "x")(), "undefined", "no UI: no-op");
 });
+
+test("side-call indicator in a run: pi's own working indicator with the label, default message restored after", () => {
+  const calls = [];
+  const ui = { setWorkingMessage: (m) => calls.push(["msg", m]), setWorkingVisible: (v) => calls.push(["vis", v]), setWidget: () => calls.push(["widget"]) };
+  const stop = SC.indicator({ ui, isIdle: () => false }, "Judging…", "hello");
+  assert.deepEqual(calls, [["msg", "Judging…  › hello"], ["vis", true]]);
+  stop();
+  assert.deepEqual(calls.at(-1), ["msg", undefined]);
+  calls.length = 0;
+  SC.indicator({ ui, isIdle: () => true }, "Recap…")();
+  assert.equal(calls[0][0], "widget", "outside a run: the widget");
+});

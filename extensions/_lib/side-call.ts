@@ -8,9 +8,11 @@
 // stays the same), output capped by the card's maxTokens, reply parsed as JSON. Local providers only for now.
 // Every call is logged as `side-call:call` (card, mode, ms, prompt/cached/completion tokens, ok), so it shows up in
 // the session file next to the normal requests (sessionstats counts it).
-// While a call runs, a one-line widget above the editor shows a spinner, the label ("Judging..." by default) and a
-// preview (e.g. the user's message): a call in before_agent_start runs before pi draws the message or its own
-// working indicator, so without it the screen shows nothing (2026-11-09, waits of 12-15 s behind a running scout).
+// While a call runs, the label ("Judging..." by default) and a preview (e.g. the user's message) show in pi's own
+// working indicator (where "Working/thinking" shows): pi counts the run as active from before_agent_start on, so
+// setWorkingVisible(true) draws it early; the default message is restored after. Without it the screen showed
+// nothing while the call waited (2026-11-09, 12-15 s behind a running scout). Outside a run (no working
+// indicator), or without those UI calls: a one-line spinner widget above the editor.
 // opts.fallbackLean: a parent-mode card with no parent request yet (first message of a session) runs lean.
 // opts.schema: TabbyAPI's `json_schema` (constrained sampling, not part of the prompt: the prefix cache is
 // unaffected). In parent mode the model sees the conversation and the tools and sometimes slips back into being the
@@ -49,13 +51,19 @@ export function parseJson(text: string): any | undefined {
 }
 
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-/** Spinner widget while a side call runs; returns the function that removes it. No UI (tests, -p): no-op. */
+/** Shown while a side call runs; returns the function that removes it. No UI (tests, -p): no-op. */
 export function indicator(ctx: any, label: string, preview = ""): () => void {
   const ui = ctx?.hasUI === false ? undefined : ctx?.ui;
+  const p = preview.replace(/\s+/g, " ").trim();
+  const text = `${label}${p ? `  › ${p.length > 70 ? p.slice(0, 70) + "…" : p}` : ""}`;
+  const running = typeof ctx?.isIdle === "function" ? !ctx.isIdle() : true;
+  if (running && typeof ui?.setWorkingMessage === "function" && typeof ui?.setWorkingVisible === "function") {
+    try { ui.setWorkingMessage(text); ui.setWorkingVisible(true); } catch {}
+    return () => { try { ui.setWorkingMessage(); } catch {} };
+  }
   if (typeof ui?.setWidget !== "function") return () => {};
   let i = 0;
-  const p = preview.replace(/\s+/g, " ").trim();
-  const show = () => { try { ui.setWidget("side-call", [`${SPIN[i++ % SPIN.length]} ${label}${p ? `  › ${p.length > 70 ? p.slice(0, 70) + "…" : p}` : ""}`]); } catch {} };
+  const show = () => { try { ui.setWidget("side-call", [`${SPIN[i++ % SPIN.length]} ${text}`]); } catch {} };
   show();
   const t = setInterval(show, 120);
   return () => { clearInterval(t); try { ui.setWidget("side-call", undefined); } catch {} };
