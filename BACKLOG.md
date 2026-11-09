@@ -65,7 +65,6 @@ Coding
 - B17 a question gets an assessment, not an edit. Trigger: >= 2 unrequested edits after a question.
 - N-L3-4 note to use rg/read instead of bash cat/head/sed for project files. Trigger: >= 5 such reads in one session.
 - B13 rg -o recipe on bash-harness's cut-line note. Trigger: >= 3 line cuts followed by another full dump.
-- B7 run-app recipes in wait-and-watch (name the protected ports). Trigger: >= 2 "run/check the app" requests.
 Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automatic saving)
 - **Design pass 2026-11-09, after side calls exist** (user: involved, needs the side model; don't dive in yet):
   | Question | Options | Lean |
@@ -222,6 +221,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Skills `debug` and `verify` (2026-11-09; +~90 always-on tokens): debug = reproduce, locate (scout for the reading),
+  <= 3 hypotheses, fix, prove with the repro; verify = run the changed path through its real entry point (absorbs
+  B7 run-app recipes). verify on worker/remote-worker cards. Router live: picks them for "test fails, no idea why"
+  / "make sure the flag works".
 - Delegation, moderate (2026-11-09; Claude Code's Explore/delegation prompts, its 2.1.319 restraint text not
   copied: opposite cost model): AGENTS.md says when to hand reading to `scout`/`answer` (several files/logs/pages
   you won't need verbatim; 1-3 known calls stay), guesses in briefs marked unverified, helpers check brief claims

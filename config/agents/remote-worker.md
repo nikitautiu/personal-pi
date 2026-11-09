@@ -3,7 +3,7 @@ name: remote-worker
 description: The worker on DeepSeek V4.1 Flash (remote: OpenRouter, ZDR, billed per token): implements a scoped task from a brief, e.g. when the local slots are busy.
 model: deepseek
 effort: medium
-skills: wait-and-watch
+skills: wait-and-watch, verify
 modes: spawn
 spawn: ask
 nudge: false
