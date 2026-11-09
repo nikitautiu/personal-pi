@@ -1,7 +1,12 @@
 // recap-harness: "while you were away" line after idle, from a parent-mode side call; UI only; Claude Code's skips.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { load } from "../harness.mjs";
+import { load, tmpdir } from "../harness.mjs";
+
+// its own runtime dir for the whole file (read when the timer fires, after load() restored the env): the real one
+// lists helpers of a pi session that may be running on this machine. node --test runs each file in its own process.
+process.env.XDG_RUNTIME_DIR = tmpdir("recap-run-");
+const ENV = { RECAP_IDLE_MS: "20" };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const userMsg = (t) => ({ type: "message", message: { role: "user", content: [{ type: "text", text: t }] } });
@@ -22,12 +27,12 @@ function setup(h, users, { idle = true, draft = "" } = {}) {
 }
 
 test("after the idle time: one parent-mode side call, recap shown as a widget (UI only), logged; hidden on the next run", async () => {
-  const h = await load(["recap-harness"], { env: { RECAP_IDLE_MS: "20" } });
+  const h = await load(["recap-harness"], { env: ENV });
   const { ctx, widgets } = setup(h, 3);
   let body;
   await withFetch(async () => {
     await h.emit("agent_settled", {}, ctx);
-    await sleep(80);
+    for (let i = 0; i < 100 && !h.logsOf("recap-harness", "recap").length; i++) await sleep(20);   // timer + side call
   }, async (_u, o) => { body = JSON.parse(o.body); return recapReply("Goal: count JoJo episodes; the scout reported 190 + 8. Next: confirm the Steel Ball Run count.")(); });
   assert.equal(body.messages[0].content, "S", "parent prefix");
   assert.match(body.messages.at(-1).content, /stepped away/);
@@ -42,7 +47,7 @@ test("after the idle time: one parent-mode side call, recap shown as a widget (U
 
 test("skips: short chat, nothing new since the last recap, a draft, busy, cancelled run; a new message cancels the timer", async () => {
   const run = async (users, opts, before) => {
-    const h = await load(["recap-harness"], { env: { RECAP_IDLE_MS: "20" } });
+    const h = await load(["recap-harness"], { env: ENV });
     const { ctx } = setup(h, users, opts);
     if (before) before(h);
     let calls = 0;
