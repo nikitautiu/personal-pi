@@ -96,12 +96,12 @@ const rargv = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-agent"), .
 test("remote cards launch through pi-remote with their preset, same flags as the local twin", () => {
   const { exec, env } = rargv({}, "remote-worker", "--spawned", "fix it");
   assert.equal(exec[0], "/x/pi-remote");
-  assert.deepEqual(exec.slice(1, 5), ["--preset", "deepseek", "--thinking", "medium"]);
+  assert.deepEqual(exec.slice(1, 5), ["--preset", "glm", "--thinking", "medium"]);
   assert.equal(env.PI_AGENT_LOCATION, "remote");
   const local = argv("worker", "--spawned", "fix it").exec;
   assert.deepEqual(exec.slice(3), local.slice(1), "same card flags as worker");
   const fork = rargv({}, "remote", "--spawned", "--fork", "/s/p.jsonl", "x").exec;
-  assert.deepEqual(fork.slice(1, 5), ["--preset", "deepseek", "--fork", "/s/p.jsonl"], "fork: only the preset added");
+  assert.deepEqual(fork.slice(1, 5), ["--preset", "glm", "--fork", "/s/p.jsonl"], "fork: only the preset added");
 });
 
 test("model: inherit follows a remote parent (PI_SESSION_PRESET), local otherwise", () => {
@@ -116,12 +116,13 @@ test("pi-remote: provider by window, preset model, env for children", () => {
   const r = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-remote"), ...a, "--print-argv"],
     { PI_BIN: "/x/pi", PI_REMOTE_CTX: "", PI_REMOTE_PRESET: "", ...env }));
   const d = r({}, "-p", "hi");
-  assert.deepEqual(d.exec, ["/x/pi", "--provider", "remote-256k", "--model", "deepseek/deepseek-v4.1-flash-1017", "-p", "hi"]);
-  assert.equal(d.env.PI_SESSION_PRESET, "deepseek");
+  assert.deepEqual(d.exec, ["/x/pi", "--provider", "remote-256k", "--model", "z-ai/glm-5.3", "-p", "hi"]);
+  assert.equal(d.env.PI_SESSION_PRESET, "glm");
   assert.equal(d.env.THINK_BUDGET_DISABLE, undefined);
   assert.equal(r({}, "--1m").exec[2], "remote-1m");
   assert.equal(r({ PI_REMOTE_CTX: "1m" }).exec[2], "remote-1m", "children of a --1m session");
   assert.equal(r({}, "--no-think-cap").env.THINK_BUDGET_DISABLE, "1");
+  assert.equal(r({}, "--preset", "deepseek").exec[4], "deepseek/deepseek-v4.1-flash-1017", "older preset still selectable");
   assert.throws(() => r({}, "--preset", "gpt"), /unknown remote preset/);
 });
 

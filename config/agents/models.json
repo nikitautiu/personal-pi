@@ -29,6 +29,23 @@
     "local": {
       "location": "local"
     },
+    "glm": {
+      "location": "remote",
+      "provider": "remote-256k",
+      "model": "z-ai/glm-5.3",
+      "label": "GLM-5.3",
+      "contextWindow": 1048576,
+      "maxTokens": 32768,
+      "input": [
+        "text"
+      ],
+      "cost": {
+        "input": 0.7,
+        "output": 2.2,
+        "cacheRead": 0.13,
+        "cacheWrite": 0
+      }
+    },
     "deepseek": {
       "location": "remote",
       "provider": "remote-256k",

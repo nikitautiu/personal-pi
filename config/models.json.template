@@ -723,6 +723,22 @@
       },
       "models": [
         {
+          "id": "z-ai/glm-5.3",
+          "name": "GLM-5.3 (remote-256k, preset glm)",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 262144,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.7,
+            "output": 2.2,
+            "cacheRead": 0.13,
+            "cacheWrite": 0
+          }
+        },
+        {
           "id": "deepseek/deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash (remote-256k, preset deepseek)",
           "reasoning": true,
@@ -761,6 +777,22 @@
         }
       },
       "models": [
+        {
+          "id": "z-ai/glm-5.3",
+          "name": "GLM-5.3 (remote-1m, preset glm)",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.7,
+            "output": 2.2,
+            "cacheRead": 0.13,
+            "cacheWrite": 0
+          }
+        },
         {
           "id": "deepseek/deepseek-v4.1-flash-1017",
           "name": "DeepSeek V4.1 Flash (remote-1m, preset deepseek)",

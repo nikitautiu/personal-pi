@@ -1,7 +1,7 @@
 ---
 name: remote-worker
-description: The worker on DeepSeek V4.1 Flash (remote: OpenRouter, ZDR, billed per token): implements a scoped task from a brief, e.g. when the local slots are busy.
-model: deepseek
+description: The worker on GLM-5.3 (remote: OpenRouter, ZDR, billed per token): implements a scoped task from a brief, e.g. when the local slots are busy.
+model: glm
 effort: medium
 skills: wait-and-watch, verify
 modes: spawn

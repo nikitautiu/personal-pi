@@ -1,7 +1,7 @@
 ---
 name: remote
-description: The general helper on DeepSeek V4.1 Flash (remote: OpenRouter, ZDR, billed per token): hard reasoning, design, research synthesis, or a second opinion from another model.
-model: deepseek
+description: The general helper on GLM-5.3 (remote: OpenRouter, ZDR, billed per token): hard reasoning, design, research synthesis, or a second opinion from another model.
+model: glm
 effort: inherit
 modes: spawn, fork
 spawn: ask

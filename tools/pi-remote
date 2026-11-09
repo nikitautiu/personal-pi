@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """pi on a remote model (OpenRouter, ZDR only): the counterpart of ~/bin/pi-local, same rules and extensions.
 
-    pi-remote [--preset deepseek] [--1m] [--no-think-cap] [--print-argv] [pi args...]
+    pi-remote [--preset glm|deepseek] [--1m] [--no-think-cap] [--print-argv] [pi args...]
 
 --preset   a remote preset from config/agents/models.json (default: $PI_REMOTE_PRESET, else the first remote one)
 --1m       provider remote-1m (the model's full window) instead of remote-256k (= local-256k); both compact
