@@ -38,7 +38,9 @@ const THIRD_PARTY = new Set(["pi-plan"]);
 
 test("every extension in the manifest writes harness-log entries (audit trail)", () => {
   for (const e of MANIFEST.filter((x) => !THIRD_PARTY.has(x.split("/")[2]))) {
-    const src = fs.readFileSync(path.join(ROOT, e), "utf8");
+    // merged extensions (index.ts + parts): any .ts in the extension's folder counts
+    const dir = path.dirname(path.join(ROOT, e));
+    const src = fs.readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
     assert.ok(/\bLOG\(/.test(src) || src.includes('"harness-log"'), `${e} never logs`);
   }
 });
@@ -61,4 +63,37 @@ test("every skill has a SKILL.md whose name matches its dir and a short descript
     const desc = /^description: (.+)$/m.exec(fm[1])?.[1] ?? "";
     assert.ok(desc.length > 20 && desc.length < 400, `${name}: description length ${desc.length}`);
   }
+});
+
+// Off-switches: <SUBJECT>[_<FEATURE>]_DISABLE, plus every pre-2026-11-09 name as an alias (extensions renamed to
+// <subject>-harness). Each switch must remove all handlers, tools and commands of what it covers.
+const SWITCHES = [
+  // [load name, env names that turn it off]
+  ["bash-harness", ["BASH"]], ["bash-harness/cap", ["BASH_CAP"]], ["bash-harness/hints", ["BASH_HINT", "BASH_HINTS"]],
+  ["read-harness", ["READ"]], ["read-harness/guard", ["READ_GUARD", "CONTEXT_GUARD"]],
+  ["read-harness/missing", ["READ_MISSING", "EDIT_HINT"]],
+  ["edit-harness", ["EDIT"]], ["edit-harness/path", ["EDIT_PATH", "PATH_GUARD"]],
+  ["edit-harness/write", ["EDIT_WRITE", "WRITE_GUARD"]], ["edit-harness/hint", ["EDIT_HINT"]],
+  ["edit-harness/syntax", ["EDIT_SYNTAX", "SYNTAX_CHECK"]],
+  ["thinking-harness", ["THINKING"]], ["thinking-harness/budget", ["THINKING_BUDGET", "THINK_BUDGET"]],
+  ["thinking-harness/loop", ["THINKING_LOOP", "LOOP_BREAKER"]],
+  ["web-harness", ["WEB", "WEB_SAVE"]], ["tags-harness", ["TAGS", "HARNESS_GUARD"]], ["nudges-harness", ["NUDGES"]],
+  ["toolcall-harness", ["TOOLCALL", "DROPPED_CALL"]], ["images-harness", ["IMAGES", "IMAGE_ZOOM"]],
+  ["agents-harness", ["AGENTS", "SPAWN_GUARD"]], ["remote-harness", ["REMOTE", "REMOTE_GUARD"]],
+  ["compaction-harness", ["COMPACTION", "COMPACT_MANAGER"]], ["cache-harness", ["CACHE", "PREFIX_AUDIT"]],
+  ["memory-harness", ["MEMORY"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
+  ["commands-harness", ["COMMANDS", "CODING"]], ["shell-archive-harness", ["SHELL_ARCHIVE"]],
+];
+const registered = (h) => [...h.handlers.values()].reduce((n, a) => n + a.length, 0) + Object.keys(h.tools).length + Object.keys(h.commands).length;
+
+test("every off-switch (current name and old alias) turns its extension or part off", async () => {
+  for (const [name, envs] of SWITCHES) {
+    assert.ok(registered(await load([name])) > 0, `${name} registers nothing when on`);
+    for (const env of envs) assert.equal(registered(await load([name], { env: { [`${env}_DISABLE`]: "1" } })), 0, `${env}_DISABLE: ${name}`);
+  }
+});
+
+test("the switch table covers every harness extension in the manifest", () => {
+  const names = new Set(SWITCHES.map(([n]) => n.split("/")[0]));
+  for (const e of MANIFEST) { const n = e.split("/")[2]; if (n.endsWith("-harness")) assert.ok(names.has(n), n); }
 });

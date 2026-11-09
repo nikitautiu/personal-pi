@@ -14,7 +14,7 @@ import copy, json, os, sys
 
 AGENT = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.pi/agent")
 SIZES = range(64, 257, 16)
-HEADROOM = 32_768   # = extensions/compaction-manager HEADROOM
+HEADROOM = 32_768   # = extensions/compaction-harness HEADROOM
 
 
 def compact_at(ctx):

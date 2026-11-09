@@ -341,7 +341,7 @@ export default function planExtension(pi: ExtensionAPI): void {
 		return { systemPrompt, message: { customType: MODE_MESSAGE_TYPE, content, display: true } };
 	});
 
-	/** Approved plan -> .agent/plan-<name>.md (B16): it comes back after a compaction (compaction-manager). */
+	/** Approved plan -> .agent/plan-<name>.md (B16): it comes back after a compaction (compaction-harness). */
 	const writePlanFile = (ctx: ExtensionContext, planText: string): string | null => {
 		const plan = planFileFor(planText, todoItems);
 		if (!plan || !ctx.cwd) return null;

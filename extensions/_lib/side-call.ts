@@ -1,7 +1,7 @@
 // Side calls: one short structured question to the model, in-process, never added to the conversation.
 // Driven by agent cards with `modes: side` (config/agents/<name>.md):
 //   systemPrompt: replace -> lean: [system: card body, user: input]. Tiny, so cheap even without a warm prefix.
-//   systemPrompt: append  -> parent: the session's last finalized request (byte-identical, as compaction-manager's
+//   systemPrompt: append  -> parent: the session's last finalized request (byte-identical, as compaction-harness's
 //                            prewarm sends it) + one user message (card body + input). Only the question and the
 //                            answer are new tokens while the server still holds that prefix.
 // Thinking off (enable_thinking false in chat_template_kwargs; the other kwargs are kept so the rendered prefix

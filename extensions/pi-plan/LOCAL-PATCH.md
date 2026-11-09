@@ -29,7 +29,7 @@ in), measured as three full re-reads (58K + 66K + 88K tokens) for one /plan roun
 
 Patch 4 (2026-11-08, backlog B16): an approved plan is written to `.agent/plan-<name>.md` (name from the plan's
 "Plan name:" line, else the first step; `-2`, `-3` if taken) as `- [ ]` steps (as written, `TodoItem.raw`) plus a
-"Done when:" line, recorded as a `pi-plan` session entry for compaction-manager, and ticked from [DONE:n] markers.
+"Done when:" line, recorded as a `pi-plan` session entry for compaction-harness, and ticked from [DONE:n] markers.
 
 Patch 5 (2026-11-08): with `PI_AGENT_LEAN=1` (lean agent types from tools/pi-agent: `systemPrompt: replace` /
 `agentsMd: false`) before_agent_start adds nothing: no plan text in a minimal prompt.

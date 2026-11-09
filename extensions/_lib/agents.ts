@@ -1,6 +1,6 @@
 // Agent types for spawned pi helpers: config/agents/<name>.md (flat frontmatter + role prompt) and models.json
 // (model presets, limits, all spawn/fork texts). Same format as tools/agents.py (launcher and generator, which
-// validate); spawn-guard reads it for names, modes, nudges, limits and a fork's tool allowlist.
+// validate); agents-harness reads it for names, modes, nudges, limits and a fork's tool allowlist.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -1,5 +1,5 @@
 {
-  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). location local = the local Qwen at the tier window. The thinking cap is global (extension thinking-budget, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-guard): provider = the default window (remote-256k; pi-remote --1m picks remote-1m), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and spawn-guard.",
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). location local = the local Qwen at the tier window. The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-256k; pi-remote --1m picks remote-1m), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
   "limits": {
     "local": 2,
     "remote": 2
@@ -14,7 +14,7 @@
     "report_note": "(stopped at the turn limit of {max}; the report below is the child's last answer)"
   },
   "routing": {
-    "_doc": "OpenRouter provider routing sent with every remote request (gen-remote-providers.py puts it in the providers; extensions/remote-guard forces it on anything bound for openrouter.ai, with zdr: true and data_collection: deny always on top).",
+    "_doc": "OpenRouter provider routing sent with every remote request (gen-remote-providers.py puts it in the providers; extensions/remote-harness forces it on anything bound for openrouter.ai, with zdr: true and data_collection: deny always on top).",
     "zdr": true,
     "data_collection": "deny",
     "quantizations": [

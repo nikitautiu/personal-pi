@@ -7,7 +7,7 @@ import { isAbsolute, join, resolve } from "node:path";
 // ---- harness tag ------------------------------------------------------------------------------------------
 // Every model-facing harness note starts with "[harness:xxxx]". xxxx is install-wide (random, ~/.pi/agent/
 // harness-tag, written once by install.sh): forks, /spawn children and resumed sessions render old notes and stubs
-// byte-identically, so their inherited prefix cache stays valid. harness-guard neutralises any other tag-shaped
+// byte-identically, so their inherited prefix cache stays valid. tags-harness neutralises any other tag-shaped
 // token, so text from files/pages/other installs can't pose as a note. Fallback without the file: a per-session
 // hash (the pre-2026-11-05 behaviour). HARNESS_TAG_FILE overrides the path (tests).
 let installTag: string | null | undefined;
@@ -36,6 +36,11 @@ export const LOG = (pi: any, ext: string, kind: string, data: Record<string, unk
   try { pi.appendEntry("harness-log", { ext, kind, ...data, at: new Date().toISOString() }); } catch {}
 };
 
+// ---- off-switches ---------------------------------------------------------------------------------------------
+/** True when <NAME>_DISABLE=1 for any name: the current one first, then the pre-2026-11-09 names (extensions were
+ *  renamed to <subject>-harness), kept as aliases so old setups and scripts still work. */
+export const disabled = (...names: string[]): boolean => names.some((n) => process.env[`${n}_DISABLE`] === "1");
+
 // ---- paths ---------------------------------------------------------------------------------------------------
 // Same rules as pi's tools (pi-coding-agent utils/paths.js): strip a leading "@", expand "~", resolve against cwd.
 export function normPath(cwd: string, p: string): string {
@@ -49,7 +54,7 @@ export function normPath(cwd: string, p: string): string {
 
 // ---- event bus channels (pi.events is a synchronous EventEmitter; listeners run in manifest order) -------------
 /** {payload, ctx}: listeners replace data.payload with their final transform (stubs, tags). Emitted for every
- *  request that bypasses before_provider_request (compaction-manager pre-warm, prefix-cache warm-up). */
+ *  request that bypasses before_provider_request (compaction-harness pre-warm, prefix-cache warm-up). */
 export const FINALIZE = "harness:finalize";
 /** {paths: string[] | "all"}: context the model had is gone (stub batch, compaction); per-file state must reset. */
 export const CONTEXT_LOST = "harness:context-lost";

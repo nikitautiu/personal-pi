@@ -9,7 +9,7 @@ Same rules as the local tiers (no preferential treatment): remote-256k = window 
 point (32K below the window, tools/gen-local-providers.py); remote-1m = the model's full window, same 32K headroom.
 pi-remote picks remote-256k unless --1m.
 Privacy: compat.openRouterRouting (ZDR endpoints only, no data collection, fp8 or better) is sent with every
-request; extensions/remote-guard forces the same block on anything bound for openrouter.ai (fail-closed).
+request; extensions/remote-harness forces the same block on anything bound for openrouter.ai (fail-closed).
 The key is read per request from ~/.config/llm-serve/openrouter.key (mode 600, never in this repo).
 """
 import json, os, sys
@@ -21,7 +21,7 @@ SETTINGS = os.path.join(ROOT, "config", "settings.json")
 BASE_URL = "https://openrouter.ai/api/v1"
 KEY_CMD = "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key"
 WINDOWS = {"remote-256k": 262_144, "remote-1m": None}   # None = the model's own window
-HEADROOM = 32_768   # = extensions/compaction-manager HEADROOM
+HEADROOM = 32_768   # = extensions/compaction-harness HEADROOM
 
 
 def compact_at(ctx):

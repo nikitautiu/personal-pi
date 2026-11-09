@@ -7,7 +7,7 @@
 ```sh
 python3 tools/sessionstats.py --since 2026-11-05     # what fired, per session; tool errors by last line
 python3 tools/sessionstats.py --tokens               # prefix per section/tool, tool-result + note share, never-fired
-python3 tools/sessionstats.py --details <ext[:kind]> # each firing, e.g. bash-hints, nudges, pi-guard, tool-error
+python3 tools/sessionstats.py --details <ext[:kind]> # each firing, e.g. bash-harness, nudges-harness, pi-guard, tool-error
 python3 tools/sessionstats.py --propose-allow        # pi-guard rows you approved >= 3 times (you edit the config)
 ```
 
@@ -43,20 +43,20 @@ Copy the latest file `~/models/plans/pi-session-evidence-<date>.md` to today's d
 ## Failure-mode catalog
 | Failure (seen) | Count it with | Mechanism now |
 |---|---|---|
-| Research loop: the same failing method on site after site | many bash curl calls, `bash-hints:http-error`, `nudges:note` | web-research skill, checkpoint after 6 edit-free turns |
-| Error page (404/403/captcha) parsed as results | `bash-hints:http-error`, then more calls on that output | bash-hints HTTP note; skill: curl with `%{http_code}` |
+| Research loop: the same failing method on site after site | many bash curl calls, `bash-harness:http-error`, `nudges-harness:note` | web-research skill, checkpoint after 6 edit-free turns |
+| Error page (404/403/captcha) parsed as results | `bash-harness:http-error`, then more calls on that output | bash-harness HTTP note; skill: curl with `%{http_code}` |
 | `sort \| head` taken as "top results" | `--details tool-error`, review | web-research skill |
 | Two "independent" signals from one source | review only | web-research skill (independent = different origins) |
-| Mid-task wrap-up (exit cue) | session ends at 50-100K right after `compaction-manager:handoff-notify` | no model-facing handoff note; notes audited for exit cues |
+| Mid-task wrap-up (exit cue) | session ends at 50-100K right after `compaction-harness:handoff-notify` | no model-facing handoff note; notes audited for exit cues |
 | Checkpoint never fired | `--tokens` never-fired list | nudges counts edit-free turns |
 | Permission dialog flood, aborted turns | `pi-guard:decision-*` per session, `pi:aborted-reply` | `--propose-allow` -> you edit the rows |
-| Conclusions drawn from a downscaled image | `image-zoom:downscaled` vs `image-zoom:zoom` | zoom warning leads the note |
+| Conclusions drawn from a downscaled image | `images-harness:downscaled` vs `images-harness:zoom` | zoom warning leads the note |
 | "Tests pass" with 0 tests | nudges "no tests ran" note | nudges NO_TESTS |
-| Done while a known check fails | `coding:done-when-fail` / `-gave-up` | `/done-when <cmd>` |
-| Hung bash (stdin, foreground server) | `bash-hints:timeout` | default 300 s timeout; wait-and-watch skill |
-| Edit misses | `tool-error:edit-miss`, `edit-hint:hint` / `no-match` | edit-hint closest lines / oldText hint |
-| Guessed paths | `edit-hint:missing-file` | same-name files listed |
-| Paging through big files | `context-guard:auto-limit`, `limit-cue`, `reread-*` | read limit, rg cue, unchanged-read stub |
-| Work redone after a compaction | `compaction-manager:resume-pointers`, then re-reads | plan + edited files re-attached |
-| Repeated identical calls or thinking | `loop-guard:*`, `loop-breaker` | loop-guard (pi package), loop-breaker |
-| Dropped or malformed tool calls | `dropped-call`, `tool-error:schema` / `bad-json` | dropped-call resend note |
+| Done while a known check fails | `commands-harness:done-when-fail` / `-gave-up` | `/done-when <cmd>` |
+| Hung bash (stdin, foreground server) | `bash-harness:timeout` | default 300 s timeout; wait-and-watch skill |
+| Edit misses | `tool-error:edit-miss`, `edit-harness:hint` / `no-match` | edit-harness closest lines / oldText hint |
+| Guessed paths | `read-harness:missing-file` | same-name files listed |
+| Paging through big files | `read-harness:auto-limit`, `limit-cue`, `reread-*` | read limit, rg cue, unchanged-read stub |
+| Work redone after a compaction | `compaction-harness:resume-pointers`, then re-reads | plan + edited files re-attached |
+| Repeated identical calls or thinking | `loop-guard:*`, `thinking-harness:abort` | loop-guard (pi package), thinking-harness |
+| Dropped or malformed tool calls | `toolcall-harness:resend`, `tool-error:schema` / `bad-json` | toolcall-harness resend note |

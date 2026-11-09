@@ -13,26 +13,26 @@ async function withHome(fn) {
 }
 
 test("path-guard: ~/x is outside the project", () => withHome(async () => {
-  const h = await load(["path-guard"]);
+  const h = await load(["edit-harness/path"]);
   assert.equal((await h.toolCall("write", { path: "~/notes.txt", content: "x" })).block, true);
   assert.equal((await h.toolCall("write", { path: "@src/a.py", content: "x" })).block, undefined, "@ prefix = project path");
 }));
 
 test("write-guard: an unread existing ~/file is protected", () => withHome(async (home) => {
-  const h = await load(["write-guard"]);
+  const h = await load(["edit-harness/write"]);
   fs.writeFileSync(path.join(home, "f.txt"), "old");
   assert.equal((await h.toolCall("write", { path: "~/f.txt", content: "new" })).block, true);
 }));
 
 test("syntax-check: ~/bad.py is checked (not a fake FileNotFoundError)", () => withHome(async (home) => {
-  const h = await load(["syntax-check"]);
+  const h = await load(["edit-harness/syntax"]);
   fs.writeFileSync(path.join(home, "bad.py"), "def f(:\n");
   const r = await h.toolResult("write", { path: "~/bad.py" }, "w");
   assert.match(r.content.at(-1).text, new RegExp(`^\\${TAG} syntax check ~/bad.py: line 1`));
 }));
 
 test("edit-hint: ~/file gets a hint", () => withHome(async (home) => {
-  const h = await load(["edit-hint"]);
+  const h = await load(["edit-harness/hint", "read-harness/missing"]);
   fs.writeFileSync(path.join(home, "m.py"), "def median(xs):\n    return 1\n");
   const r = await h.toolResult("edit", { path: "~/m.py", edits: [{ oldText: "def median(values):", newText: "x" }] },
     "Could not find the exact text", { isError: true });
@@ -40,7 +40,7 @@ test("edit-hint: ~/file gets a hint", () => withHome(async (home) => {
 }));
 
 test("context-guard: ~/file and its absolute path share one cache entry", () => withHome(async (home) => {
-  const h = await load(["context-guard"]);
+  const h = await load(["read-harness/guard"]);
   fs.writeFileSync(path.join(home, "c.py"), "x\n");
   await h.call("read", { path: "~/c.py" }, "x");
   assert.equal((await h.toolCall("read", { path: path.join(home, "c.py") })).block, true);

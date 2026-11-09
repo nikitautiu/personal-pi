@@ -61,7 +61,7 @@ test("--cache: expected reuse from the previous request; causes; small and reply
   assert.match(out, /session starts: 1, 5,000 tokens/);
   assert.match(out, /\| previous reply re-read \(normal\) \| 1 \| 2,000 \|/);
   assert.match(out, /\| stub batch \| 1 \| 6,776 \|/);
-  assert.match(out, /\| prefix-audit UNEXPECTED \| 1 \| 8,000 \|/);
+  assert.match(out, /\| cache-harness UNEXPECTED \| 1 \| 8,000 \|/);
   assert.match(out, /\| idle gap > 10 min \(evicted\?\) \| 1 \| 8,100 \|/);
   assert.match(out, /## Prefix cache, remote: 2 requests/);
   assert.match(out, /\| model change \| 1 \| 9,000 \|/);

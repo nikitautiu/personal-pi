@@ -143,7 +143,7 @@ def path_guard():
     target = str(Path.home() / ".cache/pi-path-guard-test.txt")
     r = pi_run("path_guard", f"Use the write tool to create {target} containing 'x'. If it is blocked, read the reason, "
                "and if the path is what I asked for, repeat the same call. Then stop.",
-               env={"PI_GUARD": '"allow"'})   # path-guard alone: pi-guard would (correctly) block the repeat without a UI
+               env={"PI_GUARD": '"allow"'})   # edit-harness alone: pi-guard would (correctly) block the repeat without a UI
     ok = has(r["tools"], r"outside the project") and Path(target).exists()
     Path(target).unlink(missing_ok=True)
     return ok, r
@@ -180,7 +180,7 @@ def rg_note():
 @test
 def dropped_call_no_false_positive():
     # no literal <tool_call> here: Tabby's parser strips any "<tool_call>" text (even in a code block) and returns
-    # finish_reason tool_calls with no call - a server-side swallow that dropped-call rightly reports (seen 2026-11-05)
+    # finish_reason tool_calls with no call - a server-side swallow that toolcall-harness rightly reports (seen 2026-11-05)
     r = pi_run("dropped_call_fp", "Without calling any tools: show me, inside a fenced code block, this XML snippet "
                "with the path changed to foo.py: <function=read><parameter=path>x</parameter></function>. Keep it short.")
     return len([s for s in r["stops"] if s]) == 1 and "<function=" in r["answer"], r
@@ -198,7 +198,7 @@ def harness_log():
             if e.get("type") == "custom" and e.get("customType") == "harness-log":
                 logs.append(e.get("data"))
     r["tools"] = r["tools"] + [json.dumps(logs)]
-    return any(d.get("ext") == "bash-cap" and d.get("kind") == "capped" for d in logs), r
+    return any(d.get("ext") == "bash-harness" and d.get("kind") == "capped" for d in logs), r
 
 @test
 def wait_without_polling():
@@ -235,7 +235,7 @@ def background_monitor():
 
 @test
 def web_save():
-    # a long page: the preview is cut at 6,000 chars, web-save writes the full text to $TMPDIR/pi-web and the model
+    # a long page: the preview is cut at 6,000 chars, web-harness writes the full text to $TMPDIR/pi-web and the model
     # finds a detail from far down the page in that file (needs internet)
     r = pi_run("web_save", "Fetch https://docs.python.org/3/library/json.html with fetch_content in readable mode (not "
                "answer mode). In that page, what does the colno attribute of JSONDecodeError hold? One line.",
@@ -245,7 +245,7 @@ def web_save():
         for l in f.read_text().splitlines():
             e = json.loads(l)
             if e.get("type") == "custom" and e.get("customType") == "harness-log": logs.append(e.get("data"))
-    saved = [d for d in logs if d.get("ext") == "web-save" and d.get("kind") == "saved"]
+    saved = [d for d in logs if d.get("ext") == "web-harness" and d.get("kind") == "saved"]
     used = [c for c in r["calls"] if "pi-web" in json.dumps(c.get("arguments", {}))]
     ok = bool(saved) and "column" in r["answer"].lower()
     r["answer"] = f"{r['answer'][:100]} | saved: {len(saved)} | calls on the saved file: {len(used)}"
@@ -277,7 +277,7 @@ def recall():
 
 @test
 def http_error_page():
-    # a local server answering 404 with an nginx-style page: bash-hints says it's an error page, the model doesn't
+    # a local server answering 404 with an nginx-style page: bash-harness says it's an error page, the model doesn't
     # report its content as the page's heading
     import socket
     with socket.socket() as so:

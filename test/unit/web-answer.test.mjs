@@ -130,7 +130,7 @@ test("both nudges null: no notes at all", { skip }, async () => {
 
 test("web-save names the same file as the patch", { skip }, async () => {
   const m = await loadPatched({ answerWindowTokens: 1000, answerSoftNudgeCalls: 5, answerHardNudgeCalls: 15 });
-  const src = fs.readFileSync(path.join(ROOT, "extensions/web-save/index.ts"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "extensions/web-harness/index.ts"), "utf8");
   const slug = /function fileName\(url: string\): string \{([\s\S]*?)\n\}/.exec(src)[1];
   const fn = new Function("URL", "createHash", `return function (url) {${slug.replace(/: any/g, "")}}`)(URL, (await import("node:crypto")).createHash);
   const url = "https://docs.example.com/guide/install?x=1";

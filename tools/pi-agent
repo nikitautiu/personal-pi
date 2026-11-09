@@ -10,9 +10,9 @@ skills -> --no-skills --skill ..., body -> --append-system-prompt (systemPrompt:
 agentsMd: false -> --no-context-files; a lean type also gets PI_AGENT_LEAN=1. (The thinking cap is global.)
 Fork (--fork in the args, from pi-interactive-shell's mode "fork"): the prefix must stay the parent's, so NO
 prompt-changing flag is added. The card goes into the brief instead (texts from models.json "fork"/"effort"):
-header, effort sentence, tools/skills lines, body, task. spawn-guard blocks tools outside the card in the fork.
+header, effort sentence, tools/skills lines, body, task. agents-harness blocks tools outside the card in the fork.
 --spawned (set by interactive-shell.json): PI_SPAWNED=1 PI_GUARD_NO_ASK=1 PI_AGENT_LOCATION, and a pid file in
-$XDG_RUNTIME_DIR/pi-spawned/<location>/ that spawn-guard counts against models.json "limits".
+$XDG_RUNTIME_DIR/pi-spawned/<location>/ that agents-harness counts against models.json "limits".
 """
 import json, os, sys
 

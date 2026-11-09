@@ -7,12 +7,12 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 
 ## Next (approved, not built)
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
-      edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. context-guard
+      edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. read-harness
       already tracks mtimes.
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
-- [ ] Skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with. A miss on a run that
+- [ ] Skill judge shadow -> hint: trigger >= 3 `skills-harness:verdict-missed` you agree with. A miss on a run that
       delegated to a spawned agent doesn't count (seen 2026-11-09: correct delegation logged as missed). Delete the
       judge if agreed misses stay ~0 after ~10 sessions.
 - [ ] **Side calls** (user 2026-11-09: the old rejection was too harsh; a call that reuses a prefix is not cold):
@@ -24,20 +24,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       today: `streamSimple` fires no provider hook and its usage is never saved).
 
 ## Ideas to pick up (designed, not approved)
-- **Extension naming: `<subject>-harness` + an action axis in the docs** (user 2026-11-09; naming agreed, refactor
-  not started; **next up** - full plan with load order, touchpoints and checks: `~/models/plans/extension-rename-plan-2026-11-09.md`). The suffix marks our extensions vs npm packages and the vendored pi-guard / pi-plan (keep names).
-  bash-harness (bash-cap + bash-hints), read-harness (context-guard + edit-hint's missing-file hint), edit-harness
-  (path-guard + write-guard + edit-hint + syntax-check), web-harness (web-save, incl. the web notes),
-  tags-harness (harness-guard), thinking-harness (thinking-budget + loop-breaker), nudges-harness (nudges),
-  toolcall-harness (dropped-call; not merged into nudges: it repairs a call), images-harness (image-zoom),
-  agents-harness (spawn-guard), remote-harness (remote-guard), compaction-harness (compaction-manager),
-  cache-harness (prefix-audit), memory-harness (memory), skills-harness (skill-judge + side-call capture),
-  commands-harness (coding), shell-archive-harness (shell-archive). 24 -> 19.
-  Log `ext` = folder name (`bash-harness:capped`); model-facing notes unchanged (`[harness:xxxx]`). Off-switches
-  `<SUBJECT>_<FEATURE>_DISABLE` (e.g. BASH_CAP_DISABLE, EDIT_SYNTAX_DISABLE), old env names as aliases; sessionstats
-  maps old log names. Load order kept (memory < pi-plan; edit guards < pi-guard < tags; skills last). README gets an
-  "acts" column: guard, arg rewrite, shaping, data note, advice note, nudge, request rewrite, message inject, abort,
-  observer, command/tool/UI. One pure refactor commit; npm test + invariants + a pi -p smoke run.
+(none)
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
@@ -47,21 +34,21 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   token or password seen in a remote session's payload (ZDR + workspace guardrail are the protection until then).
 - **Remote thinking cap as a hard token budget**: OpenRouter turns `reasoning.max_tokens` into an effort level for
   effort-only models, so the local 8K/4K cap may not be reproducible remotely (see the live check in the Done entry).
-  Trigger: remote replies with > 8K reasoning tokens in `remote-guard:call` / session usage.
+  Trigger: remote replies with > 8K reasoning tokens in `remote-harness:call` / session usage.
 Coding
 - Parked 2026-11-09 (coding-specific, user): repo map (aider: tree-sitter symbol map ranked by relevance, ~1-2K
   token budget, as a skill script); outline-first reads (Zed's read_file returns a symbol outline for big files;
-  context-guard cut 118 reads at 200 lines); diff on re-read of a changed file (Claude Code file-change
+  read-harness cut 118 reads at 200 lines); diff on re-read of a changed file (Claude Code file-change
   attachments); LSP diagnostics after an edit, new errors only (opencode; prior art for the checker item below).
 - Per-edit checker runs (ruff/pyright/tsc/cargo, new errors only, project tools only). Trigger: broken code reaches
   the end of a task in >= 2 sessions despite `/done-when`. Meanwhile: `/done-when ruff check . && pytest -q`.
-- YAML/TOML parse check in syntax-check (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
-  Claude Code mechanism (it only relays IDE diagnostics); syntax-check is SWE-agent's measured idea for code. Trigger:
+- YAML/TOML parse check in edit-harness/syntax (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
+  Claude Code mechanism (it only relays IDE diagnostics); the syntax check is SWE-agent's measured idea for code. Trigger:
   a YAML/TOML file left unparseable by an edit, in >= 2 sessions.
 - B35 "I'll do X next" with no tool call, treated as unfinished. Trigger: >= 3 such final turns in unfinished tasks.
 - B17 a question gets an assessment, not an edit. Trigger: >= 2 unrequested edits after a question.
 - N-L3-4 note to use rg/read instead of bash cat/head/sed for project files. Trigger: >= 5 such reads in one session.
-- B13 rg -o recipe on bash-cap's cut-line note. Trigger: >= 3 line cuts followed by another full dump.
+- B13 rg -o recipe on bash-harness's cut-line note. Trigger: >= 3 line cuts followed by another full dump.
 - B7 run-app recipes in wait-and-watch (name the protected ports). Trigger: >= 2 "run/check the app" requests.
 Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automatic saving)
 - **Design pass 2026-11-09, after side calls exist** (user: involved, needs the side model; don't dive in yet):
@@ -101,7 +88,7 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   .agent/notes/<topic>.md read on demand (Claude Code's MEMORY.md + files, without its per-message picker).
 - **Staleness**: lines carry date + session; a /memory-tidy pass (parked above) can re-check old lines against the
   code. Claude Code: "verify a recalled fact before relying on it" (already in our rule).
-- **When a "dream" could run** (no built-in scheduler in pi): (a) inside pi, an idle timer like compaction-manager's
+- **When a "dream" could run** (no built-in scheduler in pi): (a) inside pi, an idle timer like compaction-harness's
   (5 min idle + Tabby queue empty), as a separate request that never touches the session; (b) outside pi, a systemd
   user timer at night running `pi -p` with a fixed prompt over the day's sessions, when nobody needs the GPU.
   Prior art to check first: `pi-cc-loop` (Claude Code-compatible /loop), `pi-reactor` (cron/webhook triggers,
@@ -111,7 +98,7 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   policy-only memory + session search + secret scanning), `pi-observational-memory` (cache-friendly observations and
   reflections); end-of-run capture packages (`@agentmemory/pi`, claude-mem bridges) cost a model call per run.
 - Answer-agent nudges (pi-web-access patch 0001: soft every 5 calls, hard at 15, both from web-search.json): see
-  how real answers run in web-save's `answer` log (calls, readK, seconds, soft, hard, answered). Trigger for a
+  how real answers run in web-harness's `answer` log (calls, readK, seconds, soft, hard, answered). Trigger for a
   change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
   on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
@@ -131,7 +118,7 @@ Spawned agents
 - Fandom wikis answer page fetches with 403 (bot protection); `<wiki>/api.php?action=parse&page=<Title>&prop=wikitext
   &format=json` returns 200 with the page (Monster timeline, 2026-11-08). Trigger for a web-research line: a 2nd case.
 - **Byte-stable forks** (the rest: forks already add no flags and can't use a worktree): frozen `<memory>`/`<today>`
-  persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (spawn-guard `first-request`
+  persisted in the session and reused on fork and /resume. Trigger: >= 3 cold forks (agents-harness `first-request`
   with `forked: true` and cacheRead < 50% of input).
 - Effort on top in a fork (`models.json` effort.fork_note; medium is our own sentence, not the template's): check
   that forks follow it. Trigger: >= 3 forks with effort != inherit; compare their thinking tokens with fresh spawns.
@@ -168,7 +155,7 @@ Errors and web
 - B49 interrupted-call note after a server crash. Trigger: a mutating tool in flight at a crash, twice.
 - B50 web failure memory / N-L1-3 strategy-level failure streak. Trigger: the same failing URL re-fetched across
   sessions, or >= 3 error pages in a row on different URLs in >= 2 sessions.
-- B77 dropped-call quotes the cut-off call / K-C6 pi-tool-repair. Trigger: >= 2 identical malformed resends / >= 5
+- B77 toolcall-harness quotes the cut-off call / K-C6 pi-tool-repair. Trigger: >= 2 identical malformed resends / >= 5
   malformed-argument errors.
 Background jobs and spawns
 - B76 "you'll be notified, don't poll" on background start. Trigger: >= 3 polls within 2 turns of a start.
@@ -187,7 +174,7 @@ Your decisions (parked)
 - **Cache-warm side questions (btw-like, e.g. `/aside`)** (user 2026-11-08, potential). pi-btw 0.8.0 starts a child
   session whose request differs from the parent's at message 0 (own system-prompt suffix + `<btw_capabilities>`,
   4-tool list, none of our extensions so stubs/tags missing): every /btw is a full cold re-read (~1 min at 60K).
-  Idea: reuse compaction-manager's captured last payload (finalized: stubs + tags), append the question as one user
+  Idea: reuse compaction-harness's captured last payload (finalized: stubs + tags), append the question as one user
   message ("side question, no tools"), stream the answer into an overlay, never added to the main conversation;
   follow-ups appended the same way. Only the question + answer are new tokens. ~100 lines; loses btw's tool use.
 - **Investigate `pi-anywhere`** (npm 0.3.2, user 2026-11-05): "native remote mobile web chat for pi via Cloudflare
@@ -214,6 +201,13 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Extension naming 2026-11-09: 24 extensions -> 19 `<subject>-harness` (bash, read, edit, web, tags, thinking,
+  nudges, toolcall, images, agents, remote, compaction, cache, memory, skills, commands, shell-archive; pi-guard /
+  pi-plan keep upstream names). Merged ones keep their old extensions as parts (`edit-harness/path.ts`...);
+  off-switches `<SUBJECT>[_<PART>]_DISABLE` with every old name as an alias (`_lib` `disabled()`); log `ext` =
+  folder name, sessionstats counts old names under the new ones (path/write `block` -> `path-block` /
+  `write-block`); persisted entry types (`compaction-manager` stubs, `coding` done-when) keep their names. README
+  gets an "acts" column. Pure refactor: whole-stack scenario output byte-identical before/after.
 - Web fetch round 2026-11-09: web notes moved to web-save; refetch of a URL that already failed is blocked
   (`repeat-blocked`, one retry for timeout/network/429/503); curl-impersonate (`curl_chrome146`) for page fetches;
   Crawl4AI 0.9.5 headless fallback (user service, token) - Reddit + YouTube results pages now return text,

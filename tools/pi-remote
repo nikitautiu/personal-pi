@@ -9,7 +9,7 @@
 --no-think-cap  THINK_BUDGET_DISABLE=1: no 8K/4K thinking cap (the default cap is the same as local).
 Exports PI_SESSION_PRESET (spawned `model: inherit` types follow it) and PI_REMOTE_CTX. The key is read per
 request from ~/.config/llm-serve/openrouter.key (models.json apiKey command); providers come from
-tools/gen-remote-providers.py. Privacy: routing forced by extensions/remote-guard + the OpenRouter workspace guardrail.
+tools/gen-remote-providers.py. Privacy: routing forced by extensions/remote-harness + the OpenRouter workspace guardrail.
 """
 import json, os, sys
 

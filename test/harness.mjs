@@ -68,14 +68,16 @@ function eventBus() {
   };
 }
 
-/** Load extensions (manifest entries whose path contains one of `names`, all if omitted) into one mock pi. */
+/** Load extensions (manifest entries whose path contains one of `names`, all if omitted) into one mock pi.
+ *  "<ext>/<part>" loads only that part of a merged extension (extensions/<ext>/<part>.ts) at its extension's place. */
 export async function load(names, opts = {}) {
   const env = opts.env ?? {};
   const saved = {};
   for (const [k, v] of Object.entries(env)) { saved[k] = process.env[k]; process.env[k] = v; }
   const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false, alias: ALIAS });
   const h = new Harness();
-  const files = MANIFEST.filter((e) => !names || names.some((n) => e.includes(`/${n}/`)));
+  const files = names ? MANIFEST.flatMap((e) => names.map((n) => n.split("/")).filter(([x]) => e.includes(`/${x}/`))
+    .map(([x, part]) => (part ? `./extensions/${x}/${part}.ts` : e))) : MANIFEST;
   if (names && files.length !== names.length) throw new Error(`unknown extension in ${names}`);
   for (const f of files) {
     const factory = await jiti.import(path.join(ROOT, f), { default: true });

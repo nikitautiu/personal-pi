@@ -2,7 +2,7 @@
 # Local patches for the npm package pi-web-access, which pi installs into ~/.pi/agent/npm/node_modules
 # (a reinstall or update silently drops them):
 #   0001 answer agent for long pages (fetch.answerWholeTokens / answerWindowTokens in web-search.json): a page over the
-#        "whole" size is saved to $TMPDIR/pi-web/ (web-save's naming); the answer model sees an outline + the first
+#        "whole" size is saved to $TMPDIR/pi-web/ (web-harness's naming); the answer model sees an outline + the first
 #        window and reads the rest itself with find_in_page / read_page (<= 4 calls). Upstream sent up to 60% of the
 #        window as one cold request: 69K tokens blocked every session ~80 s on the single local GPU (2026-11-08).
 #   0002 the same answer agent in dist/index.js, the bundle pi actually loads (generated from 0001 by

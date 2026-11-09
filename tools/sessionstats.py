@@ -3,11 +3,11 @@
 
 Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
   - harness-log entries (our extensions: ext/kind, written with pi.appendEntry; never sent to the model)
-  - compaction-manager entries (stub batches, idle compactions, pre-warms) and pi compactions
-  - loop-guard messages (pi-death-loop-guard), dropped-call notes, aborted replies
+  - compaction-harness entries (stub batches, idle compactions, pre-warms) and pi compactions
+  - loop-guard messages (pi-death-loop-guard), toolcall-harness notes, aborted replies
   - error tool results by kind: unknown-tool, bad-json, schema (malformed calls), edit-miss, guard-block, harness-block, other
   - pi-guard approvals (pi-guard:decision-<answer>) and blocks; --details pi-guard lists the commands
-  - prefix-cache breaks (prefix-audit:cache-break-expected / -UNEXPECTED; --details prefix-audit for index/system/tools)
+  - prefix-cache breaks (cache-harness:cache-break-expected / -UNEXPECTED; --details cache-harness for index/system/tools)
   - per session: turns, tool calls, peak context (input + cacheRead of the largest request)
   --tokens: first-request prefix breakdown (system sections + each tool schema, from the newest session's system
     message), token share of tool results per tool and of harness notes, and manifest extensions that never fired
@@ -15,13 +15,13 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
     write/upload forms: candidate rows for guard-config.json (you edit it; nothing is written)
   tool-error:other is broken down by the last output line (usually the error).
   - how runs end (user message -> last reply before the next one): completed, cut-off (length), aborted, error,
-    dropped-call (toolUse without a call), turn-limit (spawn-guard), unfinished (ends on tool results); length stops
+    dropped-call (toolUse without a call), turn-limit (agents-harness), unfinished (ends on tool results); length stops
     and how many pi recovered with a compaction (backlog trigger for the cut-off note)
   --cache: prefix-cache misses per request. Expected reuse = the previous request on the same branch (input +
     cacheRead + output); miss = expected - cacheRead (>= 1024: Tabby caches in 512-token blocks). Cause = what lies
-    between the two requests: compaction, stub batch, prefix-audit break, model/thinking change, idle gap > 10 min,
+    between the two requests: compaction, stub batch, cache-harness break, model/thinking change, idle gap > 10 min,
     previous reply re-read (miss <= its output: generated tokens are re-rendered by the template, normal), else
-    on a remote provider "provider-side miss" (prefix-audit saw no break: OpenRouter routed to a cold endpoint),
+    on a remote provider "provider-side miss" (cache-harness saw no break: OpenRouter routed to a cold endpoint),
     else unexplained. Session starts are counted apart (cold by nature; forks marked). Local and remote apart.
 usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [--cache] [dir ...]
 """
@@ -54,15 +54,46 @@ note_chars = collections.Counter()                   # harness-note chars per no
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
 side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion
-MOVED_LOGS = {("harness-guard", "fetch-failed"): "web-save",          # web notes moved to web-save (2026-11-09)
-              ("harness-guard", "fetch-curl-after-fail"): "web-save"}
+# Old log names count under the current ones. Extensions were renamed/merged to <subject>-harness on 2026-11-09:
+# RENAMED_EXT maps whole extensions; MOVED_LOGS maps single (ext, kind) pairs that moved elsewhere or changed kind.
+RENAMED_EXT = {"bash-cap": "bash-harness", "bash-hints": "bash-harness", "context-guard": "read-harness",
+               "path-guard": "edit-harness", "write-guard": "edit-harness", "edit-hint": "edit-harness",
+               "syntax-check": "edit-harness", "web-save": "web-harness", "harness-guard": "tags-harness",
+               "thinking-budget": "thinking-harness", "loop-breaker": "thinking-harness", "nudges": "nudges-harness",
+               "dropped-call": "toolcall-harness", "image-zoom": "images-harness", "spawn-guard": "agents-harness",
+               "remote-guard": "remote-harness", "compaction-manager": "compaction-harness",
+               "prefix-audit": "cache-harness", "memory": "memory-harness", "skill-judge": "skills-harness",
+               "coding": "commands-harness", "shell-archive": "shell-archive-harness"}
+MOVED_LOGS = {("harness-guard", "fetch-failed"): ("web-harness", None),   # web notes moved to web-save (2026-11-09)
+              ("harness-guard", "fetch-curl-after-fail"): ("web-harness", None),
+              ("edit-hint", "missing-file"): ("read-harness", None),       # the read part of edit-hint
+              ("path-guard", "block"): ("edit-harness", "path-block"),    # both were "block"; merged into edit-harness
+              ("write-guard", "block"): ("edit-harness", "write-block")}
+
+
+def norm_log(d):
+    """A harness-log entry's data with the current ext/kind names."""
+    d = dict(d)
+    ext, kind = d.get("ext"), d.get("kind")
+    if (ext, kind) in MOVED_LOGS:
+        d["ext"], new_kind = MOVED_LOGS[(ext, kind)]
+        d["kind"] = new_kind or kind
+    else:
+        d["ext"] = RENAMED_EXT.get(ext, ext)
+    return d
+
+
+if a.details:                                        # --details accepts old names too
+    _e, _, _k = a.details.partition(":")
+    _n = norm_log({"ext": _e, "kind": _k or None})
+    a.details = _n["ext"] + (":" + _n["kind"] if _k else "")
 skill_loads = collections.Counter()                  # (skill, how): model read / bash / user /skill:
 skill_sessions = collections.defaultdict(set)        # skill -> session files that loaded it
 SKILL_PATH = re.compile(r"([\w.-]+)/SKILL\.md")
 SKILL_TAG = re.compile(r'<skill name=\\?"([\w.-]+)\\?"')
 newest_system = (None, "")                           # (system message, session start)
 fired_ext = set()
-remote = collections.defaultdict(collections.Counter)  # remote-guard call entries per model
+remote = collections.defaultdict(collections.Counter)  # remote-harness call entries per model
 NOTE = re.compile(r"\[harness:[0-9a-z]{4}\][^\n]*")
 ends = collections.Counter()                         # how runs end
 length_stops = [0, 0]                                # [length stops, not recovered by a compaction]
@@ -140,15 +171,15 @@ def cache_rows(ents, s):
             kinds = [(x.get("type"), (x.get("data") or {}) if x.get("type") == "custom" else {}) for x in between]
             gap = ts(e.get("timestamp")) - row["ms"] / 1000 - ts(prev.get("timestamp"))
             if any(t == "compaction" for t, _ in kinds): cause = "compaction"
-            elif any(d.get("ext") == "prefix-audit" and not d.get("expected") for _, d in kinds): cause = "prefix-audit UNEXPECTED"
-            elif any(d.get("ext") == "compaction-manager" and d.get("kind") == "stub" for _, d in kinds): cause = "stub batch"
-            elif any(d.get("ext") == "prefix-audit" for _, d in kinds): cause = "prefix-audit expected"
+            elif any(d.get("ext") == "cache-harness" and not d.get("expected") for _, d in kinds): cause = "cache-harness UNEXPECTED"
+            elif any(d.get("ext") == "compaction-harness" and d.get("kind") == "stub" for _, d in kinds): cause = "stub batch"
+            elif any(d.get("ext") == "cache-harness" for _, d in kinds): cause = "cache-harness expected"
             elif any(t == "model_change" for t, _ in kinds) or prev["message"].get("provider") != m.get("provider"):
                 cause = "model change"
             elif any(t == "thinking_level_change" for t, _ in kinds): cause = "thinking level change"
             elif gap > IDLE_GAP_S: cause = "idle gap > 10 min (evicted?)"
             elif miss <= int(pu.get("output") or 0) + 512: cause = "previous reply re-read (normal)"
-            elif row["remote"]: cause = "provider-side miss (our prefix unchanged)"   # prefix-audit sees remote too
+            elif row["remote"]: cause = "provider-side miss (our prefix unchanged)"   # cache-harness sees remote too
             else: cause = "unexplained"
             row.update(miss=miss, cause=cause)
         rows.append(row)
@@ -157,7 +188,7 @@ def cache_rows(ents, s):
 for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
         s = {"file": str(f), "cwd": "", "start": "", "turns": 0, "tools": 0, "peak": 0, "fired": collections.Counter()}
-        legacy = collections.Counter()   # compaction-manager's own entries: counted only for sessions before its harness-log
+        legacy = collections.Counter()   # compaction-manager's own (custom) entries: counted only for sessions before its harness-log
         try:
             lines = f.read_text(errors="replace").splitlines()
         except OSError:
@@ -173,17 +204,15 @@ for d in a.dirs:
             if t == "session":
                 s["cwd"], s["start"] = e.get("cwd", ""), e.get("timestamp", "")
             elif t == "custom" and e.get("customType") == "harness-log":
-                dd = dict(e.get("data") or {})
-                if (dd.get("ext"), dd.get("kind")) in MOVED_LOGS:                  # renamed log kinds count under the new name
-                    dd["ext"] = MOVED_LOGS[(dd.get("ext"), dd.get("kind"))]
+                dd = e["data"] = norm_log(e.get("data") or {})                    # old names count under the new ones
                 k = f'{dd.get("ext")}:{dd.get("kind")}'
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision":   # split by answer: allow/temporarily/always/permanently/reject
                     k += "-" + str(dd.get("choice") or "?").split()[0].strip("()").lower()
-                if dd.get("ext") == "prefix-audit":                                 # cache breaks: expected (stub/compaction) or not
+                if dd.get("ext") == "cache-harness":                                 # cache breaks: expected (stub/compaction) or not
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
                 fired_ext.add(str(dd.get("ext")))
-                if dd.get("ext") == "remote-guard" and dd.get("kind") == "call":    # remote spend per model
+                if dd.get("ext") == "remote-harness" and dd.get("kind") == "call":    # remote spend per model
                     r = remote[str(dd.get("model"))]
                     r["calls"] += 1; r["cost"] += float(dd.get("cost") or 0); r["billed"] += bool(dd.get("fromProvider"))
                     for fld in ("input", "cacheRead", "output"): r[fld] += int(dd.get(fld) or 0)
@@ -197,7 +226,7 @@ for d in a.dirs:
                     details.append((s["start"][:16], Path(s["cwd"]).name, dd))
             elif t == "custom" and e.get("customType") == "compaction-manager":
                 dd = e.get("data") or {}
-                k = "compaction-manager:" + ("stub" if "stubbed" in dd else "idle-summary" if dd.get("idleCompact") else "prewarm" if dd.get("prewarm") else "other")
+                k = "compaction-harness:" + ("stub" if "stubbed" in dd else "idle-summary" if dd.get("idleCompact") else "prewarm" if dd.get("prewarm") else "other")
                 legacy[k] += 1
             elif t == "compaction":
                 s["fired"]["pi:compaction"] += 1
@@ -241,7 +270,7 @@ for d in a.dirs:
                         details.append((s["start"][:16], Path(s["cwd"]).name, {"tool": m.get("toolName"), "error": text[:240]}))
                 if "loop-guard: " in text and role != "assistant":
                     s["fired"]["loop-guard:" + ("blocked" if "blocked" in text else "warning")] += 1
-        if not any(k.startswith("compaction-manager:") for k in s["fired"]):
+        if not any(k.startswith("compaction-harness:") for k in s["fired"]):
             s["fired"].update(legacy)
         if a.since and s["start"][:10] < a.since:
             continue
