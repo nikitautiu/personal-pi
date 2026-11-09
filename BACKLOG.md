@@ -25,7 +25,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 
 ## Ideas to pick up (designed, not approved)
 - **Extension naming: `<subject>-harness` + an action axis in the docs** (user 2026-11-09; naming agreed, refactor
-  not started). The suffix marks our extensions vs npm packages and the vendored pi-guard / pi-plan (keep names).
+  not started; **next up** - full plan with load order, touchpoints and checks: `~/models/plans/extension-rename-plan-2026-11-09.md`). The suffix marks our extensions vs npm packages and the vendored pi-guard / pi-plan (keep names).
   bash-harness (bash-cap + bash-hints), read-harness (context-guard + edit-hint's missing-file hint), edit-harness
   (path-guard + write-guard + edit-hint + syntax-check), web-harness (web-save, incl. the web notes),
   tags-harness (harness-guard), thinking-harness (thinking-budget + loop-breaker), nudges-harness (nudges),
