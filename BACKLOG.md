@@ -24,6 +24,18 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       memory proposals (below), digest of a big tool output, the web tool's answer agent (its calls are invisible
       today: `streamSimple` fires no provider hook and its usage is never saved).
 
+## Ideas to pick up (designed, not approved)
+- **Extension naming by subject + an action axis in the docs** (user 2026-11-09: pick up in another session).
+  Name = the subject governed, plain noun: `bash` (bash-cap + bash-hints + context-guard's rg|head rule), `read`
+  (context-guard + edit-hint's missing-file hint), `edit` (path-guard + write-guard + edit-hint + syntax-check),
+  `web` (web-save + its notes), `images` (image-zoom), `tags` (harness-guard rest), `thinking` (thinking-budget +
+  loop-breaker), `nudges` (+ dropped-call), `agents` (spawn-guard), `remote`, `compaction`, `cache-audit`
+  (prefix-audit), `skills` (skill-judge); unchanged: memory, coding, shell-archive, vendored pi-guard/pi-plan.
+  24 -> 18. Per-feature switches `<SUBJECT>_<FEATURE>_DISABLE` (old names as aliases), sessionstats maps old log
+  names. Load order kept (memory < pi-plan; edit guards < pi-guard < tags; skills last). README gets an "acts"
+  column: guard (block a call), arg rewrite, shaping (rewrite/cut a result), data note, advice note, nudge
+  (pattern-triggered), request rewrite, message inject, abort, observer, command/tool/UI. One pure refactor commit.
+
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
   not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
