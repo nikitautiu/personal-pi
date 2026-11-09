@@ -12,7 +12,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
-- [ ] Skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with.
+- [ ] Skill judge shadow -> hint: trigger >= 3 `skill-judge:verdict-missed` you agree with. A miss on a run that
+      delegated to a spawned agent doesn't count (seen 2026-11-09: correct delegation logged as missed). Delete the
+      judge if agreed misses stay ~0 after ~10 sessions.
 - [ ] **Side calls** (user 2026-11-09: the old rejection was too harsh; a call that reuses a prefix is not cold):
       one in-process helper (`_lib/side-call.ts`) driven by agent cards with `modes: side`. `systemPrompt: replace`
       = lean call with the card's short prompt (like `answer`); `append` = the parent's last finalized payload +
