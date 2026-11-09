@@ -83,6 +83,7 @@ const SWITCHES = [
   ["compaction-harness", ["COMPACTION", "COMPACT_MANAGER"]], ["cache-harness", ["CACHE", "PREFIX_AUDIT"]],
   ["memory-harness", ["MEMORY"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
   ["commands-harness", ["COMMANDS", "CODING"]], ["shell-archive-harness", ["SHELL_ARCHIVE"]],
+  ["recap-harness", ["RECAP"]],
 ];
 const registered = (h) => [...h.handlers.values()].reduce((n, a) => n + a.length, 0) + Object.keys(h.tools).length + Object.keys(h.commands).length;
 

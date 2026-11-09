@@ -26,6 +26,7 @@
       "./extensions/shell-archive-harness/index.ts",
       "./extensions/remote-harness/index.ts",
       "./extensions/cache-harness/index.ts",
+      "./extensions/recap-harness/index.ts",
       "./extensions/skills-harness/index.ts"
     ],
     "skills": [

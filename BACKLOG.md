@@ -236,6 +236,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- recap-harness (2026-11-09): Claude Code's away summary (2.1.319, read from the binary: 3 min after the turn,
+  min(3 min, 0.8 x cache TTL), only while the cache is warm, terminal blurred, >= 3 user messages, >= 2 since the last
+  recap, no draft, no background work, first 3 recaps say how to disable). Ours: 3 min idle, no focus check, no
+  disable note (user), parent-mode side call on the cached prefix, a widget (UI only).
 - Router in parent mode + "Judging…" widget (2026-11-09; session test: delegation kept ~19K out of the main context,
   but the lean router routed follow-ups as research and blocked 12-15 s behind a running scout with nothing on
   screen): the router sees the conversation (lean on the first message); TabbyAPI `json_schema` constrains its output
