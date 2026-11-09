@@ -15,8 +15,8 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
-  not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal first: count
-  `length` stops with / without a recovery compaction in sessionstats. Trigger: >= 3 unrecovered cuts.
+  not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
+  sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3.
 - **Secret scan of outgoing remote payloads** (mask or block before a request leaves for OpenRouter). Trigger: a key,
   token or password seen in a remote session's payload (ZDR + workspace guardrail are the protection until then).
 - **Remote thinking cap as a hard token budget**: OpenRouter turns `reasoning.max_tokens` into an effort level for
@@ -163,6 +163,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- sessionstats: how runs end (harness critic #9) + length stops; `--cache` misses by cause (2026-11-09). First
+  run (local, 4 days): 94.2% hit; re-read after the first request ~1.48M tokens: stub batches 482K, compactions
+  420K, previous reply re-rendered 276K (normal), 3 UNEXPECTED prefix breaks 210K (2026-11-07), thinking-level
+  changes 76K. Remote: 125 provider-side misses, 2.47M tokens, with our prefix unchanged (OpenRouter routing to cold
+  endpoints? `allow_fallbacks: true`). Runs: 87% completed, 7% aborted, 5% unfinished, 0 length stops.
 - Compaction point = window - 32K for every provider (2026-11-09, your call; was ~76%, max 160K). 32K = the turn
   that crosses the point (tool results + reply up to 16K incl. 8K thinking) + the summary request. 64K now
   compacts at 32K; 256K at 229K. Risk: the 160K cap was for cold re-reads near pi's 5-minute request timeout

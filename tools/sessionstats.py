@@ -14,7 +14,16 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
   --propose-allow: pi-guard approvals grouped by their first 1-2 words, approved >= 3 times, never interpreters or
     write/upload forms: candidate rows for guard-config.json (you edit it; nothing is written)
   tool-error:other is broken down by the last output line (usually the error).
-usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [dir ...]
+  - how runs end (user message -> last reply before the next one): completed, cut-off (length), aborted, error,
+    dropped-call (toolUse without a call), turn-limit (spawn-guard), unfinished (ends on tool results); length stops
+    and how many pi recovered with a compaction (backlog trigger for the cut-off note)
+  --cache: prefix-cache misses per request. Expected reuse = the previous request on the same branch (input +
+    cacheRead + output); miss = expected - cacheRead (>= 1024: Tabby caches in 512-token blocks). Cause = what lies
+    between the two requests: compaction, stub batch, prefix-audit break, model/thinking change, idle gap > 10 min,
+    previous reply re-read (miss <= its output: generated tokens are re-rendered by the template, normal), else
+    on a remote provider "provider-side miss" (prefix-audit saw no break: OpenRouter routed to a cold endpoint),
+    else unexplained. Session starts are counted apart (cold by nature; forks marked). Local and remote apart.
+usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [--cache] [dir ...]
 """
 import argparse, collections, json, re, shlex, sys
 from pathlib import Path
@@ -24,6 +33,7 @@ ap.add_argument("--since", default="")
 ap.add_argument("--details", default="", help="print each entry of this ext (or ext:kind), e.g. image-zoom:zoom")
 ap.add_argument("--tokens", action="store_true")
 ap.add_argument("--propose-allow", action="store_true")
+ap.add_argument("--cache", action="store_true")
 ap.add_argument("dirs", nargs="*", default=[str(Path.home() / ".pi/agent/sessions")])
 a = ap.parse_args()
 
@@ -47,6 +57,96 @@ newest_system = (None, "")                           # (system message, session 
 fired_ext = set()
 remote = collections.defaultdict(collections.Counter)  # remote-guard call entries per model
 NOTE = re.compile(r"\[harness:[0-9a-z]{4}\][^\n]*")
+ends = collections.Counter()                         # how runs end
+length_stops = [0, 0]                                # [length stops, not recovered by a compaction]
+misses = []                                          # --cache: one row per request with usage
+MIN_MISS, IDLE_GAP_S = 1024, 600
+
+
+def ts(x):
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(str(x).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def run_ends(ents):
+    """Classify how each run (user message -> last assistant message before the next user message) ended."""
+    out, last, capped = collections.Counter(), None, False
+    def close():
+        if last is None:
+            return
+        m = last["message"]
+        r = m.get("stopReason")
+        calls = any(isinstance(c, dict) and c.get("type") == "toolCall" for c in m.get("content") or [])
+        k = ("turn-limit" if capped else "completed" if r == "stop" else "cut-off" if r == "length" else
+             "aborted" if r == "aborted" else "error" if r == "error" else
+             "dropped-call" if r == "toolUse" and not calls else "unfinished")
+        out[k] += 1
+    for i, e in enumerate(ents):
+        m = e.get("message") or {}
+        if e.get("type") == "message" and m.get("role") == "user":
+            close(); last, capped = None, False
+        elif e.get("type") == "message" and m.get("role") == "assistant":
+            last = e
+            if m.get("stopReason") == "length":
+                length_stops[0] += 1
+                nxt = next((x for x in ents[i + 1:] if x.get("type") == "compaction" or
+                            (x.get("type") == "message" and (x.get("message") or {}).get("role") == "assistant")), None)
+                if not nxt or nxt.get("type") != "compaction":
+                    length_stops[1] += 1
+        elif e.get("type") == "custom" and str((e.get("data") or {}).get("kind", "")).startswith("max-turns"):
+            capped = True
+    close()
+    return out
+
+
+def cache_rows(ents, s):
+    """One row per assistant message with usage: expected reuse from the previous request on the same branch."""
+    by_id = {e["id"]: e for e in ents if e.get("id")}
+    forked = any((e.get("data") or {}).get("kind") == "first-request" and (e.get("data") or {}).get("forked") for e in ents)
+    rows = []
+    for e in ents:
+        m = e.get("message") or {}
+        if e.get("type") != "message" or m.get("role") != "assistant" or not m.get("usage"):
+            continue
+        u = m["usage"]
+        inp, cr = int(u.get("input") or 0), int(u.get("cacheRead") or 0)
+        between, prev, cur = [], None, by_id.get(e.get("parentId"))
+        while cur is not None:
+            cm = cur.get("message") or {}
+            if cur.get("type") == "message" and cm.get("role") == "assistant" and cm.get("usage"):
+                prev = cur; break
+            between.append(cur)
+            cur = by_id.get(cur.get("parentId"))
+        row = {"start": s["start"][:16], "project": Path(s["cwd"]).name, "time": str(e.get("timestamp", ""))[:16],
+               "remote": str(m.get("provider", "")).startswith("remote-"), "input": inp, "cacheRead": cr, "miss": 0,
+               "cause": "", "out": int(u.get("output") or 0), "ms": int(m.get("durationMs") or 0)}
+        if prev is None:
+            row.update(miss=inp, cause="session start (fork)" if forked else "session start")
+            rows.append(row); continue
+        pu = prev["message"]["usage"]
+        expected = int(pu.get("input") or 0) + int(pu.get("cacheRead") or 0) + int(pu.get("output") or 0)
+        miss = max(0, min(expected, inp + cr) - cr)
+        if miss >= MIN_MISS:
+            kinds = [(x.get("type"), (x.get("data") or {}) if x.get("type") == "custom" else {}) for x in between]
+            gap = ts(e.get("timestamp")) - row["ms"] / 1000 - ts(prev.get("timestamp"))
+            if any(t == "compaction" for t, _ in kinds): cause = "compaction"
+            elif any(d.get("ext") == "prefix-audit" and not d.get("expected") for _, d in kinds): cause = "prefix-audit UNEXPECTED"
+            elif any(d.get("ext") == "compaction-manager" and d.get("kind") == "stub" for _, d in kinds): cause = "stub batch"
+            elif any(d.get("ext") == "prefix-audit" for _, d in kinds): cause = "prefix-audit expected"
+            elif any(t == "model_change" for t, _ in kinds) or prev["message"].get("provider") != m.get("provider"):
+                cause = "model change"
+            elif any(t == "thinking_level_change" for t, _ in kinds): cause = "thinking level change"
+            elif gap > IDLE_GAP_S: cause = "idle gap > 10 min (evicted?)"
+            elif miss <= int(pu.get("output") or 0) + 512: cause = "previous reply re-read (normal)"
+            elif row["remote"]: cause = "provider-side miss (our prefix unchanged)"   # prefix-audit sees remote too
+            else: cause = "unexplained"
+            row.update(miss=miss, cause=cause)
+        rows.append(row)
+    return rows
+
 for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
         s = {"file": str(f), "cwd": "", "start": "", "turns": 0, "tools": 0, "peak": 0, "fired": collections.Counter()}
@@ -55,11 +155,13 @@ for d in a.dirs:
             lines = f.read_text(errors="replace").splitlines()
         except OSError:
             continue
+        ents = []
         for line in lines:
             try:
                 e = json.loads(line)
             except ValueError:
                 continue
+            ents.append(e)
             t = e.get("type")
             if t == "session":
                 s["cwd"], s["start"] = e.get("cwd", ""), e.get("timestamp", "")
@@ -122,6 +224,11 @@ for d in a.dirs:
             continue
         if not s["turns"]:
             continue                      # empty session files (e.g. pi -p runs that never reached the model)
+        s["ends"] = run_ends(ents)
+        ends.update(s["ends"])
+        if a.cache:
+            s["cache"] = cache_rows(ents, s)
+            misses.extend(s["cache"])
         per_session.append(s)
         kinds.update(s["fired"])
 
@@ -135,10 +242,16 @@ if remote:
 print("| what fired | count | sessions |\n|---|---|---|")
 for k, n in kinds.most_common():
     print(f"| {k} | {n} | {sum(1 for x in per_session if x['fired'][k])} |")
-print("\n| session start | project | turns | tools | peak ctx | fired |\n|---|---|---|---|---|---|")
+runs = sum(ends.values())
+print(f"\n## How runs end ({runs} runs)\n| end | runs | share |\n|---|---|---|")
+for k, n in ends.most_common():
+    print(f"| {k} | {n} | {100 * n / max(runs, 1):.0f}% |")
+print(f"length stops: {length_stops[0]} ({length_stops[1]} not recovered by a compaction)")
+print("\n| session start | project | turns | tools | peak ctx | runs ok | fired |\n|---|---|---|---|---|---|---|")
 for x in sorted(per_session, key=lambda x: x["start"])[-25:]:
     top = ", ".join(f"{k} {n}" for k, n in x["fired"].most_common(4))
-    print(f"| {x['start'][:16]} | {Path(x['cwd']).name} | {x['turns']} | {x['tools']} | {x['peak']} | {top} |")
+    ok = f"{x['ends']['completed']}/{sum(x['ends'].values())}"
+    print(f"| {x['start'][:16]} | {Path(x['cwd']).name} | {x['turns']} | {x['tools']} | {x['peak']} | {ok} | {top} |")
 if details:
     print(f"\n{a.details} entries:")
     for row in details[-50:]:
@@ -148,6 +261,41 @@ if other_errors:
     print("\ntool-error:other by last output line (numbers -> N):")
     for k, n in other_errors.most_common(12):
         print(f"  {n:4}  {k}")
+
+if a.cache:
+    import statistics
+    for label, rows in (("local", [r for r in misses if not r["remote"]]), ("remote", [r for r in misses if r["remote"]])):
+        if not rows:
+            continue
+        inp, cr = sum(r["input"] for r in rows), sum(r["cacheRead"] for r in rows)
+        later = [r for r in rows if not r["cause"].startswith("session start")]
+        starts = [r for r in rows if r["cause"].startswith("session start")]
+        missed = [r for r in later if r["miss"]]
+        # prefill rate measured on this data: cold-ish requests with a small reply (decode time negligible)
+        rates = [r["input"] / (r["ms"] / 1000) for r in rows if r["input"] >= 8000 and r["out"] < 300 and r["ms"] > 0]
+        rate = statistics.median(rates) if rates else 0
+        secs = (lambda n: f"~{n / rate:,.0f} s" if rate else "?")
+        print(f"\n## Prefix cache, {label}: {len(rows)} requests, hit {100 * cr / max(inp + cr, 1):.1f}% by tokens")
+        print(f"prefill rate (median of {len(rates)} requests with input >= 8K, reply < 300): "
+              f"{rate:,.0f} tok/s" if rate else "prefill rate: not enough data")
+        print(f"session starts: {len(starts)}, {sum(r['miss'] for r in starts):,} tokens ({secs(sum(r['miss'] for r in starts))})")
+        print(f"misses after the first request: {len(missed)} of {len(later)} requests, "
+              f"{sum(r['miss'] for r in missed):,} tokens re-read ({secs(sum(r['miss'] for r in missed))})")
+        by = collections.defaultdict(lambda: [0, 0])
+        for r in missed:
+            by[r["cause"]][0] += 1; by[r["cause"]][1] += r["miss"]
+        print("| cause | requests | tokens re-read | time |\n|---|---|---|---|")
+        for k, (n, tok) in sorted(by.items(), key=lambda x: -x[1][1]):
+            print(f"| {k} | {n} | {tok:,} | {secs(tok)} |")
+        print("\nLargest misses:\n| time | project | missed | cache read | cause |\n|---|---|---|---|---|")
+        for r in sorted(missed, key=lambda r: -r["miss"])[:20]:
+            print(f"| {r['time']} | {r['project']} | {r['miss']:,} | {r['cacheRead']:,} | {r['cause']} |")
+    print("\n| session start | project | requests | hit % | re-read after start |\n|---|---|---|---|---|")
+    for x in sorted(per_session, key=lambda x: x["start"])[-25:]:
+        rows = x.get("cache") or []
+        i, c = sum(r["input"] for r in rows), sum(r["cacheRead"] for r in rows)
+        mm = sum(r["miss"] for r in rows if not r["cause"].startswith("session start"))
+        print(f"| {x['start'][:16]} | {Path(x['cwd']).name} | {len(rows)} | {100 * c / max(i + c, 1):.0f} | {mm:,} |")
 
 if a.tokens:
     t = lambda chars: round(chars / EST)

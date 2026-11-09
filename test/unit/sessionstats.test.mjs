@@ -1,0 +1,70 @@
+// tools/sessionstats.py on a synthetic session: how runs end, length stops, --cache misses and their causes.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import path from "node:path";
+import fs from "node:fs";
+import { ROOT, tmpdir } from "../harness.mjs";
+
+let n = 0;
+const T0 = Date.parse("2026-11-09T10:00:00Z");
+function session(entries) {
+  const dir = tmpdir("stats-");
+  let parent = null;
+  const lines = [{ type: "session", id: "s", timestamp: new Date(T0).toISOString(), cwd: "/tmp/proj" }];
+  for (const e of entries) {
+    const id = `e${++n}`;
+    lines.push({ id, parentId: parent, timestamp: new Date(T0 + n * 60_000 + (e.gap ?? 0)).toISOString(), ...e.entry });
+    parent = id;
+  }
+  fs.writeFileSync(path.join(dir, "a.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  return dir;
+}
+const user = () => ({ entry: { type: "message", message: { role: "user", content: "do it" } } });
+const reply = (input, cacheRead, output, stopReason = "stop", { calls = false, provider = "local-128k", gap } = {}) => ({
+  gap, entry: { type: "message", message: { role: "assistant", provider, stopReason, durationMs: 1000,
+    usage: { input, cacheRead, output }, content: calls ? [{ type: "toolCall", name: "read" }] : [{ type: "text", text: "ok" }] } } });
+const tool = () => ({ entry: { type: "message", message: { role: "toolResult", toolName: "read", content: [{ type: "text", text: "x" }] } } });
+const log = (ext, kind, extra = {}) => ({ entry: { type: "custom", customType: "harness-log", data: { ext, kind, ...extra } } });
+const run = (dir, ...flags) => execFileSync("python3", ["-I", path.join(ROOT, "tools/sessionstats.py"), ...flags, dir], { encoding: "utf8" });
+
+test("how runs end: completed, cut-off, dropped-call, unfinished, turn-limit; length stops and recovery", () => {
+  const dir = session([
+    user(), reply(5000, 0, 100, "toolUse", { calls: true }), tool(), reply(500, 5000, 100),        // completed
+    user(), reply(500, 5200, 100, "length"),                                                       // cut-off, not recovered
+    user(), reply(500, 5700, 100, "length"), { entry: { type: "compaction" } }, reply(3000, 0, 100), // length recovered, completed
+    user(), reply(500, 3000, 100, "toolUse"),                                                       // dropped-call
+    user(), reply(500, 3500, 100, "toolUse", { calls: true }), tool(),                             // unfinished
+    user(), log("spawn-guard", "max-turns-stop"), reply(500, 4000, 100),                           // turn-limit
+  ]);
+  const out = run(dir);
+  assert.match(out, /## How runs end \(6 runs\)/);
+  for (const [k, v] of [["completed", 2], ["cut-off", 1], ["dropped-call", 1], ["unfinished", 1], ["turn-limit", 1]]) {
+    assert.match(out, new RegExp(`\\| ${k} \\| ${v} \\|`), k);
+  }
+  assert.match(out, /length stops: 2 \(1 not recovered by a compaction\)/);
+  assert.match(out, /\| 2\/6 \|/, "runs ok column");
+});
+
+test("--cache: expected reuse from the previous request; causes; small and reply-sized misses", () => {
+  const dir = session([
+    user(), reply(5000, 0, 2000, "toolUse", { calls: true }), tool(),
+    reply(2500, 5000, 100, "toolUse", { calls: true }), tool(),             // miss 2000 <= previous output: normal
+    reply(300, 7400, 100, "toolUse", { calls: true }), tool(),              // full reuse: no miss
+    log("compaction-manager", "stub"), reply(7000, 1024, 100, "toolUse", { calls: true }), tool(),   // stub batch
+    log("prefix-audit", "cache-break", { expected: false }), reply(8000, 0, 100, "toolUse", { calls: true }), tool(),
+    reply(9000, 0, 100, "stop", { gap: 20 * 60_000 }),                      // 20 min later: idle gap
+    user(), reply(9000, 0, 100, "stop", { provider: "remote-256k" }),       // switched provider: model change
+    user(), reply(9500, 0, 100, "stop", { provider: "remote-256k" }),          // remote, no break: provider side
+  ]);
+  const out = run(dir, "--cache");
+  assert.match(out, /session starts: 1, 5,000 tokens/);
+  assert.match(out, /\| previous reply re-read \(normal\) \| 1 \| 2,000 \|/);
+  assert.match(out, /\| stub batch \| 1 \| 6,776 \|/);
+  assert.match(out, /\| prefix-audit UNEXPECTED \| 1 \| 8,000 \|/);
+  assert.match(out, /\| idle gap > 10 min \(evicted\?\) \| 1 \| 8,100 \|/);
+  assert.match(out, /## Prefix cache, remote: 2 requests/);
+  assert.match(out, /\| model change \| 1 \| 9,000 \|/);
+  assert.match(out, /\| provider-side miss \(our prefix unchanged\) \| 1 \| 9,100 \|/);
+  assert.doesNotMatch(out, /\| unexplained \|/);
+});

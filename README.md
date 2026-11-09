@@ -56,7 +56,7 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
-| `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors by last line, `--tokens`, `--propose-allow`), `secret-scan.sh` |
+| `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors by last line, how runs end + length stops, `--cache` misses by cause, `--tokens`, `--propose-allow`), `secret-scan.sh` |
 | `install.sh` / `sync.sh` | repo -> machine / desktop settings -> repo |
 | `tools/pi-remote`, `tools/gen-remote-providers.py` | remote sessions on OpenRouter; the remote providers + compaction points from the presets |
 
@@ -167,7 +167,8 @@ append-only; every extension logs; every extension has a row above.
 ./sync.sh && git diff                 # desktop: settings changed through pi -> repo, secret scan
 npm test                              # unit tests (also the pre-commit hook: git config core.hooksPath .githooks)
 python3 test/integration/exttest.py   # live model, ~2 min (server must run); slow ones by name: ... background_monitor
-python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions
+python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions, how runs end
+python3 tools/sessionstats.py --cache                           # prefix-cache misses per request, by cause
 python3 tools/sessionstats.py --details prefix-audit            # cache breaks; also pi-guard, tool-error, <ext>
 python3 tools/sessionstats.py --tokens                          # prefix per section/tool, tool-result + note share, never-fired
 python3 tools/sessionstats.py --propose-allow                   # candidate pi-guard allow rows from your approvals
