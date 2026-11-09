@@ -4,5 +4,5 @@ temperature:        {override: 1.0,  force: true}
 top_p:              {override: 0.95, force: true}
 top_k:              {override: 20,   force: true}
 min_p:              {override: 0.0,  force: true}
-presence_penalty:   {override: 0.4,  force: true}   # 2026-11-04: Qwen card: 0-2 against endless repetition (high -> language mixing); was 0.0
+presence_penalty:   {override: 0.0,  force: true}   # 2026-11-09: back to Unsloth/Qwen default for a trial; was 0.4 since 2026-11-04 (against repetition loops)
 repetition_penalty: {override: 1.0,  force: true}
