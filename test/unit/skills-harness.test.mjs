@@ -108,18 +108,45 @@ test("judge skipped: spawned children, remote sessions log an error, all skills 
   assert.match(h2.logsOf("side-call", "call")[0].error, /local provider/);
 });
 
-test("router delegate hint (default): scout/answer -> one tagged message, merged with the skill hint; shadow sends nothing", async () => {
+test("router delegate hint (default): scout/answer -> 'strongly consider' note, skill part left out; shadow sends nothing", async () => {
   const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "hint" } });
   const r1 = await withFetch(() => userStart(h, "how many episodes per season, compare sources"), reply('{"skill":"web-research","delegate":"scout"}'));
-  assert.equal(r1.message.content, `${TAG} The skill "web-research" likely applies to this request: read /p/skills/web-research/SKILL.md before acting. ` +
-    "This looks like reading across several files, pages or sessions: a scout can do it and report the conclusion, keeping it out of your context.");
+  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider a ` +
+    "scout, so the reading stays out of your context; lookups that look like 1-2 calls often grow.");
   const r2 = await withFetch(() => userStart(h, "what does docs/a.md say about x"), reply('{"skill":"none","delegate":"answer"}'));
-  assert.match(r2.message.content, /an answer agent can read them/);
+  assert.match(r2.message.content, /Strongly consider an answer agent/);
+  const r3 = await withFetch(() => userStart(h, "compare three web sources"), reply('{"skill":"web-research","delegate":"none"}'));
+  assert.match(r3.message.content, /The skill "web-research" likely applies/, "skill hint as before when no delegation");
   assert.equal(await withFetch(() => userStart(h, "fix it"), reply('{"skill":"none","delegate":"none"}')), undefined);
   const s = await load(["skills-harness"], { env: { ROUTER_DELEGATE_MODE: "shadow" } });
   assert.equal(await withFetch(() => userStart(s, "where is x"), reply('{"skill":"none","delegate":"scout"}')), undefined);
   assert.equal(s.logsOf("skills-harness", "verdict")[0].delegateMode, "shadow");
   delete process.env.ROUTER_DELEGATE_MODE;
+});
+
+test("router: no delegate hint in plan mode (spawning is blocked there); back after plan mode off", async () => {
+  const h = await load(["skills-harness"]);
+  h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-on" } });
+  assert.equal(await withFetch(() => userStart(h, "where is x handled"), reply('{"skill":"none","delegate":"scout"}')), undefined);
+  await h.emit("agent_end", { messages: [] });
+  assert.equal(h.logsOf("skills-harness", "route")[0].hinted, false);
+  h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-off" } });
+  const r = await withFetch(() => userStart(h, "where is x handled"), reply('{"skill":"none","delegate":"scout"}'));
+  assert.match(r.message.content, /Strongly consider a scout/);
+});
+
+test("a run that got the delegate hint or spawned is verdict-delegated, not a skill miss", async () => {
+  const h = await load(["skills-harness"]);
+  await withFetch(() => userStart(h, "research x"), reply('{"skill":"web-research","delegate":"scout"}'));
+  await h.emit("agent_end", { messages: [] });
+  const s = await load(["skills-harness"], { env: { ROUTER_DELEGATE_MODE: "shadow" } });
+  await withFetch(() => userStart(s, "research y"), reply('{"skill":"web-research","delegate":"none"}'));
+  await s.toolCall("interactive_shell", { spawn: { agent: "scout", prompt: "b" } });
+  await s.emit("agent_end", { messages: [] });
+  delete process.env.ROUTER_DELEGATE_MODE;
+  assert.equal(h.logsOf("skills-harness", "verdict-delegated").length, 1);
+  assert.equal(s.logsOf("skills-harness", "verdict-delegated").length, 1);
+  assert.equal(h.logsOf("skills-harness", "verdict-missed").length + s.logsOf("skills-harness", "verdict-missed").length, 0);
 });
 
 test("router: delegate verdicts logged; route {said, did} at the run's end", async () => {

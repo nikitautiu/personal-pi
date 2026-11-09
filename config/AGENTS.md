@@ -65,8 +65,9 @@
 - `read` shows images downscaled. Use zoom_image (with a reason, and a region if you can) only for fine detail;
   for batches (video frames, screenshot series) make one contact sheet with magick/ffmpeg in `.agent/tmp/`.
 ## Spawned agents (interactive_shell spawn of pi)
-- Keep this conversation for decisions and edits; reading across several files, pages or sessions goes to `scout`
-  (or `answer` for named files): you keep the conclusion. A known target (1-3 calls) you do yourself.
+- Your context is the scarce resource: everything you read stays in it, slows every later turn, and is what gets
+  summarized away. Keep it for decisions and edits; reading across several files, pages or sessions goes to a
+  `scout` (or `answer` for named files), so only the conclusion lands here. A known target (1-3 calls) you do yourself.
 - The child knows only your brief, e.g. "Goal: why /login returns 500. Ruled out: DB. Unverified guess:
   session middleware - test it. Files: src/auth/. Done when: failing line + traceback." Wait for the report;
   don't redo its work.

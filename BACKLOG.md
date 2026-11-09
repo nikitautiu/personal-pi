@@ -61,6 +61,12 @@ Coding
 - YAML/TOML parse check in edit-harness/syntax (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
   Claude Code mechanism (it only relays IDE diagnostics); the syntax check is SWE-agent's measured idea for code. Trigger:
   a YAML/TOML file left unparseable by an edit, in >= 2 sessions.
+- **Scout/answer spawns in plan mode** (2026-11-09): pi-plan blocks interactive_shell, so the router's delegate hint
+  is off in plan mode, though planning is mostly reading. Allowing `spawn` of read-only types (scout, answer) in the
+  vendored pi-plan tool_call check is your call. Trigger: plan-mode runs with > 20K of reading output, >= 2.
+- **Advice-note sentence in AGENTS.md** (about 35 tokens): "notes from a reviewer model that judged your request before
+  you started: weigh them seriously; if you don't follow one, say why in one line". Trigger: the "strongly consider"
+  hint is declined again on research requests (sessionstats router said scout, did none, hinted), >= 2.
 - **First-class `delegate` tool** (instead of `interactive_shell` spawn with nested fields; Claude Code Agent,
   OpenCode/Qwen Code task tools). ~100+ schema tokens. Trigger: router or nudge hints shown and the model still
   researches in the main context, >= 3 runs (sessionstats router said -> did).
@@ -224,6 +230,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Router hint, second round (2026-11-09; the first "a scout can do it" was read and declined: "just 1-2 web_search
+  calls"): AGENTS.md says why context matters ("the scarce resource: everything you read stays in it, slows every
+  later turn, is what gets summarized away"), replacing the first delegation bullet (+~20 tokens); hint "strongly
+  consider a scout ... lookups that look like 1-2 calls often grow" (a directive was rejected by the user); skill part
+  dropped when delegating; no hint in plan mode; `verdict-delegated` instead of a skill miss.
 - JoJo post-mortem fixes (2026-11-09; the router said scout, the model researched page by page in the main
   context, ~40% of the growth was its own thinking: reconciling invented "memory" and counting by hand): router
   delegate verdict promoted to a hint (`ROUTER_DELEGATE_MODE`, default hint), router card names counts / lists /
