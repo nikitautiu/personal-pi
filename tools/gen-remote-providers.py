@@ -6,8 +6,8 @@ config/agents/models.json, into config/models.json.template and config/settings.
     tools/gen-remote-providers.py --check  exit 1 if out of date (unit test)
 
 Same rules as the local tiers (no preferential treatment): remote-256k = window 262,144 and the local-256k compaction
-point (~76%, capped at 160K, tools/gen-local-providers.py); remote-1m = the model's full window, compacting at ~76%
-(no cap: the cap is there for Tabby's cold re-read time). pi-remote picks remote-256k unless --1m.
+point (32K below the window, tools/gen-local-providers.py); remote-1m = the model's full window, same 32K headroom.
+pi-remote picks remote-256k unless --1m.
 Privacy: compat.openRouterRouting (ZDR endpoints only, no data collection, fp8 or better) is sent with every
 request; extensions/remote-guard forces the same block on anything bound for openrouter.ai (fail-closed).
 The key is read per request from ~/.config/llm-serve/openrouter.key (mode 600, never in this repo).
@@ -21,12 +21,11 @@ SETTINGS = os.path.join(ROOT, "config", "settings.json")
 BASE_URL = "https://openrouter.ai/api/v1"
 KEY_CMD = "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key"
 WINDOWS = {"remote-256k": 262_144, "remote-1m": None}   # None = the model's own window
-CAP = 160_000
+HEADROOM = 32_768   # = extensions/compaction-manager HEADROOM
 
 
-def compact_at(ctx, cap):
-    at = round(ctx * 0.763 / 1000) * 1000
-    return min(at, CAP) if cap else at
+def compact_at(ctx):
+    return max(ctx - HEADROOM, ctx // 2)
 
 
 def remote_presets():
@@ -58,7 +57,7 @@ def overrides(provs):
     for prov, p in provs.items():
         for m in p["models"]:
             ctx = m["contextWindow"]
-            o[f"{prov}/{m['id']}"] = {"reserveTokens": ctx - compact_at(ctx, ctx <= 262_144)}
+            o[f"{prov}/{m['id']}"] = {"reserveTokens": ctx - compact_at(ctx)}
     return o
 
 

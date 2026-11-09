@@ -1,7 +1,8 @@
 // compaction-manager: staged, idle-first context management for local tiers (backlog F4/B1/B6/H6); remote-* providers
 // get the same stubs, summary format, resume pointers and handoff notice (no idle pre-warm: that is Tabby-only).
 //
-// One rule for all tiers (window W from the model):  summary point S = min(0.76 W, 160K) (W > 256K: 0.76 W)
+// One rule for all tiers (window W from the model):  summary point S = W - HEADROOM (32K: the turn that crosses S
+//   = tool results + a reply up to 16K incl. 8K thinking, plus the summary request; same reserve in pi's settings)
 //   stage 1 (stub old tool outputs + old images, one batch, only if >= MIN_FREE tokens are freed):
 //       idle (>= IDLE_MS, Tabby queue empty) at >= 0.50 S   |  fallback while working at >= 0.70 S
 //   stage 2 (pi summary via ctx.compact, short structured snapshot):
@@ -22,7 +23,8 @@
 // Every action and skip is a harness-log entry (ext compaction-manager); the custom "compaction-manager" entries
 // stay as the persisted stub set.
 // Env: COMPACT_TEST_SCALE (1; e.g. 0.1 to test), COMPACT_IDLE_MS (300000), COMPACT_KEEP_TOOL (10),
-//      COMPACT_KEEP_IMG (2), COMPACT_MIN_FREE (20000), COMPACT_HANDOFF_AT (0.6), COMPACT_MANAGER_DISABLE=1.
+//      COMPACT_KEEP_IMG (2), COMPACT_MIN_FREE (20000), COMPACT_HANDOFF_AT (0.6), COMPACT_HEADROOM (32768),
+//      COMPACT_MANAGER_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -39,6 +41,7 @@ const KEEP_IMG = Number(process.env.COMPACT_KEEP_IMG ?? 2);
 const MIN_FREE = Number(process.env.COMPACT_MIN_FREE ?? 20000) * SCALE;
 const MANUAL_MIN_FREE = 2000 * SCALE;   // /compact-stub: any batch worth a cache break
 const HANDOFF_AT = Number(process.env.COMPACT_HANDOFF_AT ?? 0.6);
+const HEADROOM = Number(process.env.COMPACT_HEADROOM ?? 32768);
 const TAG = "compaction-manager";
 // Additions to the summarizer's own format (pi / pi-prefix-cache-compaction: Goal, Constraints & Preferences,
 // Progress, Key Decisions, Next Steps, Critical Context), so the idle path and pi's threshold path share one format.
@@ -95,8 +98,7 @@ export default function (pi: ExtensionAPI) {
 
   const points = (ctx: any) => {
     const W = Number(ctx?.model?.contextWindow ?? 131072);
-    // the 160K cap (Tabby's cold re-read time) holds up to 256K windows, so remote-256k = local-256k; remote-1m: 0.76 W
-    const S = (W <= 262144 ? Math.min(0.76 * W, 160000) : 0.76 * W) * SCALE;
+    const S = Math.max(W - HEADROOM, W / 2) * SCALE;   // W / 2: guard for windows below 64K
     return { S, stub: 0.7 * S, idleStub: 0.5 * S, idleSummary: 0.85 * S, handoff: HANDOFF_AT * S };
   };
   const usage = (ctx: any) => Number(ctx?.getContextUsage?.()?.tokens ?? 0);

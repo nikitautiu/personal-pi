@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load, TAG } from "../harness.mjs";
 
-// COMPACT_TEST_SCALE=0.1: summary point S = 0.1 * min(0.76 * 131072, 160K) ~ 9.96K; stage-1 stub at 0.7 S ~ 7K,
+// COMPACT_TEST_SCALE=0.1: summary point S = 0.1 * (131072 - 32768) ~ 9.8K; stage-1 stub at 0.7 S ~ 6.9K,
 // min freed 2K tokens. 15 tool outputs of ~500 tokens: the oldest 5 are stubbed, the last 10 kept.
 const ENV = { COMPACT_TEST_SCALE: "0.1" };
 function payload(n = 15) {
@@ -224,17 +224,17 @@ test("every compaction path gets the summary format (threshold, manual focus kep
 
 const REMOTE = (W) => ({ provider: W > 262144 ? "remote-1m" : "remote-256k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
 
-test("remote: same stubs as local at the same points; remote-256k = local-256k, remote-1m = 0.76 W", async () => {
+test("remote: same stubs as local at the same points; remote-256k = local-256k, remote-1m = W - 32K", async () => {
   const h = await load(["compaction-manager"], { env: ENV });
   const local = await load(["compaction-manager"], { env: ENV });
   const lctx = local.ctx({ model: { provider: "local-256k", id: "qwen3.8-27b", contextWindow: 262144 } });
   const rctx = h.ctx({ model: REMOTE(262144) });
-  h.usage = local.usage = 11300;                      // 0.7 * S, S = 0.1 * 160K = 16K
+  h.usage = local.usage = 16100;                      // just above 0.7 * S, S = 0.1 * (256K - 32K) ~ 22.9K
   const r = await h.payload(payload(), rctx), l = await local.payload(payload(), lctx);
   assert.deepEqual(r, l, "same transform as the local 256K tier");
   assert.ok(r.messages.some((m) => m.role === "tool" && m.content.startsWith(TAG)));
   const big = await load(["compaction-manager"], { env: ENV });
-  big.usage = 11300;                                  // far below 0.7 * 0.1 * 0.76 * 1M ~ 55.8K
+  big.usage = 16100;                                  // far below 0.7 * 0.1 * (1M - 32K) ~ 71K
   const p = payload();
   assert.equal(await big.payload(p, big.ctx({ model: REMOTE(1048576) })), p, "1M window: later point");
 });
@@ -242,7 +242,7 @@ test("remote: same stubs as local at the same points; remote-256k = local-256k, 
 test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown", async () => {
   const h = await load(["compaction-manager"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
   const ctx = h.ctx({ model: REMOTE(262144) });
-  h.usage = 11300;
+  h.usage = 16100;
   await h.payload(payload(), ctx);
   await h.emit("agent_settled", {}, ctx);
   await new Promise((r) => setTimeout(r, 20));

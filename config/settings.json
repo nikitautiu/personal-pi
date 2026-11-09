@@ -16,52 +16,52 @@
   "compaction": {
     "modelOverrides": {
       "local-128k-nothink/qwen3.8-27b": {
-        "reserveTokens": 31072
+        "reserveTokens": 32768
       },
       "local-64k/qwen3.8-27b": {
-        "reserveTokens": 15536
+        "reserveTokens": 32768
       },
       "local-80k/qwen3.8-27b": {
-        "reserveTokens": 18920
+        "reserveTokens": 32768
       },
       "local-96k/qwen3.8-27b": {
-        "reserveTokens": 23304
+        "reserveTokens": 32768
       },
       "local-112k/qwen3.8-27b": {
-        "reserveTokens": 26688
+        "reserveTokens": 32768
       },
       "local-128k/qwen3.8-27b": {
-        "reserveTokens": 31072
+        "reserveTokens": 32768
       },
       "local-144k/qwen3.8-27b": {
-        "reserveTokens": 34456
+        "reserveTokens": 32768
       },
       "local-160k/qwen3.8-27b": {
-        "reserveTokens": 38840
+        "reserveTokens": 32768
       },
       "local-176k/qwen3.8-27b": {
-        "reserveTokens": 42224
+        "reserveTokens": 32768
       },
       "local-192k/qwen3.8-27b": {
-        "reserveTokens": 46608
+        "reserveTokens": 32768
       },
       "local-208k/qwen3.8-27b": {
-        "reserveTokens": 52992
+        "reserveTokens": 32768
       },
       "local-224k/qwen3.8-27b": {
-        "reserveTokens": 69376
+        "reserveTokens": 32768
       },
       "local-240k/qwen3.8-27b": {
-        "reserveTokens": 85760
+        "reserveTokens": 32768
       },
       "local-256k/qwen3.8-27b": {
-        "reserveTokens": 102144
+        "reserveTokens": 32768
       },
       "remote-256k/deepseek/deepseek-v4.1-flash-1017": {
-        "reserveTokens": 102144
+        "reserveTokens": 32768
       },
       "remote-1m/deepseek/deepseek-v4.1-flash-1017": {
-        "reserveTokens": 248576
+        "reserveTokens": 32768
       }
     }
   },

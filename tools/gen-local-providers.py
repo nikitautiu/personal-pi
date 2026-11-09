@@ -7,18 +7,18 @@ Each provider is a copy of local-128k with its own context window, maxTokens and
 the one matching the running server (LLM_CTX in $XDG_RUNTIME_DIR/llm-serve.state). Other providers (local-128k-nothink, ...) are kept
 as they are. Run it on the desktop, then ./sync.sh to update config/.
 
-Compaction: at ~76% of the window (as before: 128K -> 100K, 192K -> 150K), capped at 160K because above that a cold
-re-read of the context gets close to pi's 5-minute request timeout (2026-11-05). claude-local uses the same rule.
+Compaction: 32K below the window (reserveTokens 32,768: the turn that crosses the point plus the summary request).
+No cap since 2026-11-09 (was ~76%, max 160K, for the cold re-read time near pi's 5-minute timeout: watch for it).
 """
 import copy, json, os, sys
 
 AGENT = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser("~/.pi/agent")
 SIZES = range(64, 257, 16)
-CAP = 160_000
+HEADROOM = 32_768   # = extensions/compaction-manager HEADROOM
 
 
 def compact_at(ctx):
-    return min(round(ctx * 0.763 / 1000) * 1000, CAP)
+    return max(ctx - HEADROOM, ctx // 2)
 
 
 def main():

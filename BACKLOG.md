@@ -163,6 +163,10 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Compaction point = window - 32K for every provider (2026-11-09, your call; was ~76%, max 160K). 32K = the turn
+  that crosses the point (tool results + reply up to 16K incl. 8K thinking) + the summary request. 64K now
+  compacts at 32K; 256K at 229K. Risk: the 160K cap was for cold re-reads near pi's 5-minute request timeout
+  (2026-11-05); watch for a timeout on a cold request above ~160K (after a server restart or a tier switch).
 - Turn cap for spawned children (2026-11-09, harness critic #14; Claude Code forks: `maxTurns: 200`): card field
   `maxTurns`, default `turns.default` 100 in models.json (texts there too); scout 30, answer 15, remote-worker 150,
   from past children (scout <= 12 turns, worker 27-93, remote-worker up to 102). Warn note at max-5, every tool call

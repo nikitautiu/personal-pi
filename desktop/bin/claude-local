@@ -5,9 +5,9 @@
 # Usage: claude-local [any claude args]
 set -euo pipefail
 CONF=$HOME/.config/llm-serve
-# CTX = Claude Code's context limit; it auto-compacts near it: ~76% of the server's window (LLM_CTX from
-# $XDG_RUNTIME_DIR/llm-serve.state, written by llm-serve.sh), capped at 160K (above that a cold re-read gets close to
-# the 5-min timeout, 2026-11-05). Same rule as the pi providers (pi-config/tools/gen-local-providers.py).
+# CTX = Claude Code's context limit = the server's window (LLM_CTX from $XDG_RUNTIME_DIR/llm-serve.state, written by
+# llm-serve.sh). Claude Code itself compacts at CTX - 16K (max output) - 13K ~ CTX - 29K: about the 32K headroom of the
+# pi providers (pi-config/tools/gen-local-providers.py). No 160K cap since 2026-11-09.
 STATE=${XDG_RUNTIME_DIR:-/run/user/$UID}/llm-serve.state
 if [ -z "$(systemctl --user list-units --state=active --no-legend --plain 'llm-serve@*' 2>/dev/null)" ] &&
    ! podman container exists llm-serve 2>/dev/null; then
@@ -21,8 +21,8 @@ if ! up; then
   up || { echo " timed out" >&2; exit 1; }; echo >&2
 fi
 LLM_CTX=; [ -f "$STATE" ] && . "$STATE"
-if [ -n "$LLM_CTX" ]; then CTX=$(( (LLM_CTX * 763 + 500000) / 1000000 * 1000 )); [ "$CTX" -gt 160000 ] && CTX=160000
-else CTX=100000; fi   # unknown/manual server: be conservative
+if [ -n "$LLM_CTX" ]; then CTX=$LLM_CTX
+else CTX=131072; fi   # unknown/manual server: be conservative
 export ANTHROPIC_BASE_URL=http://127.0.0.1:8181
 export ANTHROPIC_AUTH_TOKEN=$(sed -n 's/^api_key: *//p' "$CONF/api_tokens.yml")
 export ANTHROPIC_MODEL=qwen3.8-27b ANTHROPIC_DEFAULT_HAIKU_MODEL=qwen3.8-27b \

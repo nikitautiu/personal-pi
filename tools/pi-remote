@@ -4,8 +4,8 @@
     pi-remote [--preset deepseek] [--1m] [--no-think-cap] [--print-argv] [pi args...]
 
 --preset   a remote preset from config/agents/models.json (default: $PI_REMOTE_PRESET, else the first remote one)
---1m       provider remote-1m (the model's full window, compacts at ~76%) instead of remote-256k (= local-256k:
-           compacts at ~160K). Default: $PI_REMOTE_CTX (set for children of a --1m session), else 256k.
+--1m       provider remote-1m (the model's full window) instead of remote-256k (= local-256k); both compact
+           32K below the window. Default: $PI_REMOTE_CTX (set for children of a --1m session), else 256k.
 --no-think-cap  THINK_BUDGET_DISABLE=1: no 8K/4K thinking cap (the default cap is the same as local).
 Exports PI_SESSION_PRESET (spawned `model: inherit` types follow it) and PI_REMOTE_CTX. The key is read per
 request from ~/.config/llm-serve/openrouter.key (models.json apiKey command); providers come from
