@@ -16,10 +16,19 @@ test("6 turns without an edit -> one tagged checkpoint note, no exit cue (logged
   const h = await load(["nudges-harness"]);
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
-  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue.`);
+  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue. ` +
+    `If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.equal(h.logsOf("nudges-harness", "note").length, 1);
   assert.equal(note(await readTurn(h, 1, "x")), "", "only once until an edit");
+});
+
+test("in a spawned child the checkpoint note has no scout pointer (children can't spawn)", async () => {
+  const h = await load(["nudges-harness"], { env: { PI_SPAWNED: "1" } });
+  let last;
+  for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `c${t}-`);
+  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue.`);
+  delete process.env.PI_SPAWNED;
 });
 
 test("regression: parallel reads count once per turn (2 turns x 6 reads: no checkpoint)", async () => {

@@ -14,9 +14,12 @@
 //    skill, SKILL_JUDGE_MODE=shadow (default): only logged (at the run's end `verdict-followed` / `verdict-missed`
 //    = did the model read it on its own). hint: a tagged message after the prompt points at the file. off: no
 //    router call at all (the counter stays).
-//    delegate: always shadow (2026-11-09: promote to a hint after a test or two). At the run's end
+//    delegate, ROUTER_DELEGATE_MODE=hint (default since 2026-11-09, after the JoJo session: the router said scout,
+//    the model researched page by page in the main context): a tagged message suggests the helper when the verdict
+//    is scout/answer (one message together with the skill hint). shadow: only logged. At the run's end
 //    `route {said, did}`: did = the spawns the model started in that run (`scout`, `fork:worker`, ...; "none").
-// Env: SKILLS_DISABLE=1 (alias SKILL_JUDGE_DISABLE) (everything), SKILL_JUDGE_MODE=shadow|hint|off.
+// Env: SKILLS_DISABLE=1 (alias SKILL_JUDGE_DISABLE) (everything), SKILL_JUDGE_MODE=shadow|hint|off (off = no router
+// call), ROUTER_DELEGATE_MODE=hint|shadow.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -44,6 +47,7 @@ export function judgeInput(skills: SkillInfo[], loaded: Set<string>, prompt: str
 export default function (pi: ExtensionAPI) {
   if (disabled("SKILLS", "SKILL_JUDGE")) return;
   const mode = (process.env.SKILL_JUDGE_MODE ?? "shadow").toLowerCase();
+  const delegateMode = (process.env.ROUTER_DELEGATE_MODE ?? "hint").toLowerCase();
   const spawned = process.env.PI_SPAWNED === "1";
   let skills: SkillInfo[] = [];         // advertised in this session's prompt
   let known = new Set<string>(PKG_SKILLS());   // pi's skills for this session (incl. hidden) + the package's
@@ -94,12 +98,17 @@ export default function (pi: ExtensionAPI) {
     const del = r.ok ? String(r.json?.delegate ?? "none") : "error";
     routed = DELEGATES.has(del) || del === "error" ? del : `invalid:${del}`;
     LOG(pi, "skills-harness", "verdict", { skill: skill ? skill.name : pick === "none" || pick === "error" ? pick : `invalid:${pick}`,
-      delegate: routed, ms: r.ms, mode });
-    if (!skill) return;
-    pending = skill.name;
-    if (mode !== "hint") return;
-    return { message: { customType: "skill-judge", display: true,
-      content: `${HT(ctx)} The skill "${skill.name}" likely applies to this request: read ${skill.filePath} before acting.` } };
+      delegate: routed, ms: r.ms, mode, delegateMode });
+    if (skill) pending = skill.name;
+    const parts: string[] = [];
+    if (skill && mode === "hint") parts.push(`The skill "${skill.name}" likely applies to this request: read ${skill.filePath} before acting.`);
+    if (delegateMode === "hint" && (routed === "scout" || routed === "answer")) {
+      parts.push(routed === "scout"
+        ? "This looks like reading across several files, pages or sessions: a scout can do it and report the conclusion, keeping it out of your context."
+        : "This looks like one question about named files: an answer agent can read them and report, keeping them out of your context.");
+    }
+    if (!parts.length) return;
+    return { message: { customType: "skill-judge", display: true, content: `${HT(ctx)} ${parts.join(" ")}` } };
   });
 
   pi.on("agent_end", async () => {

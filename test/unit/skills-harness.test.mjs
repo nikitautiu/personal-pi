@@ -108,10 +108,24 @@ test("judge skipped: spawned children, remote sessions log an error, all skills 
   assert.match(h2.logsOf("side-call", "call")[0].error, /local provider/);
 });
 
-test("router: delegate verdict logged (shadow only, never a message); route {said, did} at the run's end", async () => {
+test("router delegate hint (default): scout/answer -> one tagged message, merged with the skill hint; shadow sends nothing", async () => {
   const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "hint" } });
+  const r1 = await withFetch(() => userStart(h, "how many episodes per season, compare sources"), reply('{"skill":"web-research","delegate":"scout"}'));
+  assert.equal(r1.message.content, `${TAG} The skill "web-research" likely applies to this request: read /p/skills/web-research/SKILL.md before acting. ` +
+    "This looks like reading across several files, pages or sessions: a scout can do it and report the conclusion, keeping it out of your context.");
+  const r2 = await withFetch(() => userStart(h, "what does docs/a.md say about x"), reply('{"skill":"none","delegate":"answer"}'));
+  assert.match(r2.message.content, /an answer agent can read them/);
+  assert.equal(await withFetch(() => userStart(h, "fix it"), reply('{"skill":"none","delegate":"none"}')), undefined);
+  const s = await load(["skills-harness"], { env: { ROUTER_DELEGATE_MODE: "shadow" } });
+  assert.equal(await withFetch(() => userStart(s, "where is x"), reply('{"skill":"none","delegate":"scout"}')), undefined);
+  assert.equal(s.logsOf("skills-harness", "verdict")[0].delegateMode, "shadow");
+  delete process.env.ROUTER_DELEGATE_MODE;
+});
+
+test("router: delegate verdicts logged; route {said, did} at the run's end", async () => {
+  const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "hint", ROUTER_DELEGATE_MODE: "shadow" } });
   const r = await withFetch(() => userStart(h, "where is retry handled across the code?"), reply('{"skill":"none","delegate":"scout"}'));
-  assert.equal(r, undefined, "a delegate verdict alone sends nothing, even in hint mode");
+  assert.equal(r, undefined, "shadow: a delegate verdict alone sends nothing");
   await h.toolCall("interactive_shell", { spawn: { agent: "scout", prompt: "Goal: ..." }, mode: "dispatch" });
   await h.toolCall("interactive_shell", { spawn: { agent: "worker", mode: "fork", prompt: "x" } });
   await h.emit("agent_end", { messages: [] });
@@ -124,6 +138,7 @@ test("router: delegate verdict logged (shadow only, never a message); route {sai
   assert.deepEqual(h.logsOf("skills-harness", "verdict").map((l) => l.delegate), ["scout", "none", "invalid:general", "none"]);
   assert.deepEqual(h.logsOf("skills-harness", "route").map((l) => `${l.said}->${l.did}`),
     ["scout->scout,fork:worker", "none->none", "invalid:general->none", "none->none"]);
+  delete process.env.ROUTER_DELEGATE_MODE;
 });
 
 test("router runs with every skill loaded or none advertised (delegation is still judged)", async () => {

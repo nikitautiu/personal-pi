@@ -2,7 +2,9 @@
 // 1) checkpoint: N TURNS in a row without an edit/write tool call (Qwen Code's exploration budget). Turns, not calls:
 //    pi runs a turn's tool calls in parallel. Bash never resets it: guessing which commands "modify" from the first
 //    word (the old READONLY_BASH) counted curl/grep pipelines as edits, so the note never fired in a 168-call loop.
-//    The note asks for the current step and continues: no "report now" (that read as an exit cue).
+//    The note asks for the current step and continues: no "report now" (that read as an exit cue). In the main
+//    session it also points at a scout for reading that spreads over files/pages (2026-11-09, JoJo post-mortem:
+//    a web lookup grew page by page in the main context); spawned children can't spawn, so not there.
 // 2) already verified: the same passing check re-run with no edit since. Here any bash that is neither a check nor
 //    git inspection counts as a possible edit (sed -i, scripts): a false "verified" is worse than a missing one.
 //    "No tests ran" output (empty selector) is never a pass.
@@ -19,6 +21,7 @@ const NO_TESTS = /\bno tests ran\b|\bcollected 0 items\b|\brunning 0 tests\b|\bR
 
 export default function (pi: ExtensionAPI) {
   if (disabled("NUDGES")) return;
+  const SPAWNED = process.env.PI_SPAWNED === "1";
   let quiet = 0, noted = false, gitStreak = 0, edits = 0, turn = 0, countedTurn = -1;
   const passed = new Map<string, number>(); // check command -> edit counter when it passed
   pi.on("session_start", async () => { quiet = 0; noted = false; gitStreak = 0; edits = 0; passed.clear(); });
@@ -37,7 +40,8 @@ export default function (pi: ExtensionAPI) {
       if (quiet >= EXPLORE && !noted) {
         noted = true;
         notes.push(`${HT(ctx)} ${quiet} turns without an edit. In one line: your current step and its done-when; ` +
-          `then continue.`);
+          `then continue.` + (SPAWNED ? "" : ` If the rest is more reading across files or pages, hand it to a scout ` +
+          `with what you found and ruled out.`));
       }
     }
     if (gitInspect) {

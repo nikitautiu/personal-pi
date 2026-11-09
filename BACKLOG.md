@@ -29,10 +29,10 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
-- [ ] **Router: promote delegate to a hint** after one or two test sessions (user 2026-11-09): when it says
-      scout/answer, one tagged line after the prompt ("this looks like a lookup across files: a scout keeps it
-      out of your context"). Live check 2026-11-09: 8/9 synthetic prompts right (missed: "what did we decide last
-      week" -> recall skill, delegate none), ~0.3 s, ~350 prompt tokens.
+- [ ] **Saved web pages lose their tables** (JoJo post-mortem 2026-11-09): the saved Wikipedia episode list has
+      every season heading with nothing under it (`/tmp/pi-web/en.wikipedia.org-wiki-List-of-JoJo-...md`), so the
+      answer agent and a full read found no counts and the run went on for 4 more fetches. Find where tables are lost
+      (pi-web-access extraction / Readability / markdown conversion) and keep them as markdown tables.
 
 ## Ideas to pick up (designed, not approved)
 - **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
@@ -61,6 +61,9 @@ Coding
 - YAML/TOML parse check in edit-harness/syntax (PyYAML, tomllib; only if the file parsed before the edit; no INI). Not a
   Claude Code mechanism (it only relays IDE diagnostics); the syntax check is SWE-agent's measured idea for code. Trigger:
   a YAML/TOML file left unparseable by an edit, in >= 2 sessions.
+- **First-class `delegate` tool** (instead of `interactive_shell` spawn with nested fields; Claude Code Agent,
+  OpenCode/Qwen Code task tools). ~100+ schema tokens. Trigger: router or nudge hints shown and the model still
+  researches in the main context, >= 3 runs (sessionstats router said -> did).
 - B35 "I'll do X next" with no tool call, treated as unfinished. Trigger: >= 3 such final turns in unfinished tasks.
 - B17 a question gets an assessment, not an edit. Trigger: >= 2 unrequested edits after a question.
 - N-L3-4 note to use rg/read instead of bash cat/head/sed for project files. Trigger: >= 5 such reads in one session.
@@ -221,6 +224,13 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- JoJo post-mortem fixes (2026-11-09; the router said scout, the model researched page by page in the main
+  context, ~40% of the growth was its own thinking: reconciling invented "memory" and counting by hand): router
+  delegate verdict promoted to a hint (`ROUTER_DELEGATE_MODE`, default hint), router card names counts / lists /
+  comparisons / current status across pages; AGENTS.md top rule: "the source wins over your recall" and
+  arithmetic/counting/date math via `python3 -c`; delegation bullets trimmed (AGENTS.md net -74 chars); the
+  edit-free checkpoint note points at a scout in the main session. Dropped: a question-type delegation rule in
+  AGENTS.md (too specific; lives on the router card).
 - Skills `debug` and `verify` (2026-11-09; +~90 always-on tokens): debug = reproduce, locate (scout for the reading),
   <= 3 hypotheses, fix, prove with the repro; verify = run the changed path through its real entry point (absorbs
   B7 run-app recipes). verify on worker/remote-worker cards. Router live: picks them for "test fails, no idea why"
