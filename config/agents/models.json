@@ -4,6 +4,15 @@
     "local": 2,
     "remote": 2
   },
+  "turns": {
+    "_doc": "maxTurns for spawned children (card field maxTurns overrides default; 0 = no cap). A turn = one model response plus its tool calls. Counted in the brief's run only (a user takeover is not capped). At max - warn_before the child gets the warn note; from max on every tool call is blocked with the stop note; after grace more turns it is aborted and its last answer is written as the report. Defaults from past children (2026-11-09): scout <= 12 turns, worker 27-93, remote-worker up to 102.",
+    "default": 100,
+    "warn_before": 5,
+    "grace": 2,
+    "warn": "{left} turns left of your {max}: finish the current step, then write your report (what is done, what is open) as your final reply.",
+    "stop": "Turn limit reached ({max}): no more tool calls. Write your report now as your final reply: what is done, what is open, what the parent should do next.",
+    "report_note": "(stopped at the turn limit of {max}; the report below is the child's last answer)"
+  },
   "routing": {
     "_doc": "OpenRouter provider routing sent with every remote request (gen-remote-providers.py puts it in the providers; extensions/remote-guard forces it on anything bound for openrouter.ai, with zdr: true and data_collection: deny always on top).",
     "zdr": true,

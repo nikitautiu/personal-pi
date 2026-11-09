@@ -17,12 +17,15 @@
 //   its first lines and then the path (last: the notice shows only the last few lines) are printed at exit.
 //   Not after the user typed into it (an attached takeover keeps running).
 // - its first request is logged (first-request: input, cacheRead, forked) to see warm vs cold forks.
+// - turn cap (card maxTurns, else models.json turns.default; a turn = one model response + its tool calls), brief's
+//   run only: a warn note at max - warn_before, every tool call blocked from max on, aborted after `grace` more
+//   turns; the last answer is still written as the report, with a note on top. Logged: max-turns-warn/-stop/-abort.
 // Env: SPAWN_GUARD_DISABLE=1, PI_AGENTS_DIR (tests).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir } from "../_lib/harness.ts";
-import { agentModels, agentsByName, fill, liveChildren, spawnedDir, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, fill, liveChildren, maxTurnsOf, spawnedDir, toolAllowed } from "../_lib/agents.ts";
 
 const DEFAULT_TYPE = "worker";
 const PI_CMD = /(^|[\s;&|/(])pi(-child|-local|-agent)?(\s|$)/;
@@ -36,6 +39,9 @@ export default function (pi: ExtensionAPI) {
   const spawned = process.env.PI_SPAWNED === "1";
   const forked = spawned && process.env.PI_FORKED === "1";
   const nudged = new Set<string>();
+  const TT = agentModels().turns ?? {};
+  const maxTurns = spawned ? maxTurnsOf(agentsByName().get(process.env.PI_AGENT_TYPE || DEFAULT_TYPE)) : 0;
+  let turns = 0, runs = 0, capped = false;
 
   // The session's model -> env for children (interactive-shell spawns inherit process.env): a `model: inherit` type
   // started from a remote session runs on the same remote preset and window (tools/pi-agent, tools/pi-remote).
@@ -53,6 +59,9 @@ export default function (pi: ExtensionAPI) {
     const block = (kind: string, data: Record<string, unknown>, text: string) =>
       (LOG(pi, "spawn-guard", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
 
+    if (spawned && maxTurns && turns >= maxTurns && runs === 1) {
+      return block("max-turns-stop", { turns, max: maxTurns, tool: event.toolName }, fill(TT.stop ?? "Turn limit reached ({max}).", { max: maxTurns }));
+    }
     if (forked && event.toolName !== "interactive_shell") {
       const me = agentsByName().get(String(process.env.PI_AGENT_TYPE ?? ""));
       if (me && !toolAllowed(me, event.toolName)) {
@@ -117,8 +126,23 @@ export default function (pi: ExtensionAPI) {
   if (!spawned) return;
 
   // ---- in a spawned child -----------------------------------------------------------------------------------
-  let runs = 0, report = "", logged = false;
+  let report = "", logged = false;
   pi.on("before_agent_start", async (event: any) => { if (event?.messageType === "user") runs++; });
+  pi.on("turn_end", async (event: any, ctx: any) => {
+    if (!maxTurns || runs !== 1) return;
+    turns++;
+    const warnAt = maxTurns - Number(TT.warn_before ?? 5);
+    if (turns === warnAt && warnAt > 0) {
+      LOG(pi, "spawn-guard", "max-turns-warn", { turns, max: maxTurns });
+      return { entries: [...(event.entries ?? []), { type: "custom_message", customType: "spawn-guard", display: true,
+        content: `${HT(ctx)} ${fill(TT.warn ?? "{left} turns left.", { left: maxTurns - turns, max: maxTurns })}` }] };
+    }
+    if (turns >= maxTurns + Number(TT.grace ?? 2) && (event.toolResults?.length ?? 0) > 0 && !capped) {
+      capped = true;
+      LOG(pi, "spawn-guard", "max-turns-abort", { turns, max: maxTurns });
+      ctx.abort?.();
+    }
+  });
   pi.on("message_end", async (event: any) => {
     const u = event?.message?.role === "assistant" ? event.message.usage : null;
     if (logged || !u) return;
@@ -126,11 +150,12 @@ export default function (pi: ExtensionAPI) {
     LOG(pi, "spawn-guard", "first-request", { input: u.input ?? 0, cacheRead: u.cacheRead ?? 0, forked, type: process.env.PI_AGENT_TYPE });
   });
   pi.on("agent_settled", async (event: any, ctx: any) => {
-    if (report || event?.aborted || runs !== 1) return;   // only the brief's run; a user takeover keeps the session
+    if (report || (event?.aborted && !capped) || runs !== 1) return;   // only the brief's run; a user takeover keeps the session
     const branch: any[] = ctx.sessionManager?.getBranch?.() ?? [];
     const last = [...branch].reverse().map((e) => (e?.type === "message" ? e.message : null))
       .find((m) => m?.role === "assistant" && textOf(m).trim());
-    const text = textOf(last).trim() || "(no final answer)";
+    let text = textOf(last).trim() || "(no final answer)";
+    if (maxTurns && turns >= maxTurns) text = `${fill(TT.report_note ?? "(stopped at the turn limit of {max})", { max: maxTurns })}\n\n${text}`;
     try {
       const dir = join(ensureAgentDir(ctx.cwd), "reports");
       mkdirSync(dir, { recursive: true });

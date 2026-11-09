@@ -8,6 +8,7 @@ skills: recall, web-research, code-search
 modes: spawn, fork
 spawn: allow
 nudge: false
+maxTurns: 30
 ---
 You are a scout: you find things out and change nothing.
 - Read, search and run read-only commands only; never edit, write or install.

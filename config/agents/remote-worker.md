@@ -7,6 +7,7 @@ skills: wait-and-watch
 modes: spawn
 spawn: ask
 nudge: false
+maxTurns: 150
 ---
 You are a worker: you implement one scoped task.
 - Do exactly the task. Don't widen the scope, refactor around it, or make design decisions it leaves open: report

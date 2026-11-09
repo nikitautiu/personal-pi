@@ -14,6 +14,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       the session notes of 2026-11-05).
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
+- **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
+  not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal first: count
+  `length` stops with / without a recovery compaction in sessionstats. Trigger: >= 3 unrecovered cuts.
 - **Secret scan of outgoing remote payloads** (mask or block before a request leaves for OpenRouter). Trigger: a key,
   token or password seen in a remote session's payload (ZDR + workspace guardrail are the protection until then).
 - **Remote thinking cap as a hard token budget**: OpenRouter turns `reasoning.max_tokens` into an effort level for
@@ -160,6 +163,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Turn cap for spawned children (2026-11-09, harness critic #14; Claude Code forks: `maxTurns: 200`): card field
+  `maxTurns`, default `turns.default` 100 in models.json (texts there too); scout 30, answer 15, remote-worker 150,
+  from past children (scout <= 12 turns, worker 27-93, remote-worker up to 102). Warn note at max-5, every tool call
+  blocked from max, abort after 2 more turns, report marked "stopped at the turn limit". Brief's run only.
+  Watch: `spawn-guard:max-turns-*` logs.
 - Remote models via OpenRouter (2026-11-08): providers `remote-256k` (= local-256k compaction) / `remote-1m`
   (`tools/gen-remote-providers.py`), preset `deepseek` (V4.1 Flash 1017; your choice: one model, no EU-only),
   `tools/pi-remote` (`--1m`, `--no-think-cap`), cards `remote` / `remote-worker` (always ask), `remote-guard` (ZDR

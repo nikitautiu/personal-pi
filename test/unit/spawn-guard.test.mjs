@@ -168,3 +168,57 @@ test("remote cards and inherit-types under a remote parent count against the rem
   assert.match(f.reason, /to deepseek \(remote\)/, "remote fork note names the preset");
   delete process.env.PI_SESSION_PRESET;
 });
+
+test("maxTurns: card value parsed, default from models.json, 0 = no cap", async () => {
+  const { parseAgent, maxTurnsOf } = await import("../../extensions/_lib/agents.ts");
+  const card = (front) => parseAgent(`---\nname: t\ndescription: t\n${front}\n---\nbody\n`);
+  assert.equal(maxTurnsOf(card("maxTurns: 12")), 12);
+  assert.equal(maxTurnsOf(card("")), 100);
+  assert.equal(maxTurnsOf(card("maxTurns: 0")), 0);
+  assert.equal(maxTurnsOf(card("maxTurns: lots")), 100, "junk falls back to the default");
+});
+
+test("in a spawned child: warn at max-5, tools blocked from max on, abort after grace; report says so", async () => {
+  const dir = tmpdir("agents-");
+  fs.copyFileSync(path.join(import.meta.dirname, "../../config/agents/models.json"), path.join(dir, "models.json"));
+  fs.writeFileSync(path.join(dir, "capped.md"), "---\nname: capped\ndescription: t\nmaxTurns: 8\n---\nbody\n");
+  process.env.PI_AGENTS_DIR = dir;
+  try {
+    const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1", PI_AGENT_TYPE: "capped" } });
+    let aborted = 0, shut = 0;
+    const ctx = h.ctx({ abort: () => { aborted++; }, shutdown: () => { shut++; } });
+    await h.emit("before_agent_start", { messageType: "user" }, ctx);
+    const turn = () => h.turnEnd({ message: { role: "assistant", content: [] }, toolResults: [{}], outcome: "completed" }, ctx);
+    for (let i = 1; i <= 2; i++) assert.equal((await turn()).entries.length, 0);
+    const w = await turn();                                         // turn 3 = 8 - 5
+    assert.match(w.entries[0].content, /5 turns left of your 8/);
+    assert.equal(w.continue, false, "the note rides on the natural continuation");
+    assert.equal((await h.toolCall("read", { path: "a" }, ctx)).block, undefined);
+    for (let i = 4; i <= 8; i++) await turn();
+    const b = await h.toolCall("read", { path: "a" }, ctx);
+    assert.equal(b.block, true);
+    assert.match(b.reason, /Turn limit reached \(8\).*Write your report now/);
+    await turn(); assert.equal(aborted, 0, "turn 9: still within grace");
+    await turn(); assert.equal(aborted, 1, "turn 10 = 8 + grace 2: aborted");
+    h.entries.push({ type: "message", message: { role: "assistant", content: [{ type: "text", text: "Done: a\nOpen: b" }] } });
+    await h.emit("agent_settled", { aborted: true }, ctx);
+    const report = fs.readFileSync(path.join(h.cwd, ".agent/reports", `${h.sessionId}.md`), "utf8");
+    assert.match(report, /^\(stopped at the turn limit of 8;.*\n\nDone: a\nOpen: b\n$/);
+    assert.equal(shut, 1);
+    assert.deepEqual(h.logsOf("spawn-guard").map((l) => l.kind).filter((k) => k.startsWith("max-turns")),
+      ["max-turns-warn", "max-turns-stop", "max-turns-abort"]);
+  } finally { delete process.env.PI_AGENTS_DIR; delete process.env.PI_SPAWNED; delete process.env.PI_AGENT_TYPE; }
+});
+
+test("in a spawned child: no turn cap after a user takeover (second run), and a normal abort writes no report", async () => {
+  const h = await load(["spawn-guard"], { env: { PI_SPAWNED: "1", PI_AGENT_TYPE: "answer" } });
+  let shut = 0;
+  const ctx = h.ctx({ shutdown: () => { shut++; } });
+  await h.emit("before_agent_start", { messageType: "user" }, ctx);
+  await h.emit("agent_settled", { aborted: true }, ctx);
+  assert.equal(shut, 0, "aborted by the user: no report, no exit");
+  await h.emit("before_agent_start", { messageType: "user" }, ctx);
+  for (let i = 0; i < 20; i++) await h.turnEnd({ message: { role: "assistant", content: [] }, toolResults: [{}], outcome: "completed" }, ctx);
+  assert.equal((await h.toolCall("read", { path: "a" }, ctx)).block, undefined);
+  delete process.env.PI_SPAWNED; delete process.env.PI_AGENT_TYPE;
+});

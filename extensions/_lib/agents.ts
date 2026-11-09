@@ -9,6 +9,7 @@ export interface AgentType {
   name: string; description: string; model: string; effort: string; location: string;
   tools: string[] | null; disallowedTools: string[]; skills: string[] | null; isolation: string | null;
   modes: string[]; spawn: string; nudge: boolean; body: string; systemPrompt: string; agentsMd: boolean;
+  maxTurns: number | null;   // null = models.json turns.default; 0 = no cap
 }
 
 export const AGENTS_DIR = (): string =>
@@ -26,7 +27,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   if (end < 0) return null;
   const meta: Record<string, any> = {
     model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
-    modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true,
+    modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true, maxTurns: null,
   };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");
@@ -35,6 +36,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
     meta[k] = LIST.has(k) ? v.split(",").map((x) => x.trim()).filter(Boolean) : v === "true" ? true : v === "false" ? false : v;
   }
   if (!meta.name) return null;
+  if (meta.maxTurns !== null) meta.maxTurns = Number.isInteger(Number(meta.maxTurns)) && Number(meta.maxTurns) >= 0 ? Number(meta.maxTurns) : null;
   meta.location = meta.model === "inherit" ? "local" : String(presets[meta.model]?.location ?? "remote");
   if (meta.location !== "local") meta.spawn = "ask";
   meta.body = text.slice(end + 5).trim();
@@ -53,6 +55,12 @@ export function agentsByName(dir = AGENTS_DIR()): Map<string, AgentType> {
     }
   } catch {}
   return out;
+}
+
+/** Turn cap for a type: the card's maxTurns, else models.json turns.default (100); 0 = none. */
+export function maxTurnsOf(a: AgentType | undefined, cfg: any = agentModels()): number {
+  const v = a?.maxTurns ?? Number(cfg.turns?.default ?? 100);
+  return Number.isFinite(v) && v > 0 ? v : 0;
 }
 
 /** Is `tool` allowed for this type (Claude semantics: disallowedTools first, then the tools allowlist)? */

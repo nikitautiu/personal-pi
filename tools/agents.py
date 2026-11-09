@@ -1,7 +1,7 @@
 """Agent types for spawned pi helpers: config/agents/<name>.md (frontmatter + role prompt) and models.json.
 
 Frontmatter follows Claude Code's agent fields where one exists (name, description, model, effort, tools,
-disallowedTools, skills, isolation) plus ours (modes, spawn, nudge, systemPrompt: append|replace, agentsMd: true|false;
+disallowedTools, skills, isolation, maxTurns) plus ours (modes, spawn, nudge, systemPrompt: append|replace, agentsMd: true|false;
 replace or agentsMd false = a lean type: minimal prompt, spawn only). Flat `key: value` lines (no YAML library),
 lists comma-separated. `model` names a preset in models.json (location; remote: provider) or `inherit`.
 Shared by tools/pi-agent (launcher) and tools/gen-agents.py (generated config); extensions/_lib/agents.ts reads
@@ -14,7 +14,7 @@ AGENTS = os.environ.get("PI_AGENTS_DIR") or os.path.join(ROOT, "config", "agents
 LIST_FIELDS = {"tools", "disallowedTools", "skills", "modes"}
 DEFAULTS = {"model": "inherit", "effort": "inherit", "tools": None, "disallowedTools": [], "skills": None,
             "isolation": None, "modes": ["spawn", "fork"], "spawn": "allow", "nudge": False,
-            "systemPrompt": "append", "agentsMd": True}
+            "systemPrompt": "append", "agentsMd": True, "maxTurns": None}
 EFFORTS = {"off", "low", "medium", "high", "inherit"}
 KNOWN = set(DEFAULTS) | {"name", "description"}
 
@@ -64,6 +64,10 @@ def parse(path, presets=None):
     meta["lean"] = meta["systemPrompt"] == "replace" or meta["agentsMd"] is False
     if meta["lean"] and "fork" in meta["modes"]:
         raise ValueError(f"{path}: a lean type (systemPrompt replace / agentsMd false) can't fork: a fork keeps the parent's prompt")
+    if meta["maxTurns"] is not None:
+        if not str(meta["maxTurns"]).isdigit():
+            raise ValueError(f"{path}: maxTurns must be a whole number (0 = no cap)")
+        meta["maxTurns"] = int(meta["maxTurns"])
     if meta["spawn"] not in ("allow", "ask"):
         raise ValueError(f"{path}: spawn must be allow or ask")
     meta["location"] = presets.get(meta["model"], {}).get("location", "local") if meta["model"] != "inherit" else "local"
