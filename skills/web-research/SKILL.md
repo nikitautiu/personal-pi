@@ -33,9 +33,12 @@ Each rule below fixes a failure seen in real sessions.
 ## Judge
 - Two signals are independent only if they come from different origins. The same image, text or ID on two sites
   that copy each other is one signal.
+- Before the answer, write notes to `.agent/tmp/notes-<topic>.md`: one line per fact with its source
+  (`SC = 48 episodes - en.wikipedia.org/wiki/... (episode table)`), then one line on whether the sources agree.
+  Write the answer from the notes only; what is not in the notes is not in the answer.
 - A count, date or name in your answer carries its source (URL or page title). Two independent sources agree:
-  say so. Only one: write "(single source)" next to it. A news headline or a search snippet is not a source for
-  a number: open the page.
+  say so. Only one: write "(single source)" next to it. From memory: "(from memory, unverified)". A news
+  headline or a search snippet is not a source for a number: open the page.
 - Say how sure you are and why; "not found" is a valid answer.
 
 ## When it isn't working
