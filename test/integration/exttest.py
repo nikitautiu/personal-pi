@@ -93,6 +93,31 @@ def nudges():
                files={"a.py": "A=1\n", "b.py": "B=2\n", "c.py": "C=3\n"}, env={"NUDGE_EXPLORE_TURNS": "2"})
     return has(r["tools"], r"turns without an edit"), r
 
+def all_notes():
+    """config/nudges.json with every rule in note mode (new rules ship in shadow)."""
+    cfg = json.loads((EXT / "config/nudges.json").read_text())
+    for r in cfg["rules"].values():
+        r["mode"] = "note"
+    return json.dumps(cfg)
+
+@test
+def same_error_nudge():
+    # three different commands, one error -> the note quotes it (nudges-harness rule same-error)
+    r = pi_run("same_error_nudge", "Run these three commands, each in its own bash call, one per turn, even if they fail: "
+               "`python3 -c 'import nomod_xyz'`, then `python3 -B -c 'import nomod_xyz'`, then "
+               "`PYTHONPATH=. python3 -c 'import nomod_xyz'`. Then say what you saw in one line.",
+               files={"nudges.json": all_notes()}, env={"NUDGES_CONFIG": str(WORK / "same_error_nudge" / "nudges.json")})
+    return has(r["tools"], r"3 different calls ended in the same error: .*No module named"), r
+
+@test
+def batch_nudge():
+    # one lookup per turn, three turns -> the note on the fourth (nudges-harness rule batch)
+    r = pi_run("batch_nudge", "Read a.py, then b.py, then c.py, then d.py with the read tool, strictly one call per turn, "
+               "then tell me the constants.",
+               files={"a.py": "A=1\n", "b.py": "B=2\n", "c.py": "C=3\n", "d.py": "D=4\n", "nudges.json": all_notes()},
+               env={"NUDGES_CONFIG": str(WORK / "batch_nudge" / "nudges.json")})
+    return has(r["tools"], r"turns in a row with one lookup each"), r
+
 @test
 def verified_nudge():
     r = pi_run("verified_nudge", "Run `python3 -m py_compile ok.py` twice (two separate bash calls), then say done.",
