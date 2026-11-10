@@ -30,6 +30,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
 - [x] **Harness round 3** (2026-11-10). Report in Done below. Merged to main the same day; run stubs removed, `batch` widened to bash lookups.
+- [ ] **Verbatim pre-check before the grounding judge** (approved 2026-11-10): numbers and names of the answer that
+      appear as plain strings in the run's tool results need no judge; only the missing ones go to it as evidence.
+      Detail: handoff file, section 6 item 5. Also watch for over-hedging after `ungrounded-claim` notes.
 - [ ] **Harder benchmark tasks** (user 2026-11-10): the current ones are easy and noisy (the same JoJo question:
       126 s and 364 s). Add multi-file changes in a real-sized codebase, a debugging task with a misleading first
       clue, research that must reconcile conflicting sources; score the content of answers, not only a final line.
