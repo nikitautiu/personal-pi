@@ -1,11 +1,9 @@
-"""Which settings a store may have, and their types. A settings file can carry anything (old exports are full of
-junk keys); only what is listed here reaches the rest of the code."""
+"""Which settings reach the rest of the code. A settings file can carry anything (old exports are full of junk
+keys, and newer files carry settings an older build must not half-understand); only fields this build reads pass."""
+from .fields import FIELDS
+from .version import SUPPORTED_FORMAT
 
-KNOWN = {
-    "store_name": str,
-    "currency": str,
-    "free_shipping_over": float,
-}
+KNOWN = {f.name: f.kind for f in FIELDS if f.since <= SUPPORTED_FORMAT}
 
 
 def coerce(raw):
