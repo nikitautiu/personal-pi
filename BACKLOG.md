@@ -34,9 +34,10 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       "Verbatim pre-check" after ~30 judged answers. Skip when "all found + judge flag" stays 0 or the flags there
       are ones you disagree with; leave it in shadow (or set `off`) when the judge catches wrong-relation claims
       there. Also still open: over-hedging after `ungrounded-claim` notes (no note delivered yet, 2026-11-10).
-- [ ] **Harder benchmark tasks** (user 2026-11-10): the current ones are easy and noisy (the same JoJo question:
-      126 s and 364 s). Add multi-file changes in a real-sized codebase, a debugging task with a misleading first
-      clue, research that must reconcile conflicting sources; score the content of answers, not only a final line.
+- [ ] **Harder benchmark: the arms** (tasks built 2026-11-10, `--tasks hard`): medium vs high thinking, delegate
+      hint on vs off, the shadow rules as notes, then one extension or rule off per arm (ablation). Same server
+      session, read totals. Still missing from the task set: a research task on the live web with two sources that
+      disagree (the offline `conflict` task covers the reconciling, not the searching).
 - [ ] **New nudge rules: shadow -> note** (`config/nudges.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.

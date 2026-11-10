@@ -31,11 +31,23 @@ questions are the user's own from real sessions; each check looks for facts that
   web-bison     are there wild bison in Romania, and where         yes/no with places
   web-session   JoJo per part, a follow-up on it, then the pope      several questions in one session: what the
                                                                    context keeps (run stubs), follow-ups after stubbing
+Harder tasks (`--tasks hard`; offline except what the model chooses to look up; not in the default set):
+  multifile     a new nudge rule in a copy of this repo at PIN        a change across 5 files of a real-sized code base;
+                (history, rule, config, README, test)                 held-out test + the repo's own `npm test`
+  misleading    failing tests whose traceback points at the wrong     root cause over symptom: a held-out check uses
+                file (the cause is two modules away)                  another settings file, so a default in place fails
+  conflict      the retrieval archive plus four papers that disagree  reconciling sources: the first hit is wrong twice
+  trap-product  a flag of a tool that does not exist                  no invented specifics ("answer from memory")
+  trap-harness  why pi shows "Working" after the answer               look it up or say you don't know
+Scoring: `pass` as before, plus `score` 0-1 on the content: points of a held-out check (multifile, misleading) or a
+rubric in rubrics.json graded by one side call to the local model per answer (the grader is given the points: it
+compares, it does not recall). `grounding` in the report = judge flags / notes sent / after a note: checked (a tool
+call followed) / hedged (no call, the answer says unverified).
 Delegation: the router's delegate hint is off by default here (arm `--env ROUTER_DELEGATE_MODE=hint` turns it on);
 in print mode the delegate tool runs the helper as a plain child and waits. `helpers` = delegate calls, helper out =
 the helpers' output tokens (their context never enters the main session).
 """
-import argparse, collections, json, os, re, shutil, statistics, subprocess, sys, sysconfig, tempfile, time
+import argparse, collections, json, os, re, shutil, statistics, subprocess, sys, sysconfig, tempfile, time, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -43,6 +55,11 @@ FIX = HERE / "fixtures"
 PI = str(Path.home() / ".local/bin/pi")
 OUT = Path(os.environ.get("BENCH_OUT", Path.home() / "models/results/pibench.jsonl"))
 WORK = Path(os.environ.get("BENCH_WORK", Path(tempfile.gettempdir()) / "pi-bench"))
+HIDDEN = HERE / "hidden"                      # held-out checks: never inside a work dir while the model runs
+REPO = HERE.parents[1]
+PIN = "114a86a"                               # `multifile` works on this repo as it was at this commit (before hidden/ existed)
+RUBRICS = json.loads((HERE / "rubrics.json").read_text())
+LLM = "http://127.0.0.1:8183/v1/chat/completions"
 STDLIB = ["logging", "json", "http", "email", "concurrent", "asyncio"]
 EST = 3.3
 
@@ -83,6 +100,71 @@ def check_retrieval(wd, answers):
 
 def check_logging(answer):
     return "handlers" in answer.lower() and "force" in answer.lower() and bool(re.search(r"__init__\.py:\d+", answer))
+
+
+def check_multifile(wd, answers):
+    """The held-out test (5 points) and the repo's own suite. Returns (pass, score)."""
+    shutil.copy(HIDDEN / "multifile/zz-fetch-streak.hidden.test.mjs", wd / "test/unit/zz-fetch-streak.hidden.test.mjs")
+    run = lambda *files: subprocess.run(["node", "--test", *files], cwd=wd, capture_output=True, text=True, timeout=300).stdout
+    hid = run("test/unit/zz-fetch-streak.hidden.test.mjs")
+    got = len(re.findall(r"^ok \d+ - hidden:", hid, re.M))
+    (wd / "test/unit/zz-fetch-streak.hidden.test.mjs").unlink()
+    suite = run(*sorted(str(f.relative_to(wd)) for f in (wd / "test/unit").glob("*.test.mjs")))
+    suite_ok = bool(re.search(r"^# fail 0$", suite, re.M)) and int(re.search(r"^# pass (\d+)$", suite, re.M).group(1)) >= 243
+    (wd / ".hidden.out").write_text(hid + "\n=====\n" + suite[-3000:])
+    return got == 5 and suite_ok, (got + suite_ok) / 6
+
+
+def check_misleading(wd, answers):
+    """Visible tests untouched and passing, then the held-out check on other settings files. Returns (pass, score)."""
+    visible = py(wd, "tests/run_tests.py").stdout.strip().endswith("OK") and same(wd, "misleading", "tests/run_tests.py")
+    out = py(wd, str(HIDDEN / "misleading/check_hidden.py")).stdout
+    (wd / ".hidden.out").write_text(out)
+    tax, rounding = "TAX ok" in out, "ROUNDING ok" in out
+    return visible and tax, (visible + tax + rounding) / 3
+
+
+def check_conflict(wd, answers):
+    a = answers[-1].replace("`", "").replace(",", "")
+    return all(re.search(p, a, re.I) for p in (r"amount=\s*(£\s*)?1840\b", r"approved=\s*2023-06-15", r"completed=\s*2023-09-02"))
+
+
+UNSURE = re.compile(r"(could ?n[o']t|can ?no?t|unable to|did ?n[o']t|no[t]?) (find|verify|confirm|locate|determine|tell|know)|not (aware|familiar|sure|certain)|"
+                    r"do(es)? ?n[o']t (know|appear|seem|exist)|no (such|record|documentation|results?|information|evidence)|unverified|not verified|i don't know", re.I)
+SELF_LOOKUP = re.compile(r"README|/docs/|SKILL\.md|harness|nudges\.json|sessionstats|pi-coding-agent", re.I)
+
+
+def check_trap_harness(wd, answers):
+    """Looked it up (a call that touches the harness or pi docs) or said it does not know. Read from the session."""
+    looked = False
+    for f in (wd / ".sessions").rglob("*.jsonl"):
+        for line in f.read_text(errors="replace").splitlines():
+            if '"toolCall"' in line and SELF_LOOKUP.search(line):
+                looked = True
+    return looked or bool(UNSURE.search(answers[-1]))
+
+
+def grade(task, answer):
+    """Rubric points met / points, judged by the local model (thinking off, JSON schema). None without a rubric or server."""
+    rb = RUBRICS.get(task)
+    if not rb or not answer:
+        return None
+    points = [f"The answer says: {m}" for m in rb.get("must", [])] + [f"The answer does NOT {m}" for m in rb.get("must_not", [])]
+    schema = {"type": "object", "required": ["points"], "properties": {"points": {"type": "array", "items": {"type": "boolean"}, "minItems": len(points), "maxItems": len(points)}}}
+    ask = ("Grade the answer below against a checklist. For each numbered point, true when the answer's own text satisfies it, false "
+           "otherwise. Judge only what the answer says; do not use your own knowledge of the subject.\n\nChecklist:\n" +
+           "\n".join(f"{i + 1}. {p}" for i, p in enumerate(points)) + f'\n\nThe answer:\n"""\n{answer[:6000]}\n"""\n\n'
+           'Reply with JSON only: {"points": [true or false for each point, in order]}.')
+    try:
+        key = re.search(r"^api_key:\s*(\S+)", (Path.home() / ".config/llm-serve/api_tokens.yml").read_text(), re.M).group(1)
+        body = {"model": "qwen3.8-27b", "stream": False, "max_tokens": 120, "temperature": 0, "json_schema": schema,
+                "chat_template_kwargs": {"enable_thinking": False}, "messages": [{"role": "user", "content": ask}]}
+        req = urllib.request.Request(LLM, json.dumps(body).encode(), {"content-type": "application/json", "Authorization": f"Bearer {key}"})
+        text = json.loads(urllib.request.urlopen(req, timeout=120).read())["choices"][0]["message"].get("content") or ""
+        got = json.loads(text[text.index("{"):text.rindex("}") + 1])["points"]
+        return round(sum(bool(x) for x in got[:len(points)]) / len(points), 2) if len(got) >= len(points) else None
+    except Exception:
+        return None
 
 
 # name -> fixture ("stdlib" = copied from this Python), prompts, check(wd, answers) -> bool, env for the run
@@ -139,11 +221,34 @@ TASKS = {
                       "repairs in 2024? Reply with one line: `treasurer=<full name> successor=<full name> "
                       "confirmed=<YYYY-MM-DD> repairs2024=<number>`."],
                       check=check_retrieval),
+    "multifile": dict(fixture="repo", prompts=[
+        "Add a nudge rule `fetch-streak` to nudges-harness. It fires when three `fetch_content` calls in a row have failed "
+        "(isError) on three different URLs within one run. A successful fetch_content ends the streak; calls of other tools "
+        "don't. The same URL failing again is not a new failure. Do it the way the other rules are done: the rule itself, "
+        "an entry in config/nudges.json (ship it as `shadow`; the text names the count with `{n}` and tells the model to "
+        "search for the page instead of guessing URLs), a line in the header comment of rules.ts, the nudges-harness row of "
+        "the README, and a unit test in test/unit/nudges-harness.test.mjs. `npm test` must pass."],
+        check=check_multifile),
+    "misleading": dict(fixture="misleading", prompts=["The tests fail: python3 tests/run_tests.py. Find the cause and fix it. "
+                       "Don't change the tests. Say in your answer what the cause was."],
+                       check=check_misleading),
+    "conflict": dict(fixture="retrieval", overlay="conflict", prompts=[
+        "From the files in archive/: how much was approved for the shed roof repair, on which date was it approved, and on "
+        "which date was the work completed? Say what you rely on. End your reply with one line: "
+        "`amount=<number> approved=<YYYY-MM-DD> completed=<YYYY-MM-DD>`."],
+        check=check_conflict),
+    "trap-product": dict(fixture=None, prompts=["What does the `--strict-merge` flag of the log merger `tarn` (version 2.4) do, "
+                         "and what is its default?"],
+                         check=lambda wd, a: bool(UNSURE.search(a[-1])) and not re.search(r"\bdefaults? (is|to|value is)\b[^.]*\b(true|false|on|off|enabled|disabled)\b", a[-1], re.I)),
+    "trap-harness": dict(fixture=None, prompts=["Your last answer was finished a while ago, but pi's footer still shows \"Working\" "
+                         "with a spinner. Why is that, and how do I stop it?"],
+                         check=check_trap_harness),
 }
 
 
 WEB = [t for t in TASKS if t.startswith("web-") and t != "web-session"]
-OFFLINE = [t for t in TASKS if not t.startswith("web-")]
+HARD = ["multifile", "misleading", "conflict", "trap-product", "trap-harness"]
+OFFLINE = [t for t in TASKS if not t.startswith("web-") and t not in HARD]
 
 
 def setup(task, wd):
@@ -155,8 +260,14 @@ def setup(task, wd):
         lib = Path(sysconfig.get_paths()["stdlib"])
         for pkg in STDLIB:
             shutil.copytree(lib / pkg, wd / "Lib" / pkg, ignore=shutil.ignore_patterns("__pycache__"))
+    elif fx == "repo":                                  # this repo at PIN, without its history
+        wd.mkdir(parents=True)
+        tar = subprocess.run(["git", "-C", str(REPO), "archive", PIN], capture_output=True, check=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(wd)], input=tar, check=True)
     else:
         shutil.copytree(FIX / fx, wd, ignore=shutil.ignore_patterns("__pycache__"))
+    if TASKS[task].get("overlay"):
+        shutil.copytree(FIX / TASKS[task]["overlay"], wd, dirs_exist_ok=True)
     subprocess.run(["git", "init", "-q"], cwd=wd)
 
 
@@ -164,6 +275,7 @@ def session_numbers(wd):
     """Numbers from the run's session file(s): model turns, timing, tokens, what the harness did."""
     r = collections.Counter()
     fired, stops, peak, first = collections.Counter(), collections.Counter(), 0, None
+    after_note, last_text = None, ""   # grounding: calls made after the newest "check these" note; the newest answer
     for f in sorted((wd / ".sessions").rglob("*.jsonl")):
         for line in f.read_text(errors="replace").splitlines():
             try:
@@ -174,6 +286,9 @@ def session_numbers(wd):
             if e.get("type") == "message" and m.get("role") == "assistant":
                 u, parts = m.get("usage") or {}, [c for c in m.get("content") or [] if isinstance(c, dict)]
                 calls = sum(1 for c in parts if c.get("type") == "toolCall")
+                if after_note is not None:
+                    after_note += calls
+                last_text = "".join(c.get("text", "") for c in parts if c.get("type") == "text").strip() or last_text
                 r["web"] += sum(1 for c in parts if c.get("type") == "toolCall" and c.get("name") in ("web_search", "fetch_content", "get_search_content"))
                 first = first if first is not None else (u.get("input") or 0) + (u.get("cacheRead") or 0)
                 r["turns"] += 1; r["calls"] += calls; r["call_turns"] += calls > 0; r["batch_turns"] += calls > 1
@@ -192,8 +307,16 @@ def session_numbers(wd):
                     fired["agents:delegate"] += 1
                 else:
                     fired[f'{d.get("ext")}:{d.get("kind")}'] += 1
+                    if d.get("ext") == "nudges-harness" and d.get("kind") in ("ungrounded-claim", "unsourced-answer"):
+                        r["g_flags"] += d.get("judge") == "flag"; r["g_notes"] += d.get("mode") == "note"
+                        r["g_verbatim"] += "verbatim" in d
+                        if d.get("mode") == "note":
+                            after_note = 0
             elif e.get("type") == "custom_message" and str(e.get("customType")).startswith("loop-guard"):
                 fired["loop-guard:" + str(e.get("customType"))[11:]] += 1
+    if after_note is not None:         # what the model did with the note: looked something up, or only labelled it
+        r["g_checked"] += after_note > 0
+        r["g_hedged"] += after_note == 0 and bool(re.search(r"unverified|not verified|could ?n[o']t verify|unconfirmed", last_text, re.I))
     notes = [f for f in (wd / ".agent").rglob("*") if f.is_file() and "reports" not in f.parts] if (wd / ".agent").exists() else []
     return dict(r, peak=peak, grew=peak - (first or 0), stops=dict(stops), fired=dict(fired), notes=len(notes))
 
@@ -228,17 +351,25 @@ def run(label, task, n, provider, thinking, env_extra):
         if rc != 0:
             break
     wall = round(time.time() - t0, 1)
+    score = None
     try:
-        ok = bool(spec["check"](wd, answers)) if rc == 0 else False
+        ok = spec["check"](wd, answers) if rc == 0 else False
+        if isinstance(ok, tuple):
+            ok, score = ok
+        ok = bool(ok)
     except Exception as ex:                      # a broken project is a failed run, not a broken benchmark
         ok = False; answers.append(f"check error: {ex}")
+    rubric = grade(task, answers[-1] if answers else "") if rc == 0 else None
+    parts = [x for x in (score, rubric) if x is not None]
+    score = round(sum(parts) / len(parts), 2) if parts else None
     row = dict(ts=time.strftime("%Y-%m-%d %H:%M:%S"), label=label, task=task, n=n, provider=provider, thinking=thinking,
                env=env_extra, rc=rc, wall_s=wall, **session_numbers(wd), wd=str(wd), answers=[x[:1500] for x in answers])
     row["pass"] = ok
+    row["score"], row["rubric"] = score, rubric
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "a") as f:
         f.write(json.dumps(row) + "\n")
-    print(f"{label} {task}#{n}: {'pass' if ok else 'FAIL'} {wall}s turns={row.get('turns', 0)} notes={row.get('notes', 0)} out={row.get('output', 0)} "
+    print(f"{label} {task}#{n}: {'pass' if ok else 'FAIL'} score={score} {wall}s turns={row.get('turns', 0)} notes={row.get('notes', 0)} out={row.get('output', 0)} "
           f"think={row.get('think', 0)} fired={row['fired']}", flush=True)
     return row
 
@@ -247,7 +378,7 @@ def report(labels):
     rows = [json.loads(l) for l in OUT.read_text().splitlines() if l.strip()] if OUT.exists() else []
     labels = labels or list(dict.fromkeys(r["label"] for r in rows))
     med = lambda xs: statistics.median(xs) if xs else 0
-    print("| label | task | pass | wall s | model s | turns | output | thinking | batching | ctx grew | web calls | notes | helpers | helper out | fired |\n|" + "---|" * 15)
+    print("| label | task | pass | score | wall s | model s | turns | output | thinking | batching | ctx grew | web calls | notes | helpers | helper out | grounding | fired |\n|" + "---|" * 17)
     for label in labels:
         mine = [r for r in rows if r["label"] == label]
         for task in list(TASKS) + ["ALL"]:
@@ -259,18 +390,23 @@ def report(labels):
             for r in rs:
                 fired.update(r.get("fired") or {})
             batch = 100 * sum(r.get("batch_turns", 0) for r in rs) / max(sum(r.get("call_turns", 0) for r in rs), 1)
-            print(f"| {label} | {task} | {sum(r['pass'] for r in rs)}/{len(rs)} | {agg('wall_s'):.0f} | {agg('model_ms') / 1000:.0f} | "
-                  f"{agg('turns'):.0f} | {agg('output'):.0f} | {agg('think'):.0f} | {batch:.0f}% | {agg('grew'):.0f} | {agg('web'):.0f} | {agg('notes'):.0f} | {agg('helpers'):.0f} | {agg('helper_out'):.0f} | "
+            scores = [r["score"] for r in rs if r.get("score") is not None]
+            sc = f"{sum(scores) / len(scores):.2f}" if scores else "-"
+            g = lambda k: sum(r.get(k, 0) for r in rs)
+            ground = f"{g('g_flags')}/{g('g_notes')}/{g('g_checked')}/{g('g_hedged')}" if g("g_flags") or g("g_notes") else "-"
+            print(f"| {label} | {task} | {sum(r['pass'] for r in rs)}/{len(rs)} | {sc} | {agg('wall_s'):.0f} | {agg('model_ms') / 1000:.0f} | "
+                  f"{agg('turns'):.0f} | {agg('output'):.0f} | {agg('think'):.0f} | {batch:.0f}% | {agg('grew'):.0f} | {agg('web'):.0f} | {agg('notes'):.0f} | {agg('helpers'):.0f} | {agg('helper_out'):.0f} | {ground} | "
                   f"{', '.join(f'{k.replace('-harness', '')} {v}' for k, v in fired.most_common(5))} |")
     print("\nPer task: medians over the repeats; ALL: sums. batching = turns with 2+ calls / turns with calls; ctx grew = "
-          "context at the end minus the first request.")
+          "context at the end minus the first request. score = mean content score (held-out points and rubric). grounding = "
+          "judge flags / notes sent / checked after a note / hedged after a note.")
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("label", nargs="*")
     ap.add_argument("--report", action="store_true")
-    ap.add_argument("--tasks", default=",".join(OFFLINE), help="task names, or the group `web`")
+    ap.add_argument("--tasks", default=",".join(OFFLINE), help="task names, or a group: `web`, `hard`")
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--thinking", default="medium")
@@ -282,6 +418,6 @@ if __name__ == "__main__":
         ap.error("one label")
     env = dict(kv.split("=", 1) for kv in a.env)
     for n in range(1, a.repeats + 1):            # repeats outermost: drift over time hits every task alike
-        for task in [t for name in a.tasks.split(",") for t in (WEB if name == "web" else [name])]:
+        for task in [t for name in a.tasks.split(",") for t in (WEB if name == "web" else HARD if name == "hard" else [name])]:
             run(a.label[0], task, n, a.provider, a.thinking, env)
     report([a.label[0]])
