@@ -76,6 +76,8 @@ LONG = [Q_LOGGING,
 
 
 def py(wd, *args):
+    for d in list(Path(wd).rglob("__pycache__")):    # a stale .pyc (same size, same second) would hide an edit
+        shutil.rmtree(d, ignore_errors=True)
     return subprocess.run([sys.executable, "-I", "-B", *args], cwd=wd, capture_output=True, text=True, timeout=60)
 
 
