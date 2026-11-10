@@ -44,7 +44,7 @@ const NO_TESTS = /\bno tests ran\b|\bcollected 0 items\b|\brunning 0 tests\b|\bR
 const LOOKUP = new Set(["read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content"]);
 const SOURCE = new Set(["read", "web_search", "fetch_content", "get_search_content"]);
 const SPECIFIC = /\d|[A-Z][a-z]+ [A-Z][a-z]+/;      // a number, or something shaped like a name
-const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)} [...]` : t}\n"""`;
+const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)}\n[shortened here by the harness: the text continues]` : t}\n"""`;
 const pattern = (hist: Call[], n: number) => hist.slice(-n).map((x) => `- ${x.short}`).join("\n");
 // A lookup: a read/search tool, or a bash command that only lists, searches or prints files. pi has no grep/find/ls
 // tool active and tells the model to use bash for them, so a third of all bash calls are lookups (2026-11-10).
@@ -131,7 +131,7 @@ export function makeRules(): Rule[] {
     },
     { id: "ungrounded-claim",
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
-      end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 2000)}` } : null),
+      end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 8000)}` } : null),
     },
     { id: "brief-check",
       brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),

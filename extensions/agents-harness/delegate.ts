@@ -29,7 +29,9 @@ import { agentsByName, spawnable } from "../_lib/agents.ts";
 // the helper's last output line; its PTY wraps at 120 columns, so the path may continue on the next line(s)
 const REPORT_RE = /REPORT \((\d+) lines\): ((?:\S|\n(?=\S))+?\.md)/;
 const reportPath = (output: string): string => (REPORT_RE.exec(output)?.[2] ?? "").replace(/\n/g, "");
-const MAX_LINES = 40, MAX_CHARS = 2400;
+// a scout's report is <= 25 lines by its card, but the lines are long: two real ones were 2.6K and 3.4K chars and
+// got cut at the old 2.4K, so the model read the report file after all (2026-11-10)
+const MAX_LINES = 60, MAX_CHARS = 6000;
 const FALLBACK_MS = Number(process.env.DELEGATE_FALLBACK_MS ?? 3000);
 const textOf = (r: any): string => (r?.content ?? []).map((c: any) => c?.text ?? "").join("\n");
 

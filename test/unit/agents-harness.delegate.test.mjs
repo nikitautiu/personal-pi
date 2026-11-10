@@ -101,7 +101,7 @@ test("a long report is cut to its first part with the path; a session without a 
   const file = finish(h, "calm-reef", Array.from({ length: 90 }, (_, i) => `line ${i + 1}`).join("\n"));
   const c = h.sent[0].m.content;
   assert.match(c, new RegExp(`first part of its 90-line report \\(the rest: ${file.replace(/[.\\/]/g, "\\$&")}\\):\\nline 1\\n`));
-  assert.ok(c.includes("line 40") && !c.includes("line 41"));
+  assert.ok(c.includes("line 60") && !c.includes("line 61"));
   h.bus.emit("interactive-shell:transfer", { sessionId: "npm-build", exitCode: 0, completionOutput: { lines: ["built in 3s"], totalLines: 1 } });
   assert.equal(h.sent.length, 1);
   h.bus.emit("interactive-shell:transfer", { sessionId: "calm-reef", exitCode: 1, completionReason: "auto-close-quiet", completionOutput: { lines: ["Working"], totalLines: 1 } });

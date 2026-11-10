@@ -334,3 +334,21 @@ test("batch counts bash lookups (grep, ls, cat ...): pi has no such tools, the m
   await t2("ls"); await t2("make test"); await t2("ls");
   assert.equal(kinds(g).filter((k) => k.startsWith("batch")).length, 0, "writing, running and mixed turns are not lookups");
 });
+
+test("regression: a judge at the run's end never turns pi's working indicator on (it stayed on: 'Working' on an idle session)", async () => {
+  const h = await load(["nudges-harness"], allNotes());
+  await h.toolResult("fetch_content", { url: "https://x.example/a" }, "John Oliver voices Zazu.");
+  h.entries.push({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "John Oliver voices Zazu." }] } });
+  const ui = { working: [], widgets: [], setWorkingMessage: (t) => ui.working.push(t), setWorkingVisible: (v) => ui.working.push(v),
+               setWidget: (id, v) => ui.widgets.push(v ? "on" : "off"), notify() {} };
+  const ctx = h.ctx({ hasUI: true, ui, isIdle: () => false });
+  await withJudge(h, verdict(true), async () => { for (const f of h.hs("agent_before_settle")) await f({ type: "agent_before_settle", entries: [] }, ctx); });
+  assert.deepEqual(ui.working, [], "the working indicator is not touched");
+  assert.deepEqual([ui.widgets[0], ui.widgets.at(-1)], ["on", "off"], "a widget shows the wait and is removed");
+  const long = "x ".repeat(3000) + "The last sentence names 1999.";
+  let seen = "";
+  const g = await load(["nudges-harness"], allNotes());
+  await g.toolResult("read", { path: "a.md" }, "x");
+  await withJudge(g, async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); }, () => settle(g, long));
+  assert.ok(seen.includes("The last sentence names 1999."), "a 6K answer reaches the judge whole");
+});

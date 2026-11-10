@@ -42,7 +42,7 @@ export default function (pi: ExtensionAPI) {
   const reset = () => { rules = makeRules(); hist = []; fired = new Map(); noted = new Map(); };
 
   /** A rule fired: apply mode, cap and judge, log it; returns the note's text when the model should see it. */
-  async function decide(id: string, values: Values | null | undefined, ctx: any, tool?: string): Promise<string | null> {
+  async function decide(id: string, values: Values | null | undefined, ctx: any, tool?: string, atEnd = false): Promise<string | null> {
     const c = cfg.rules?.[id];
     if (!values || !c || c.mode === "off") return null;
     const n = (fired.get(id) ?? 0) + 1;
@@ -51,7 +51,7 @@ export default function (pi: ExtensionAPI) {
     const log: Values = { n, ...(tool ? { tool } : {}) };
     const j = c.judge;
     if (j?.card && j.mode !== "off" && how !== "capped" && typeof values.evidence === "string") {
-      const v = await judge(pi, ctx, j.card, values.evidence, { timeoutMs: j.timeoutMs });
+      const v = await judge(pi, ctx, j.card, values.evidence, { timeoutMs: j.timeoutMs, widget: atEnd });
       log.judge = v ? (v.ok ? "ok" : "flag") : "none";
       if (v) { log.ms = v.ms; if (!v.ok) log.reason = v.reason; }
       if (j.mode === "gate" && how === "note") {
@@ -103,7 +103,7 @@ export default function (pi: ExtensionAPI) {
     const notes: string[] = [];
     for (const rule of rules) {
       if (!rule.end) continue;
-      const note = await decide(rule.id, rule.end({ answer: textOf(last), user }), ctx);
+      const note = await decide(rule.id, rule.end({ answer: textOf(last), user }), ctx, undefined, true);
       if (note) notes.push(note);
     }
     if (!notes.length) return;

@@ -51,13 +51,16 @@ export function parseJson(text: string): any | undefined {
 }
 
 const SPIN = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
-/** Shown while a side call runs; returns the function that removes it. No UI (tests, -p): no-op. */
-export function indicator(ctx: any, label: string, preview = ""): () => void {
+/** Shown while a side call runs; returns the function that removes it. No UI (tests, -p): no-op.
+ *  `widget`: never pi's working indicator. A call made while the run is ending (agent_before_settle) must not turn
+ *  that indicator on: pi has finished with it, nothing turns it off again, and "Working" keeps spinning on an idle
+ *  session (seen 2026-11-10 after every run that ended with the grounding judge). */
+export function indicator(ctx: any, label: string, preview = "", widget = false): () => void {
   const ui = ctx?.hasUI === false ? undefined : ctx?.ui;
   const p = preview.replace(/\s+/g, " ").trim();
   const text = `${label}${p ? `  › ${p.length > 70 ? p.slice(0, 70) + "…" : p}` : ""}`;
   const running = typeof ctx?.isIdle === "function" ? !ctx.isIdle() : true;
-  if (running && typeof ui?.setWorkingMessage === "function" && typeof ui?.setWorkingVisible === "function") {
+  if (!widget && running && typeof ui?.setWorkingMessage === "function" && typeof ui?.setWorkingVisible === "function") {
     try { ui.setWorkingMessage(text); ui.setWorkingVisible(true); } catch {}
     return () => { try { ui.setWorkingMessage(); } catch {} };
   }
@@ -94,7 +97,7 @@ export interface SideResult {
 }
 
 export async function sideCall(pi: any, ctx: any, cardName: string, input: string,
-  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; label?: string; preview?: string; fallbackLean?: boolean; schema?: any } = {}): Promise<SideResult> {
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; label?: string; preview?: string; fallbackLean?: boolean; schema?: any; widget?: boolean } = {}): Promise<SideResult> {
   const t0 = Date.now();
   const done = (r: Omit<SideResult, "ms">, mode: string): SideResult => {
     const out = { ...r, ms: Date.now() - t0 };
@@ -114,7 +117,7 @@ export async function sideCall(pi: any, ctx: any, cardName: string, input: strin
   }
   const base = String(ctx.model.baseUrl ?? "http://127.0.0.1:8183/v1").replace(/\/$/, "");
   const key = apiKey();
-  const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview);
+  const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview, opts.widget);
   try {
     const r = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
