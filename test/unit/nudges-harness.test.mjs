@@ -322,3 +322,15 @@ test("stuck rules: the judge only annotates (shadow); the mechanical note still 
   assert.match(seen, /The same 2 calls, three times over:\n- bash make build -> ERROR error: undefined symbol foo\n- bash nm lib\.a \| grep foo -> /);
   assert.deepEqual(logOf(h, "cycle"), ["note/ok"]);
 });
+
+test("batch counts bash lookups (grep, ls, cat ...): pi has no such tools, the model uses bash for them", async () => {
+  const h = await load(["nudges-harness"], allNotes());
+  const turn = async (command) => { await h.emit("turn_start"); return h.toolResult("bash", { command }, "out"); };
+  await turn("grep -rn TIMEOUT services/ 2>/dev/null | head"); await turn("cd src && ls -la"); await turn("cat services/auth/config.py");
+  assert.match(note(await turn("find . -name '*.py' | wc -l")), /3 turns in a row with one lookup each/);
+  const g = await load(["nudges-harness"], allNotes());
+  const t2 = async (command) => { await g.emit("turn_start"); return g.toolResult("bash", { command }, "out"); };
+  await t2("grep -c x a.txt > counts.txt"); await t2("python3 run.py"); await t2("cat a.txt >> b.txt"); await t2("ls");
+  await t2("ls"); await t2("make test"); await t2("ls");
+  assert.equal(kinds(g).filter((k) => k.startsWith("batch")).length, 0, "writing, running and mixed turns are not lookups");
+});

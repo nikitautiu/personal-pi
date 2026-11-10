@@ -46,6 +46,11 @@ const SOURCE = new Set(["read", "web_search", "fetch_content", "get_search_conte
 const SPECIFIC = /\d|[A-Z][a-z]+ [A-Z][a-z]+/;      // a number, or something shaped like a name
 const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)} [...]` : t}\n"""`;
 const pattern = (hist: Call[], n: number) => hist.slice(-n).map((x) => `- ${x.short}`).join("\n");
+// A lookup: a read/search tool, or a bash command that only lists, searches or prints files. pi has no grep/find/ls
+// tool active and tells the model to use bash for them, so a third of all bash calls are lookups (2026-11-10).
+const BASH_LOOKUP = /^(cd [^;&|]+(&&|;)\s*)?(rg|grep|egrep|ls|find|cat|head|tail|wc|tree|stat)\b/;
+const isLookup = (c: Call) => LOOKUP.has(c.tool) ||
+  (c.tool === "bash" && BASH_LOOKUP.test(c.cmd) && !/(^|[^0-9&])>{1,2}\s*[^&\s]/.test(c.cmd.replace(/2>\s*\/dev\/null|2>&1/g, "")));
 const isEdit = (c: Call) => c.tool === "edit" || c.tool === "write";
 const gitInspect = (c: Call) => c.tool === "bash" && /^git (status|diff|log|show)\b/.test(c.cmd);
 const isCheck = (c: Call) => c.tool === "bash" && CHECK.test(c.cmd);
@@ -108,12 +113,12 @@ export function makeRules(): Rule[] {
       let fire = false;
       if (c.first) {
         // only on a further lookup: a note about lookups on a write's result comes too late (seen live 2026-11-10)
-        fire = LOOKUP.has(c.tool) && turns.length >= 3 && turns.slice(-3).every((t) => t.n === 1 && t.lookup);
+        fire = isLookup(c) && turns.length >= 3 && turns.slice(-3).every((t) => t.n === 1 && t.lookup);
         if (fire) turns.length = 0;
         turns.push({ n: 0, lookup: true });
       }
       const cur = turns.at(-1);
-      if (cur) { cur.n++; cur.lookup &&= LOOKUP.has(c.tool); }
+      if (cur) { cur.n++; cur.lookup &&= isLookup(c); }
       return fire ? { n: 3 } : null;
     } },
     { id: "unchecked-edit",

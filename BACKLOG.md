@@ -29,8 +29,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
-- [ ] **Harness round 3 is on branch `harness-round-3`, not merged** (2026-11-10; round 2 is on main). Report in
-      Done below. Open decisions: remove the run stubs (see Waiting)? widen the `batch` rule to bash lookups?
+- [x] **Harness round 3** (2026-11-10). Report in Done below. Merged to main the same day; run stubs removed, `batch` widened to bash lookups.
 - [ ] **Harder benchmark tasks** (user 2026-11-10): the current ones are easy and noisy (the same JoJo question:
       126 s and 364 s). Add multi-file changes in a real-sized codebase, a debugging task with a misleading first
       clue, research that must reconcile conflicting sources; score the content of answers, not only a final line.
@@ -40,8 +39,8 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 ## Ideas to pick up (designed, not approved)
 - **`batch` rule misses most lookups** (analysis 2026-11-10): pi has no grep/find/ls tool active and describes bash
   as "Execute bash commands (ls, grep, find, etc.)", so at least a third of 889 bash calls are lookups (a third of
-  bash output); `cat`/`head` reads are 5%. Cheapest fix: count bash commands starting with grep/rg/ls/find/cat/head
-  and no redirect as lookups in the rule. Not: activating pi's separate lookup tools (schema tokens, no clear gain).
+  bash output); `cat`/`head` reads are 5%. Done 2026-11-10: the rule counts bash commands that start with grep/rg/ls/find/cat/head/tail/wc
+  and write nothing as lookups. Not: activating pi's separate lookup tools (schema tokens, no clear gain).
 - **interactive shell comforts** (2026-11-10): nothing to gain by config alone. It has `/attach` (picker), Ctrl+B
   background, Ctrl+T transfer to the main agent, Ctrl+Q menu, Alt+Shift+F focus. Gaps that need code: one key to
   open the newest helper, Esc to return. `defer: true` would keep its 1.5K-token definition out of the prompt, but
@@ -82,9 +81,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
   sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3. The tool-call case
   (a call lost at the limit) is done: toolcall-harness `cut-at-limit` (2026-11-10).
-- **Run stubs (`COMPACT_RUN_STUB`, built, off)**: stage 1 with a third trigger (a finished run that wrote notes).
-  Never fired in the benchmark (no run wrote notes), its "wrote notes" test is only a path check, and it adds cache
-  breaks to save tokens that have not hurt yet. My recommendation: remove the code, keep this entry. Trigger to
+- **Run stubs** (built in 020d699 as `COMPACT_RUN_STUB`, removed again 2026-11-10 with the user's nod): stage 1 with a
+  third trigger (a finished run that wrote notes). It never fired in the benchmark (no run wrote notes), its "wrote
+  notes" test was only a path check, and it added cache breaks to save tokens that have not hurt yet. Trigger to
   revisit: research outputs push a session past ~64K before stage 1 reaches them; then first lower the idle
   stage-1 threshold (a number), and only then a judge for "the answer or notes hold what these outputs were for".
 - **Off the table / parked by the user (2026-11-10)**: desktop on the iGPU (not possible with this setup);
