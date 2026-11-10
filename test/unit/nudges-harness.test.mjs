@@ -14,11 +14,11 @@ async function readTurn(h, n, tag) {
   return withNote ?? last;
 }
 
-test("6 turns without an edit -> one tagged checkpoint note, no exit cue (logged)", async () => {
+test("6 turns without an edit or write -> one tagged checkpoint note, no exit cue (logged)", async () => {
   const h = await load(["nudges-harness"]);
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
-  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue. ` +
+  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or \`.agent/notes/<task>.md\` (facts with their source, what is ruled out), then continue. ` +
     `If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.deepEqual(h.logsOf("nudges-harness").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
@@ -29,7 +29,7 @@ test("in a spawned child the checkpoint note has no scout pointer (children can'
   const h = await load(["nudges-harness"], { env: { PI_SPAWNED: "1" } });
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `c${t}-`);
-  assert.equal(note(last), `${TAG} 6 turns without an edit. In one line: your current step and its done-when; then continue.`);
+  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or \`.agent/notes/<task>.md\` (facts with their source, what is ruled out), then continue.`);
   delete process.env.PI_SPAWNED;
 });
 
@@ -77,7 +77,7 @@ test("regression: curl/grep/variable pipelines are turns without an edit (the no
     "python3 -c 'print(1)'", "grep -c item p.html", "curl -sI https://x.example/c", "cat p.html | wc -l"];
   let last;
   for (const c of cmds) { await h.emit("turn_start"); last = await h.toolResult("bash", { command: c }, "out"); }
-  assert.match(note(last), /6 turns without an edit/);
+  assert.match(note(last), /6 turns of reading with nothing written down/);
 });
 
 test("an edit or write resets the count; bash never does", async () => {
@@ -86,7 +86,7 @@ test("an edit or write resets the count; bash never does", async () => {
   await h.emit("turn_start"); await h.toolResult("edit", { path: "a.py" }, "ok");
   for (let t = 0; t < 5; t++) assert.equal(note(await readTurn(h, 1, `b${t}`)), "");
   await h.emit("turn_start");
-  assert.match(note(await h.toolResult("bash", { command: "sed -i s/a/b/ x" }, "")), /6 turns without an edit/);
+  assert.match(note(await h.toolResult("bash", { command: "sed -i s/a/b/ x" }, "")), /6 turns of reading with nothing written down/);
 });
 
 test("no tests ran is not a pass: note, and no 'verified' on the re-run; '10 passed' still verifies", async () => {

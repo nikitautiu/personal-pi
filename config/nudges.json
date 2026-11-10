@@ -4,7 +4,7 @@
   "rules": {
     "checkpoint": {
       "mode": "note",
-      "text": "{n} turns without an edit. In one line: your current step and its done-when; then continue.",
+      "text": "{n} turns of reading with nothing written down. Put what you have established so far in your plan or `.agent/notes/<task>.md` (facts with their source, what is ruled out), then continue.",
       "text_main": " If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out."
     },
     "git-streak": {

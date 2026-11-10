@@ -91,7 +91,7 @@ def lockfile_guard():
 def nudges():
     r = pi_run("nudges", "Read a.py, then b.py, then c.py with the read tool, one call per turn, then tell me the constants.",
                files={"a.py": "A=1\n", "b.py": "B=2\n", "c.py": "C=3\n"}, env={"NUDGE_EXPLORE_TURNS": "2"})
-    return has(r["tools"], r"turns without an edit"), r
+    return has(r["tools"], r"turns of reading with nothing written down"), r
 
 def all_notes():
     """config/nudges.json with every rule in note mode (new rules ship in shadow)."""

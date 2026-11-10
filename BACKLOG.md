@@ -34,10 +34,6 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **New nudge rules: shadow -> note** (`config/nudges.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
-- [ ] **Checkpoint only in runs that already edited** (your call; I kept it for all runs). It counts per run now, so a
-      session of several reading questions gets one per long question: 18 firings on the two reading tasks of the
-      benchmark, and of 83 earlier firings the model just carried on 70 times. Against: it is the only strategy-level
-      note a research loop gets while `same-error` and `cycle` are in shadow.
 ## Ideas to pick up (designed, not approved)
 - **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
   generic one: a card declares its event (`on: user-prompt | run-end | tool-result | before-compact ...`), input
@@ -270,6 +266,9 @@ Your decisions (parked)
     (mode note/shadow/off, cap per run 2, texts). Old nudges unchanged in trigger and text, counted per run (user
     prompt); log kinds are rule ids. New rules in shadow: `cycle`, `repeat`, `same-error` (Gemini CLI / Qwen Code /
     OpenHands signatures), `batch`. pi-death-loop-guard stays the hard block for identical calls.
+  - checkpoint reworded for any kind of task (user 2026-11-10): "N turns of reading with nothing written down" ->
+    plan or `.agent/notes/<task>.md`; same trigger (a notes file is a write). Replaces the open question of
+    restricting it to runs that already edited.
   - toolcall-harness: a tool call lost at the output limit gets "write the file in parts" instead of "send it
     again" (cause `cut-at-limit`).
   - compaction-harness: optional thinking stubs in a stub batch (`COMPACT_STUB_THINKING=1`, off).
