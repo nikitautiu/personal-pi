@@ -62,6 +62,7 @@ tool_chars = collections.Counter()                   # tool result chars per too
 note_chars = collections.Counter()                   # harness-note chars per note start
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
+precheck = collections.defaultdict(collections.Counter)     # grounding rule -> found / missing, split by what the judge said
 side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion
 # Old log names count under the current ones. Extensions were renamed/merged to <subject>-harness on 2026-11-09:
 # RENAMED_EXT maps whole extensions; MOVED_LOGS maps single (ext, kind) pairs that moved elsewhere or changed kind.
@@ -247,6 +248,13 @@ for d in a.dirs:
             lines = f.read_text(errors="replace").splitlines()
         except OSError:
             continue
+        if a.since:                      # before anything is counted: the side-call, router and judge tables are filled per line
+            head = next((l for l in lines[:5] if '"session"' in l), "")
+            try:
+                if json.loads(head).get("timestamp", "9")[:10] < a.since:
+                    continue
+            except ValueError:
+                pass
         ents = []
         for line in lines:
             try:
@@ -283,6 +291,11 @@ for d in a.dirs:
                     for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
+                if dd.get("ext") == "nudges-harness" and ("verbatim" in dd or "missing" in dd):   # the verbatim pre-check
+                    pc = precheck[str(dd.get("kind"))]
+                    found = "verbatim" in dd
+                    pc["found" if found else "missing"] += 1
+                    pc[("found" if found else "missing") + (":skipped" if dd.get("mode") == "verbatim-ok" else ":" + str(dd.get("judge") or "none"))] += 1
                 if dd.get("ext") == "nudges-harness" and dd.get("judge"):            # a judged rule: decision next to verdict
                     judged[str(dd.get("kind"))][(str(dd.get("mode")), str(dd.get("judge")))] += 1
                     judged[str(dd.get("kind"))]["ms"] += int(dd.get("ms") or 0)
@@ -418,6 +431,13 @@ if judged:
         for (mode, v), n in sorted((k, n) for k, n in c.items() if k != "ms"):
             print(f"| {rule} | {mode} | {v} | {n} | {c['ms'] // max(total, 1)} |")
     print("verdict flag = the judge agrees something is wrong, ok = it would have held the note back, none = no verdict in time.")
+if precheck:
+    print("\n## Verbatim pre-check (answers whose numbers and names were all found in what the session saw, or not)\n"
+          "| rule | answers | all found | of those: judge flag / ok / skipped | some missing | of those: judge flag / ok |\n|---|---|---|---|---|---|")
+    for rule, c in sorted(precheck.items()):
+        print(f"| {rule} | {c['found'] + c['missing']} | {c['found']} | {c['found:flag']} / {c['found:ok']} / {c['found:skipped']} | "
+              f"{c['missing']} | {c['missing:flag']} / {c['missing:ok']} |")
+    print("all found + judge flag = what `precheck: skip` would lose; all found + ok = the judge calls it would save.")
 if routes:
     print("\n## Router (shadow): said -> did\n| said | did | runs |\n|---|---|---|")
     for (said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], -x[1])):

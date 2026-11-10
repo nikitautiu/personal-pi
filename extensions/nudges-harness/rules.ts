@@ -29,7 +29,7 @@
 import type { Call } from "./history.ts";
 
 export type Values = Record<string, unknown>;
-export interface RunEnd { answer: string; user: string }
+export interface RunEnd { answer: string; user: string; seen?: string }   // seen: everything the session was shown
 export interface Brief { agent: string; brief: string; user: string }
 export interface Rule {
   id: string;
@@ -46,7 +46,49 @@ const NO_TESTS = /\bno tests ran\b|\bcollected 0 items\b|\brunning 0 tests\b|\bR
 const LOOKUP = new Set(["read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content"]);
 const SOURCE = new Set(["read", "web_search", "fetch_content", "get_search_content"]);
 const SPECIFIC = /\d|[A-Z][a-z]+ [A-Z][a-z]+/;      // a number, or something shaped like a name
+// Verbatim pre-check (before the grounding judge): the numbers and names of an answer that appear as plain strings
+// in what the session has seen need no judgement about where they came from; the ones that don't are what the
+// judge should look at first. It cannot tell a right token in a wrong relation (Seth Rogen was on the page, as
+// Pumbaa), so "all found" is not "all supported": config decides whether that skips the judge (judge.precheck).
+const LEAD = new Set(["The", "A", "An", "In", "On", "At", "For", "From", "This", "That", "These", "It", "Its", "No", "Yes", "But", "And", "Or", "So", "If", "As", "By", "To", "Of", "With", "Not", "Now", "Then", "Here", "There", "Both", "Only", "Also", "Why", "What", "How", "When", "Where", "Who", "Which", "I", "You", "We", "They", "He", "She", "Is", "Are", "Was", "Were", "Use", "Try", "See", "Note", "Check", "Source", "Sources"]);
+const flat = (t: string) => t.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/[*_`]/g, "").replace(/[’‘]/g, "'").replace(/\s+/g, " ").toLowerCase();
+/** Numbers and capitalised multi-word names of an answer, in order, each once. URLs and list numbering are left out. */
+export function specifics(answer: string): string[] {
+  const text = answer.replace(/https?:\/\/\S+/g, " ").replace(/^\s*(#+|\d+[.)])\s/gm, "").replace(/[*_`]/g, "")
+    .replace(/\b(\d{4})-\d{2}-(\d{2})\b/g, "$1 $2");   // an ISO date: year and day (its source may spell the month)
+  const out = new Set<string>();
+  // numbers one by one (a date or "9/17/48" is its parts; a decimal or a version stays whole), names as 2+ capitalised words
+  for (const m of text.matchAll(/\d+(?:[.,]\d+)*|[A-Z][\w-]*(?:['’]s)?(?: [A-Z][\w-]*(?:['’]s)?)+/g)) {
+    let item = m[0];
+    if (/^\d/.test(item)) item = item.replace(/,(?=\d{3}(?!\d))/g, "").replace(/^0+(?=\d)/, "");
+    else {
+      const words = item.replace(/['’]s\b/g, "").split(" ");
+      while (words.length && LEAD.has(words[0])) words.shift();
+      if (words.length < 2) continue;
+      item = words.join(" ");
+    }
+    out.add(item);
+  }
+  return [...out];
+}
+/** The specifics of `answer` that are nowhere in `seen` (tool results, user messages, helper reports). */
+export function notSeen(answer: string, seen: string): string[] {
+  const hay = flat(seen);
+  return specifics(answer).filter((item) => {
+    const needle = flat(item);
+    if (!/^\d/.test(needle)) return !hay.includes(needle);
+    for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) {
+      let j = i - 1;
+      while (hay[j] === "0") j--;                                                    // 9 is in "09"
+      if (!/\d/.test(hay[j] ?? "") && !/\d/.test(hay[i + needle.length] ?? "")) return false;   // 35 is not in 335
+    }
+    return true;
+  });
+}
 const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)}\n[shortened here by the harness: the text continues]` : t}\n"""`;
+// what the grounding judge gets; `missing` (only when the caller passed what the session has seen) drives the pre-check
+const grounding = (run: RunEnd): Values =>
+  ({ evidence: `The final answer:\n${quote(run.answer, 8000)}`, ...(run.seen === undefined ? {} : { missing: notSeen(run.answer, run.seen) }) });
 const pattern = (hist: Call[], n: number) => hist.slice(-n).map((x) => `- ${x.short}`).join("\n");
 // A lookup: a read/search tool, or a bash command that only lists, searches or prints files. pi has no grep/find/ls
 // tool active and tells the model to use bash for them, so a third of all bash calls are lookups (2026-11-10).
@@ -133,12 +175,12 @@ export function makeRules(): Rule[] {
     },
     { id: "ungrounded-claim",
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
-      end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 8000)}` } : null),
+      end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? grounding(run) : null),
     },
     // the same question for an answer given without reading anything in this run (the judge still sees what
     // earlier runs read): its own id, so it can stay in shadow until its flag rate on ordinary chat is known
     { id: "unsourced-answer",
-      end: (run) => (sources === 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 8000)}` } : null),
+      end: (run) => (sources === 0 && SPECIFIC.test(run.answer) ? grounding(run) : null),
     },
     { id: "brief-check",
       brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),

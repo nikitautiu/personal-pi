@@ -30,9 +30,10 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
 - [x] **Harness round 3** (2026-11-10). Report in Done below. Merged to main the same day; run stubs removed, `batch` widened to bash lookups.
-- [ ] **Verbatim pre-check before the grounding judge** (approved 2026-11-10): numbers and names of the answer that
-      appear as plain strings in the run's tool results need no judge; only the missing ones go to it as evidence.
-      Detail: handoff file, section 6 item 5. Also watch for over-hedging after `ungrounded-claim` notes.
+- [ ] **Verbatim pre-check: shadow -> skip?** (`judge.precheck` in `config/nudges.json`): read `sessionstats`
+      "Verbatim pre-check" after ~30 judged answers. Skip when "all found + judge flag" stays 0 or the flags there
+      are ones you disagree with; leave it in shadow (or set `off`) when the judge catches wrong-relation claims
+      there. Also still open: over-hedging after `ungrounded-claim` notes (no note delivered yet, 2026-11-10).
 - [ ] **Harder benchmark tasks** (user 2026-11-10): the current ones are easy and noisy (the same JoJo question:
       126 s and 364 s). Add multi-file changes in a real-sized codebase, a debugging task with a misleading first
       clue, research that must reconcile conflicting sources; score the content of answers, not only a final line.
@@ -311,6 +312,21 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Verbatim pre-check before the grounding judge (2026-11-10): `specifics()` / `notSeen()` in `rules.ts` take the
+  numbers and capitalised names of the final answer and look for them in everything the session was shown (the
+  branch's tool results, user messages, helper reports, and the run's own results). Missing items are appended to
+  the judge's evidence and logged. `judge.precheck`: `shadow` (shipped: the judge always runs), `skip` (nothing
+  missing = no judge call, `mode: verbatim-ok`), `off`. Deviation from the approved text ("all found -> no judge"):
+  both wrong-relation errors seen so far (Seth Rogen as Zazu, One Pace as a Naruto cut) have every token on the
+  page. Replay over the 12 judged answers on disk: 4 all found (judge ok on all 4, one of them the One Pace answer
+  the judge itself missed), 8 with something missing (judge: 4 flag, 4 ok). So a skip saves about a third of the
+  calls (~1 s each), not most. Judge cases: grounding 22 of 22 with the new card line.
+  `sessionstats.py`: pre-check table; `--since` now applies to the side-call, router and judged tables too (they
+  counted every session: 59 router calls shown for a day that had 10).
+- Post-mortem 2026-11-10 (same day as the grounding commit, so no session had run on it): nothing to promote or
+  drop. Seen in the 4 real sessions before it: 2 of 2 delegations read the report file (both reports fit the new
+  cap); `brief-check` passed a brief with a wrong "likely" guess (1 of 2); a helper's flagged claim was repeated by
+  the main answer and passed there (the report supports it); 3 of 5 spinner questions answered from memory.
 - Grounding and first-use fixes (2026-11-10, on main, after the user's first two real sessions on round 3):
   - `ungrounded-claim` is live: a run that read sources and ends with claims no tool result supports gets one
     continuation ("check these, or mark them as unverified"), gated by `judge-grounding`. `unsourced-answer` (the

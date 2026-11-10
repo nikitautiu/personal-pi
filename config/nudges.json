@@ -1,5 +1,5 @@
 {
-  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = the model gets the text (appended to the newest tool result; at run end as a message with one continuation; before a delegate call as a block the repeat passes), shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule. judge (optional): a side-call card (config/agents/judge-*.md) that looks at the rule's evidence and answers {ok, reason}; judge.mode shadow = verdict logged only, gate = the note goes out only when the judge flags it ({reason} from the judge); judge.on_fail note = without a verdict the note goes out anyway (default: skipped); judge.timeoutMs; judge.label = the line shown while the judge runs (default \"Checking\u2026\").",
+  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = the model gets the text (appended to the newest tool result; at run end as a message with one continuation; before a delegate call as a block the repeat passes), shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule. judge (optional): a side-call card (config/agents/judge-*.md) that looks at the rule's evidence and answers {ok, reason}; judge.mode shadow = verdict logged only, gate = the note goes out only when the judge flags it ({reason} from the judge); judge.on_fail note = without a verdict the note goes out anyway (default: skipped); judge.timeoutMs; judge.label = the line shown while the judge runs (default \"Checking\u2026\"). judge.precheck (grounding rules; shadow / skip / off): the answer's numbers and names are looked up as plain strings in what the session saw; missing ones are named to the judge; skip = no judge call when none is missing.",
   "cap": 2,
   "rules": {
     "checkpoint": {
@@ -66,6 +66,7 @@
       "judge": {
         "card": "judge-grounding",
         "mode": "gate",
+        "precheck": "shadow",
         "timeoutMs": 20000,
         "label": "Checking the answer against its sources\u2026"
       },
@@ -77,6 +78,7 @@
       "judge": {
         "card": "judge-grounding",
         "mode": "gate",
+        "precheck": "shadow",
         "timeoutMs": 20000,
         "label": "Checking the answer against its sources\u2026"
       },

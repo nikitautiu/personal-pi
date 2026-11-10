@@ -151,3 +151,20 @@ test("judged rules and the delegate tool get their own lines", () => {
   assert.match(out, /\| brief-check \| shadow \| none \| 1 \| 0 \|/);
   assert.match(out, /## delegate tool: finished:shell 1, report-sent:fallback 1, started:shell 1/);
 });
+
+test("verbatim pre-check table; --since leaves an older session out of every table, side calls included", () => {
+  const dir = session([
+    user(), reply(500, 4000, 100, "toolUse", { calls: true }), tool(),
+    log("nudges-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", verbatim: "ok" }),
+    log("nudges-harness", "ungrounded-claim", { mode: "judged-ok", judge: "ok", verbatim: "ok" }),
+    log("nudges-harness", "ungrounded-claim", { mode: "verbatim-ok", verbatim: "ok" }),
+    log("nudges-harness", "ungrounded-claim", { mode: "note", judge: "flag", missing: 2 }),
+    log("side-call", "call", { card: "router", ok: true, ms: 300 }), reply(500, 4500, 100),
+  ]);
+  const out = run(dir);
+  assert.match(out, /\| ungrounded-claim \| 4 \| 3 \| 1 \/ 1 \/ 1 \| 1 \| 1 \/ 0 \|/);
+  assert.match(out, /\| router \| 1 \| 1 \|/);
+  const later = run(dir, "--since", "2026-11-10");
+  assert.match(later, /^0 sessions/);
+  assert.doesNotMatch(later, /router|pre-check/);
+});

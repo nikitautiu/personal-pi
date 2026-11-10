@@ -369,3 +369,59 @@ test("shipped config: a flagged claim in a run that read sources is sent back on
   const [l] = g.logsOf("nudges-harness", "unsourced-answer");
   assert.equal(l.mode, "shadow"); assert.equal(l.judge, "flag");
 });
+
+test("verbatim pre-check: numbers and names of the answer that the session never showed", async () => {
+  const { specifics, notSeen } = await import(path.join(ROOT, "extensions/nudges-harness/rules.ts"));
+  assert.deepEqual(specifics("1. **Rowan Atkinson** voiced Zazu in 1994.\n2. The Lion King made $1,845 on 2019-07-19, see https://x.example/2024/page9"),
+    ["Rowan Atkinson", "1994", "Lion King", "1845", "2019", "19"], "list numbering, URLs and a leading 'The' are left out; an ISO date is year + day");
+  const seen = "Cast (1994): Rowan Atkinson as Zazu.\nGross: 1845 dollars. 35 marine clusters. Released 19 July 2019. Episode 09.";
+  assert.deepEqual(notSeen("Rowan Atkinson, 1994, $1,845, 2019-07-19, episode 9.", seen), []);
+  assert.deepEqual(notSeen("John Oliver found 335 clusters, 5 of them new.", seen), ["John Oliver", "335", "5"], "35 is not 335, and 5 is not in 35 or 1845");
+  assert.deepEqual(notSeen("rowan atkinson's role", "x"), [], "no specifics, nothing missing");
+});
+
+test("judge.precheck: missing items are named to the judge; skip settles an all-found answer without a judge call", async () => {
+  const page = "Cast: Seth Rogen as Pumbaa, John Oliver as Zazu. Released 2019.";
+  const run = async (precheck, answer, impl) => {
+    const h = await load(["nudges-harness"], allNotes({ "ungrounded-claim": { judge: { card: "judge-grounding", mode: "gate", precheck } } }));
+    await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, page);
+    const r = await withJudge(h, impl, () => settle(h, answer));
+    return { r, log: h.logsOf("nudges-harness", "ungrounded-claim")[0] };
+  };
+  let seen = "", calls = 0;
+  const flag = async (_u, o) => { calls++; seen = JSON.parse(o.body).messages.at(-1).content; return verdict(false, "Rowan Atkinson; 1994")(); };
+  const a = await run("shadow", "John Oliver in 2019; Rowan Atkinson in 1994.", flag);
+  assert.match(seen, /\nNot found verbatim in any tool result: Rowan Atkinson; 1994$/);
+  assert.equal(a.r.continue, true);
+  assert.deepEqual([a.log.mode, a.log.judge, a.log.missing], ["note", "flag", 2]);
+  calls = 0;
+  const b = await run("shadow", "Seth Rogen voiced Zazu in 2019.", flag);
+  assert.equal(calls, 1, "shadow: the judge still runs when everything is found (a right name in a wrong role)");
+  assert.doesNotMatch(seen, /"""\nNot found verbatim/);
+  assert.deepEqual([b.log.mode, b.log.judge, b.log.verbatim], ["note", "flag", "ok"]);
+  calls = 0;
+  const c = await run("skip", "Seth Rogen voiced Zazu in 2019.", flag);
+  assert.equal(calls, 0, "skip: no judge call");
+  assert.deepEqual([c.r.continue, c.log.mode, c.log.verbatim, c.log.judge], [false, "verbatim-ok", "ok", undefined]);
+  const d = await run("skip", "Rowan Atkinson in 1994.", flag);
+  assert.deepEqual([calls, d.log.mode, d.log.missing], [1, "note", 2], "skip: missing items still go to the judge");
+  const e = await run("off", "Rowan Atkinson in 1994.", flag);
+  assert.doesNotMatch(seen, /"""\nNot found verbatim/);
+  assert.equal(e.log.missing, undefined);
+});
+
+test("pre-check haystack: earlier runs' results, user messages and helper reports on the session branch count as seen", async () => {
+  const h = await load(["nudges-harness"], allNotes({ "unsourced-answer": { judge: { card: "judge-grounding", mode: "gate", precheck: "skip" } } }));
+  h.entries.push({ type: "message", message: { role: "toolResult", content: [{ type: "text", text: "Stardust Crusaders: 48 episodes." }] } });
+  h.entries.push({ type: "custom_message", customType: "delegate-report", content: "scout finished: Golden Wind has 39 episodes." });
+  await h.emit("before_agent_start", { messageType: "user", prompt: "and Stone Ocean has 38, right?" });
+  let calls = 0;
+  await withJudge(h, async () => { calls++; return verdict(true)(); }, () => settle(h, "Stardust Crusaders 48, Golden Wind 39, Stone Ocean 38."));
+  assert.equal(calls, 0);
+  assert.equal(h.logsOf("nudges-harness", "unsourced-answer")[0].mode, "verbatim-ok");
+});
+
+test("shipped config: the pre-check is in shadow for both grounding rules (the judge always runs)", () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/nudges.json"), "utf8"));
+  for (const id of ["ungrounded-claim", "unsourced-answer"]) assert.equal(cfg.rules[id].judge.precheck, "shadow");
+});

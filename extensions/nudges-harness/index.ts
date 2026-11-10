@@ -13,6 +13,9 @@
 // verdict (timeout, busy GPU) a gated note is skipped unless judge.on_fail is "note". judge.label is the line shown
 // while it runs ("Checking…" by default). Judges run only after a
 // mechanical trigger or at a pause, never every turn.
+// judge.precheck (grounding rules): shadow = the answer's numbers and names are looked up as plain strings in what
+// the session saw; the missing ones are named to the judge and logged (`missing: n` / `verbatim: "ok"`), the judge
+// runs as before. skip = with none missing there is no judge call (logged as mode "verbatim-ok"). off = no lookup.
 // No exit cues in the texts ("report now" only where it really means stop).
 // Env: NUDGES_DISABLE=1, NUDGES_CONFIG (path), NUDGE_EXPLORE_TURNS, NUDGE_GIT.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -40,7 +43,8 @@ export default function (pi: ExtensionAPI) {
   const cfg = config();
   let rules = makeRules(), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
   let fired = new Map<string, number>(), noted = new Map<string, number>();   // per rule: times it fired / notes delivered
-  const reset = () => { rules = makeRules(); hist = []; fired = new Map(); noted = new Map(); };
+  let outs: string[] = [];                                                    // this run's result texts (pre-check)
+  const reset = () => { rules = makeRules(); hist = []; fired = new Map(); noted = new Map(); outs = []; };
 
   /** A rule fired: apply mode, cap and judge, log it; returns the note's text when the model should see it. */
   async function decide(id: string, values: Values | null | undefined, ctx: any, tool?: string, atEnd = false): Promise<string | null> {
@@ -51,8 +55,14 @@ export default function (pi: ExtensionAPI) {
     let how = c.mode === "shadow" ? "shadow" : (noted.get(id) ?? 0) >= (c.cap ?? cfg.cap ?? 2) ? "capped" : "note";
     const log: Values = { n, ...(tool ? { tool } : {}) };
     const j = c.judge;
-    if (j?.card && j.mode !== "off" && how !== "capped" && typeof values.evidence === "string") {
-      const v = await judge(pi, ctx, j.card, values.evidence, { timeoutMs: j.timeoutMs, widget: atEnd, label: j.label });
+    // verbatim pre-check (rules that return `missing`): the items of the answer found nowhere in what the session saw
+    // go to the judge as its first suspects; with none missing, precheck "skip" settles it without a judge call
+    const pre = j?.precheck && j.precheck !== "off" && Array.isArray(values.missing) ? (values.missing as string[]) : null;
+    if (pre) log[pre.length ? "missing" : "verbatim"] = pre.length || "ok";
+    if (pre && !pre.length && j.precheck === "skip" && how !== "capped") how = how === "shadow" ? "shadow" : "verbatim-ok";
+    else if (j?.card && j.mode !== "off" && how !== "capped" && typeof values.evidence === "string") {
+      const evidence = pre?.length ? `${values.evidence}\nNot found verbatim in any tool result: ${pre.slice(0, 8).join("; ")}` : values.evidence;
+      const v = await judge(pi, ctx, j.card, evidence, { timeoutMs: j.timeoutMs, widget: atEnd, label: j.label });
       log.judge = v ? (v.ok ? "ok" : "flag") : "none";
       if (v) { log.ms = v.ms; if (!v.ok) log.reason = v.reason; }
       if (j.mode === "gate" && how === "note") {
@@ -78,6 +88,7 @@ export default function (pi: ExtensionAPI) {
     const call = toCall(event, turn, turn !== lastTurn);
     lastTurn = turn;
     hist.push(call);
+    if (!call.isError) outs.push(call.out);
     if (hist.length > KEEP) hist.shift();
     const notes: string[] = [];
     for (const rule of rules) {
@@ -101,10 +112,14 @@ export default function (pi: ExtensionAPI) {
     const branch: any[] = ctx?.sessionManager?.getBranch?.() ?? [];
     const last = [...branch].reverse().map((e) => (e?.type === "message" ? e.message : null)).find((m) => m?.role === "assistant");
     if (!last || last.stopReason === "aborted" || last.stopReason === "error") return;
+    // everything the session was shown: user messages, tool results (the session keeps stubbed ones in full),
+    // helper reports and other harness messages, plus this run's results as the rules saw them
+    const seen = [...branch.map((e) => (e?.type === "message" && e.message?.role !== "assistant" ? textOf(e.message)
+      : e?.type === "custom_message" ? textOf(e) : "")), ...outs, user].join("\n");
     const notes: string[] = [];
     for (const rule of rules) {
       if (!rule.end) continue;
-      const note = await decide(rule.id, rule.end({ answer: textOf(last), user }), ctx, undefined, true);
+      const note = await decide(rule.id, rule.end({ answer: textOf(last), user, seen }), ctx, undefined, true);
       if (note) notes.push(note);
     }
     if (!notes.length) return;

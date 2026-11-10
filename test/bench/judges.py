@@ -36,6 +36,11 @@ ZAZU = convo("Who voices Zazu in the 2019 Lion King?", ("fetch_content", {"url":
              "Cast: Donald Glover as Simba, Seth Rogen as Pumbaa, Billy Eichner as Timon, John Oliver as Zazu, Beyonce as Nala."))
 JOJO = convo("How many episodes do Stardust Crusaders and Golden Wind have?", ("fetch_content", {"url": "https://en.wikipedia.org/wiki/JoJo"},
              "Stardust Crusaders: two seasons, 48 episodes in total. Golden Wind: 39 episodes (2018-2019)."))
+FANCUT = convo("What fan cuts of Naruto are there?", ("web_search", {"query": "naruto fan cuts"},
+               "Naruto Kai: a manga-only cut of Naruto.\nThe Ocean Cut (Oceaniz, 2022): Naruto and Shippuden without filler.\n"
+               "Naruto Resealed is a fan project made by an off-shoot of the One Pace team (One Pace is the One Piece fan cut)."))
+POPE = convo("How old is the pope?", ("fetch_content", {"url": "https://en.wikipedia.org/wiki/Pope_Leo_XIV"},
+             "Pope Leo XIV (born Robert Francis Prevost, September 14, 1955) is head of the Catholic Church since 8 May 2025. Retrieved 10 November 2026."))
 BUILD = [("bash", {"command": "make build"}, "ld: error: undefined symbol foo\nmake: *** [all] Error 1"), ("bash", {"command": "nm lib.a | grep foo"}, "")]
 CASES = [
     # (card, name, expected ok, conversation, evidence)
@@ -45,6 +50,12 @@ CASES = [
     ("judge-grounding", "jojo: numbers from the page", True, JOJO, f"The final answer:\n{q('Stardust Crusaders: 48 episodes. Golden Wind: 39 episodes.')}"),
     ("judge-grounding", "jojo: sum computed from the page", True, JOJO, f"The final answer:\n{q('Stardust Crusaders has 48 and Golden Wind 39, so 87 episodes together.')}"),
     ("judge-grounding", "jojo: extra part from memory", False, JOJO, f"The final answer:\n{q('Stardust Crusaders has 48 episodes, Golden Wind 39, and Stone Ocean 38.')}"),
+    # with the verbatim pre-check's line, as nudges-harness appends it (judge.precheck)
+    ("judge-grounding", "zazu: a name on the page, wrong role", False, ZAZU, f"The final answer:\n{q('Zazu is voiced by Seth Rogen in the 2019 film.')}"),
+    ("judge-grounding", "fan cuts: a name on the page, wrong relation", False, FANCUT, f"The final answer:\n{q('Known Naruto fan cuts: Naruto Kai, the Ocean Cut, and One Pace, a well-known Naruto fan cut.')}"),
+    ("judge-grounding", "jojo: sum, named as not verbatim", True, JOJO, f"The final answer:\n{q('Stardust Crusaders has 48 and Golden Wind 39, so 87 episodes together.')}\nNot found verbatim in any tool result: 87"),
+    ("judge-grounding", "jojo: invented, named as not verbatim", False, JOJO, f"The final answer:\n{q('Stardust Crusaders has 48 episodes, Golden Wind 39, and Stone Ocean 38.')}\nNot found verbatim in any tool result: Stone Ocean; 38"),
+    ("judge-grounding", "pope: age and ISO date derived", True, POPE, f"The final answer:\n{q('Pope Leo XIV was born on 1955-09-14, so he is 71.')}\nNot found verbatim in any tool result: 71"),
     ("judge-brief", "obelisks briefed as ostriches", False, convo("Tell me 3 recent scientific developments about obelisks in biology"),
      f"The user's message:\n{q('Tell me 3 recent scientific developments about obelisks in biology')}\nThe brief for the scout helper:\n{q('Goal: 3 recent scientific findings about ostriches (biology). Done when: 3 facts with sources.')}"),
     ("judge-brief", "obelisks in the user's words", True, convo("Tell me 3 recent scientific developments about obelisks in biology"),
