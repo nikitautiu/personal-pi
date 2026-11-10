@@ -136,6 +136,9 @@ const gitInspect = (c: Call) => c.tool === "bash" && /^git (status|diff|log|show
 const isCheck = (c: Call) => c.tool === "bash" && CHECK.test(c.cmd);
 
 const list = (v: unknown, max = 3) => (Array.isArray(v) ? v : []).map((x) => String(x).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, max);
+// What to do with a claim nothing in the session shows. No "or mark it as unverified": that exit was taken for
+// facts one search away, and the label then stood next to a wrong fact (2026-11-10, 2 of 5 corrections).
+const UNSOURCED = "Leave them out unless the question needs them; if it does, look them up or say you don't know.";
 /** The grounding note: what has no source, what a source contradicts; the call's plain reason or a general line otherwise. */
 function groundingText(v: Values, where: string): string {
   const claims = Array.isArray(v.claims) ? (v.claims as any[]) : [];
@@ -143,9 +146,9 @@ function groundingText(v: Values, where: string): string {
   const missing = of("unsupported"), wrong = of("contradicted");
   const parts = [];
   if (wrong) parts.push(`a tool result in this session says otherwise for: ${wrong}. Correct it.`);
-  if (missing) parts.push(`${where}: ${missing}. Check these, or mark them as unverified in your answer.`);
-  if (!parts.length && v.reason) parts.push(`${where}: ${v.reason}. Check these, or mark them as unverified in your answer.`);
-  if (!parts.length) parts.push("some names or numbers in your answer have no source in this session. Check them, or mark them as unverified.");
+  if (missing) parts.push(`${where}: ${missing}. ${UNSOURCED}`);
+  if (!parts.length && v.reason) parts.push(`${where}: ${v.reason}. ${UNSOURCED}`);
+  if (!parts.length) parts.push(`parts of your answer have no source in this session. ${UNSOURCED}`);
   return parts.join(" ");
 }
 const DELEGATE_TEXT: Record<string, string> = {

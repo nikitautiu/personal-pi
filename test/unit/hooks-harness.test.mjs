@@ -292,7 +292,7 @@ test("ungrounded-claim (gate): sources were read and the answer has specifics ->
   await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Zazu is voiced by John Oliver.");
   const r = await withJudge(h, verdict(false, "Seth Rogen voiced Zazu"), () => settle(h, "Zazu is voiced by John Oliver; Seth Rogen voiced him in 2019."));
   assert.equal(r.continue, true);
-  assert.equal(r.note, `${TAG} no tool result in this session supports: Seth Rogen voiced Zazu. Check these, or mark them as unverified in your answer.`);
+  assert.equal(r.note, `${TAG} no tool result in this session supports: Seth Rogen voiced Zazu. Leave them out unless the question needs them; if it does, look them up or say you don't know.`);
   const g = await load(["hooks-harness"], allNotes());
   let calls = 0;
   const count = async () => { calls++; return verdict(true)(); };
@@ -357,7 +357,7 @@ test("shipped config: a flagged claim in a run that read sources is sent back on
   const r = await withJudge(h, verdict(false, "Rowan Atkinson; 1994"), async () => {
     let out; for (const f of h.hs("agent_before_settle")) out = (await f({ type: "agent_before_settle", entries: [] }, h.ctx({ hasUI: true, ui, isIdle: () => false }))) ?? out; return out; });
   assert.equal(r.continue, true);
-  assert.equal(r.entries.at(-1).content, `${TAG} no tool result in this session supports: Rowan Atkinson; 1994. Check these, or mark them as unverified in your answer.`);
+  assert.equal(r.entries.at(-1).content, `${TAG} no tool result in this session supports: Rowan Atkinson; 1994. Leave them out unless the question needs them; if it does, look them up or say you don't know.`);
   assert.match(label, /Checking the answer against its sources…/, "the judge's own waiting line");
   const g = await load(["hooks-harness"]);
   const s2 = await withJudge(g, verdict(false, "why the spinner is shown"), () => settle(g, "The spinner is the normal pi indicator since version 1.5."));

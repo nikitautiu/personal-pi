@@ -136,7 +136,7 @@ test("grounding note is written from the call's structured answer: what has no s
   const r = await withFetch(() => settle(h, "Seth Rogen voices Zazu; Rowan Atkinson did in 1994 (released 1993)."), reply(JSON.stringify(verdict)));
   delete globalThis[Symbol.for("pi-config.side-call.last-payload")];
   assert.equal(r.note, `${TAG} a tool result in this session says otherwise for: Seth Rogen voices Zazu. Correct it. ` +
-    `no tool result in this session supports: Rowan Atkinson in 1994; released 1993. Check these, or mark them as unverified in your answer.`);
+    `no tool result in this session supports: Rowan Atkinson in 1994; released 1993. Leave them out unless the question needs them; if it does, look them up or say you don't know.`);
   assert.equal(of(h, "ungrounded-claim")[0].reason, "Seth Rogen voices Zazu; Rowan Atkinson in 1994; released 1993");
 });
 
@@ -201,7 +201,7 @@ test("precheck filter: an 'unsupported' claim whose names and numbers the sessio
   const mixed = { ok: false, claims: [{ text: "Rowan Atkinson in 1994", kind: "unsupported" }, { text: "Jeff Bennett voices Zazu in 2019", kind: "contradicted" }, { text: "Ron Perlman", kind: "unsupported" }] };
   const r2 = await withPayload(g, () => withFetch(() => settle(g, "Rowan Atkinson in 1994; Jeff Bennett voices Zazu in 2019; Ron Perlman too."), reply(JSON.stringify(mixed))));
   assert.equal(r2.note, `${TAG} a tool result in this session says otherwise for: Jeff Bennett voices Zazu in 2019. Correct it. ` +
-    `no tool result in this session supports: Ron Perlman. Check these, or mark them as unverified in your answer.`);
+    `no tool result in this session supports: Ron Perlman. Leave them out unless the question needs them; if it does, look them up or say you don't know.`);
   assert.equal(of(g, "ungrounded-claim")[0].dropped, 1);
 });
 
