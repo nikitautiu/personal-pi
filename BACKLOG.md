@@ -92,6 +92,19 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   user exists (done-check), so the shape comes from two real uses.
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
+- **Web-result line: keep or revert** (reworded 2026-11-10, unproven): count "Submit hooks" lookup-first `looked,
+  then flagged` against `looked` over ~20 real fact questions. Revert to the old wording if the flagged share is not
+  below the 13 of 29 seen on 2026-11-10; the old line also said "check claims before relying on them", which is gone.
+- **recheck: shadow -> a second note, retract, or off**: read "Judged rules" `ungrounded-claim | capped | flag`
+  after ~20 capped answers. >= 3 flags you agree with: decide between a second note and retract for judged hooks
+  (the user's call: it widens retract, and text on screen collapses ~2 s later). ~0: set `recheck` off.
+- **precheck filter drops a right flag**: an "unsupported" claim whose names are all in the results is dropped, also
+  when the name is attached to the wrong thing (seen 2026-11-10: "EN Brotherhood: Bryce Papenbrook" passed with
+  `dropped: 1`). Count `dropped` with a wrong answer behind it in "Verbatim pre-check"; >= 3: the filter keeps a
+  dropped claim when the judge named a relation, or goes back to `shadow`.
+- **Nitpick flags** (a year or "both series" flagged as unsupported, one correction turn each; 8 of 13 notes in one
+  arm): count grounding notes whose claims are not what the question asked. >= 5 in real sessions: the card gets
+  "background that does not change the answer is fine".
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
   not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
   sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3. The tool-call case
@@ -313,6 +326,26 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Grounded answers, after the post-mortem of the FMA session (2026-11-10, evening). Frame: a claim is observed this
+  session, derived from that, recalled or guessed; a hallucination is a claim presented as better sourced than it is
+  (catalog family in `docs/improvement-loop.md`). Tested by replaying two prompts ("Who voices the guy in FMA
+  brootherhood…", "Who voices that guy in FMA?") with `pi -p`, 20 runs per arm on base Qwen (`qwen-160k`), which
+  fails often enough to measure; counts by an automatic name check against a hand-made cast list (approximate).
+  - web-harness: the line on every web result now says "build your answer from what these results show; what they
+    don't show, look up or leave out" (was "check claims before relying on them"). **Unproven**: first answers wider
+    than the question 15 -> 9 of 20 in its own arm, 14 of 20 in the next arm with the same line; Swift 1 -> 4 of 10.
+  - hooks-harness: the grounding note says "leave them out unless the question needs them; if it does, look them up
+    or say you don't know" (was "check these, or mark them as unverified"). Corrections still wrong 5 of 12 -> 2 of
+    8; corrections with an "unverified" label 6 of 12 -> 1 of 8. The grounding-check card speaks of claims (names,
+    numbers, dates are examples); 11 of 11 constructed cases.
+  - `recheck: shadow` (config/hooks.json): the answer given after a capped run-end note is judged for the log only
+    (mode `capped` + `judge`). First 9 uses: 1 flag, a correction that invented a new fact.
+  - sessionstats: lookup-first `looked` split into `looked` / `looked, then flagged`.
+  - Server: `temperature` in `~/.config/llm-serve/sampling-unsloth.yml` is no longer forced (default 1.0, a client
+    value wins), so the side calls' temperature 0 is honoured: judges were sampling at 1.0 before. Claude Code
+    through the bridge now runs at the temperature it sends.
+  - Base Qwen vs Swift on the same replay (10 runs each, before the changes): a wrong first answer 4 of 10 vs 0 of
+    10. Swift stays the daily model.
 - After the first sessions on the hooks engine (2026-11-10, same day):
   - `retract` mode (user's idea; tried live in the TUI): an answer given without the lookup that was asked for
     becomes a thinking block and the note says "Previous message retracted". Shipped mode of `lookup-skipped`
