@@ -8,7 +8,8 @@
 // text(values) writes the note from the predicate's values and the call's structured answer, so it can say what to
 // fix; it falls back to a general sentence when the call gave no detail. did(run) = what the model then did, for
 // hooks that predict (logged at the run's end as `did {hook, said, did}`).
-// Only the mode of each hook lives in config/hooks.json (note / shadow / off); everything else is here.
+// Only the mode of each hook lives in config/hooks.json (note / shadow / off / retract); everything else is here.
+// text() gets `retracted: true` in its values when the answer was withdrawn first, to word the note for that.
 // Hooks keep their own counters; makeHooks() is called again at every run start, so all of them count per run.
 // Where each comes from:
 //   checkpoint  N turns without an edit/write (Qwen Code's exploration budget). Turns, not calls. Bash never resets
@@ -269,7 +270,9 @@ export function makeHooks(run: Run): Hook[] {
         skipped = true;
         return { what: said === "yes" ? "" : String(said) };
       },
-      text: (v) => `you answered without looking anything up${v.what ? ` ("${v.what}")` : ""}. Check it now (search, read or run something), or mark it in your answer as "(from memory, unverified)".` },
+      text: (v) => v.retracted
+        ? `you were about to answer without looking anything up${v.what ? ` ("${v.what}")` : ""}. Look it up now (search, read or run something), then give your answer; if it can't be found, say so.`
+        : `you answered without looking anything up${v.what ? ` ("${v.what}")` : ""}. Check it now (search, read or run something), or mark it in your answer as "(from memory, unverified)".` },
     { id: "ungrounded-claim", cap: 1, verify: GROUNDING,
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
       end: (r) => (sources > 0 && SPECIFIC.test(r.answer) ? grounding(r) : null),

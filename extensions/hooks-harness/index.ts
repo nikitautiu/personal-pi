@@ -9,6 +9,10 @@
 //   run end       -> agent_before_settle: one tagged message and one continuation
 //   before a delegate call -> the call is blocked once with the note as the reason; the repeat passes
 // config/hooks.json holds one thing per hook: its mode. note = the model gets the text, shadow = log only, off.
+// retract (run-end hooks that need no call, e.g. lookup-skipped) = note, plus: the answer the model just finished is
+// withdrawn before it counts. At message_end its text is turned into a thinking block (pi shows it collapsed like
+// reasoning; the model keeps it as a draft it thought, not something it said), and the note starts with "Previous
+// message retracted:" for the user and the model alike. Where retract does not apply, it behaves as note.
 // The cap of notes per run (then log only, the model's choice stands: OpenDev's capped reminders), the texts, which
 // call verifies a hook and whether that call gates the note are code (hooks.ts, calls.ts). A verifying call
 // (_lib/judge.ts) looks at the hook's evidence: gate = the note goes out only when the call flags it, and its
@@ -70,11 +74,12 @@ export default function (pi: ExtensionAPI) {
   let hooks = makeHooks(run), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
   let fired = new Map<string, number>(), noted = new Map<string, number>();   // per hook: times it fired / notes delivered
   let outs: string[] = [];                                                    // this run's result texts (pre-check)
-  const reset = () => { run.said = {}; run.noted = new Set(); run.spawns = new Set(); hooks = makeHooks(run); hist = []; fired = new Map(); noted = new Map(); outs = []; };
+  let retracted = new Map<string, Values>();                                  // hook -> its values, for an answer withdrawn at message_end
+  const reset = () => { run.said = {}; run.noted = new Set(); run.spawns = new Set(); hooks = makeHooks(run); hist = []; fired = new Map(); noted = new Map(); outs = []; retracted = new Map(); };
 
   /** A hook fired: apply mode, cap and its verifying call, log it; returns the note's text when the model should see it. */
   async function decide(hook: Hook, values: Values | null | undefined, ctx: any, extra: Values = {}, atEnd = false): Promise<string | null> {
-    const mode = modeOf(hook.id);
+    const mode = modeOf(hook.id);                       // retract is note here; the withdrawal happened at message_end
     if (!values || mode === "off") return null;
     const n = (fired.get(hook.id) ?? 0) + 1;
     fired.set(hook.id, n);
@@ -97,11 +102,11 @@ export default function (pi: ExtensionAPI) {
         else values = { ...values, ...v.json, reason: v.reason };
       }
     }
-    LOG(pi, "hooks-harness", hook.id, { mode: how, ...log });
+    LOG(pi, "hooks-harness", hook.id, { mode: how === "note" && values.retracted ? "retract" : how, ...log });
     if (how !== "note") return null;
     noted.set(hook.id, (noted.get(hook.id) ?? 0) + 1);
     run.noted.add(hook.id);
-    return `${HT(ctx)} ${hook.text(values, run)}`;
+    return `${HT(ctx)} ${values.retracted ? "Previous message retracted: " : ""}${hook.text(values, run)}`;
   }
 
   pi.on("session_start", async () => { run.loaded = new Set(); reset(); });
@@ -168,6 +173,24 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
+  // retract: a finished answer (no tool call) that a retract-mode hook objects to becomes a thinking block before it
+  // is stored and shown as the answer; the hook's note follows at agent_before_settle, with one continuation
+  pi.on("message_end", async (event: any) => {
+    const m = event?.message;
+    if (m?.role !== "assistant" || !Array.isArray(m.content) || m.stopReason !== "stop") return;
+    if (m.content.some((c: any) => c?.type === "toolCall")) return;
+    const answer = textOf(m);
+    if (!answer.trim()) return;
+    for (const hook of hooks) {
+      if (modeOf(hook.id) !== "retract" || !hook.end || hook.verify || (noted.get(hook.id) ?? 0) >= (hook.cap ?? CAP)) continue;
+      const values = hook.end({ answer, user });
+      if (!values) continue;
+      retracted.set(hook.id, { ...values, retracted: true });
+      return { message: { ...m, content: [...m.content.filter((c: any) => c?.type !== "text"),
+        { type: "thinking", thinking: `[draft answer, withdrawn by the harness before it was given]\n${answer}` }] } };
+    }
+  });
+
   pi.on("agent_before_settle", async (event: any, ctx: any) => {
     const branch: any[] = ctx?.sessionManager?.getBranch?.() ?? [];
     const last = [...branch].reverse().map((e) => (e?.type === "message" ? e.message : null)).find((m) => m?.role === "assistant");
@@ -179,7 +202,9 @@ export default function (pi: ExtensionAPI) {
     const notes: string[] = [];
     for (const hook of hooks) {
       if (!hook.end) continue;
-      const note = await decide(hook, hook.end({ answer: textOf(last), user, seen }), ctx, {}, true);
+      const values = retracted.get(hook.id) ?? hook.end({ answer: textOf(last), user, seen });
+      retracted.delete(hook.id);
+      const note = await decide(hook, values, ctx, {}, true);
       if (note) notes.push(note);
     }
     if (!notes.length) return;

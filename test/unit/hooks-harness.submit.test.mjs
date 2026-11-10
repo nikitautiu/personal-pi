@@ -153,3 +153,31 @@ test("the config holds only modes, one per hook in the table; every verifying ca
   }
   for (const c of Object.values(CALLS)) assert.ok(fs.existsSync(path.join(ROOT, "config/agents", `${c.card}.md`)), c.card);
 });
+
+test("retract: the unchecked answer becomes a thinking block at message_end; the note says so and the run continues", async () => {
+  const h = await load(["hooks-harness"], modes({ "lookup-skipped": "retract" }));
+  await ask(h, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
+  const msg = { role: "assistant", stopReason: "stop", content: [{ type: "thinking", thinking: "easy" }, { type: "text", text: "Zazu is voiced by Beyoncé." }] };
+  let out;
+  for (const f of h.hs("message_end")) out = (await f({ type: "message_end", message: msg }, h.ctx())) ?? out;
+  assert.deepEqual(out.message.content, [{ type: "thinking", thinking: "easy" },
+    { type: "thinking", thinking: "[draft answer, withdrawn by the harness before it was given]\nZazu is voiced by Beyoncé." }]);
+  h.entries.push({ type: "message", message: out.message });
+  let entries = [], cont = false;
+  for (const f of h.hs("agent_before_settle")) { const r = await f({ type: "agent_before_settle", entries }, h.ctx()); if (r?.entries) entries = r.entries; if (r?.continue) cont = true; }
+  assert.equal(cont, true);
+  assert.equal(entries.at(-1).content, `${TAG} Previous message retracted: you were about to answer without looking anything up ("who voices Zazu"). ` +
+    `Look it up now (search, read or run something), then give your answer; if it can't be found, say so.`);
+  assert.equal(of(h, "lookup-skipped")[0].mode, "retract");
+  // not retracted: a turn with a tool call, an answer after a lookup, note mode, a second time in the run
+  for (const f of h.hs("message_end")) assert.equal(await f({ type: "message_end", message: msg }, h.ctx()), undefined, "once per run");
+  const g = await load(["hooks-harness"], modes({ "lookup-skipped": "retract" }));
+  await ask(g, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
+  const calling = { role: "assistant", stopReason: "toolUse", content: [{ type: "text", text: "Searching." }, { type: "toolCall", name: "web_search" }] };
+  for (const f of g.hs("message_end")) assert.equal(await f({ type: "message_end", message: calling }, g.ctx()), undefined);
+  await g.toolResult("web_search", { query: "zazu" }, "John Oliver voices Zazu.");
+  for (const f of g.hs("message_end")) assert.equal(await f({ type: "message_end", message: msg }, g.ctx()), undefined, "it looked something up");
+  const n = await load(["hooks-harness"]);
+  await ask(n, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
+  for (const f of n.hs("message_end")) assert.equal(await f({ type: "message_end", message: msg }, n.ctx()), undefined, "note mode leaves the answer alone");
+});
