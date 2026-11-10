@@ -21,6 +21,8 @@
 //                     benchmark's deploy task: a rewritten script reported as a success). .agent/ files don't count.
 //   ungrounded-claim  the run read sources and its answer has specifics: a judge looks for claims no tool result
 //                     supports (the Zazu answer: a voice actor added from memory next to a page naming another)
+//   unsourced-answer  the same check for an answer given from memory, with no source read in the run (seen: two
+//                     confident explanations of a stuck spinner that the model had no way to know)
 //   brief-check       a judge compares a helper's brief with the user's words and with what is established
 //                     (seen: obelisks briefed as ostriches; a guess briefed as fact and reported back as consensus)
 // Env: NUDGE_EXPLORE_TURNS (6), NUDGE_GIT (8).
@@ -132,6 +134,11 @@ export function makeRules(): Rule[] {
     { id: "ungrounded-claim",
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
       end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 8000)}` } : null),
+    },
+    // the same question for an answer given without reading anything in this run (the judge still sees what
+    // earlier runs read): its own id, so it can stay in shadow until its flag rate on ordinary chat is known
+    { id: "unsourced-answer",
+      end: (run) => (sources === 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 8000)}` } : null),
     },
     { id: "brief-check",
       brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),

@@ -1,5 +1,5 @@
 {
-  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = the model gets the text (appended to the newest tool result; at run end as a message with one continuation; before a delegate call as a block the repeat passes), shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule. judge (optional): a side-call card (config/agents/judge-*.md) that looks at the rule's evidence and answers {ok, reason}; judge.mode shadow = verdict logged only, gate = the note goes out only when the judge flags it ({reason} from the judge); judge.on_fail note = without a verdict the note goes out anyway (default: skipped); judge.timeoutMs.",
+  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = the model gets the text (appended to the newest tool result; at run end as a message with one continuation; before a delegate call as a block the repeat passes), shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule. judge (optional): a side-call card (config/agents/judge-*.md) that looks at the rule's evidence and answers {ok, reason}; judge.mode shadow = verdict logged only, gate = the note goes out only when the judge flags it ({reason} from the judge); judge.on_fail note = without a verdict the note goes out anyway (default: skipped); judge.timeoutMs; judge.label = the line shown while the judge runs (default \"Checking\u2026\").",
   "cap": 2,
   "rules": {
     "checkpoint": {
@@ -26,7 +26,8 @@
       "judge": {
         "card": "judge-stuck",
         "mode": "shadow",
-        "timeoutMs": 5000
+        "timeoutMs": 5000,
+        "label": "Checking for a loop\u2026"
       }
     },
     "repeat": {
@@ -35,7 +36,8 @@
       "judge": {
         "card": "judge-stuck",
         "mode": "shadow",
-        "timeoutMs": 5000
+        "timeoutMs": 5000,
+        "label": "Checking for a loop\u2026"
       }
     },
     "same-error": {
@@ -44,7 +46,8 @@
       "judge": {
         "card": "judge-stuck",
         "mode": "shadow",
-        "timeoutMs": 5000
+        "timeoutMs": 5000,
+        "label": "Checking for a loop\u2026"
       }
     },
     "batch": {
@@ -58,14 +61,26 @@
       "text": "you edited {files} after your last passing check (`{cmd}`). Run it again, or say in your answer that the change is unchecked."
     },
     "ungrounded-claim": {
+      "mode": "note",
+      "cap": 1,
+      "judge": {
+        "card": "judge-grounding",
+        "mode": "gate",
+        "timeoutMs": 20000,
+        "label": "Checking the answer against its sources\u2026"
+      },
+      "text": "no tool result in this session supports: {reason}. Check these, or mark them as unverified in your answer."
+    },
+    "unsourced-answer": {
       "mode": "shadow",
       "cap": 1,
       "judge": {
         "card": "judge-grounding",
         "mode": "gate",
-        "timeoutMs": 20000
+        "timeoutMs": 20000,
+        "label": "Checking the answer against its sources\u2026"
       },
-      "text": "no tool result in this session supports: {reason}. Check these, or mark them as unverified in your answer."
+      "text": "nothing read in this session supports: {reason}. Check these, or mark them as unverified in your answer."
     },
     "brief-check": {
       "mode": "shadow",
@@ -73,7 +88,8 @@
       "judge": {
         "card": "judge-brief",
         "mode": "gate",
-        "timeoutMs": 10000
+        "timeoutMs": 10000,
+        "label": "Checking the brief\u2026"
       },
       "text": "before this brief goes out: {reason}. Use the user's own words for the subject and mark guesses as unverified, then call delegate again."
     }

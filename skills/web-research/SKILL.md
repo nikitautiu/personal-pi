@@ -33,6 +33,9 @@ Each rule below fixes a failure seen in real sessions.
 ## Judge
 - Two signals are independent only if they come from different origins. The same image, text or ID on two sites
   that copy each other is one signal.
+- A count, date or name in your answer carries its source (URL or page title). Two independent sources agree:
+  say so. Only one: write "(single source)" next to it. A news headline or a search snippet is not a source for
+  a number: open the page.
 - Say how sure you are and why; "not found" is a valid answer.
 
 ## When it isn't working

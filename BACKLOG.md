@@ -308,6 +308,19 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Grounding and first-use fixes (2026-11-10, on main, after the user's first two real sessions on round 3):
+  - `ungrounded-claim` is live: a run that read sources and ends with claims no tool result supports gets one
+    continuation ("check these, or mark them as unverified"), gated by `judge-grounding`. `unsourced-answer` (the
+    same check for an answer given without reading anything) logs in shadow until its flag rate on ordinary chat
+    is known; the card passes undisputed basics and claims marked unverified.
+  - `judge.label` in `config/nudges.json`: each judge's waiting line ("Checking the answer against its sources…").
+  - Skill `harness-help`: questions about pi or the harness are looked up (`/harness`, stats tool, README, pi
+    docs) or answered "I don't know" (user: a skill, as in Claude Code). web-research: counts, dates and names
+    carry a source, "(single source)" when there is only one.
+  - Fixes: a run-end judge left pi's "Working" spinner on; helper reports were cut at 2.4K chars (now 6K / 60
+    lines) so the model read the report file anyway; the grounding judge saw only 2K of the answer (now 8K).
+  Watch: `nudges-harness:unsourced-answer` flags you agree with (>= 3 -> note), `ungrounded-claim` notes that were
+  wrong (>= 2 -> back to shadow), `harness-help` loads (0 after a week of questions about pi -> router hint).
 - Harness round 3, branch `harness-round-3` (2026-11-10; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
   - `delegate({agent, brief, mode?})` (agents-harness): through interactive_shell with a UI (background; attach,
     input, archive stay), a plain child without one; a finished helper's report arrives as one message (in the run

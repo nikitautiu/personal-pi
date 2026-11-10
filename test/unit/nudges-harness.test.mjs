@@ -283,7 +283,7 @@ test("brief-check (gate): a flagged brief is blocked once with the judge's reaso
   for (const f of g.hs("tool_call")) assert.equal(await f(nested, g.ctx()), undefined);
 });
 
-test("shipped config: brief-check and ungrounded-claim only log (shadow), with the judge's verdict next to it", async () => {
+test("shipped config: brief-check only logs (shadow), with the judge's verdict next to it", async () => {
   const h = await load(["nudges-harness"]);
   const r = await withJudge(h, verdict(false, "guess stated as fact"), () => h.toolCall("delegate", { agent: "scout", brief: "Goal: the 2023 OVA of Part 5." }));
   assert.equal(r.block, undefined);
@@ -300,11 +300,10 @@ test("ungrounded-claim (gate): sources were read and the answer has specifics ->
   const g = await load(["nudges-harness"], allNotes());
   let calls = 0;
   const count = async () => { calls++; return verdict(true)(); };
-  assert.equal((await withJudge(g, count, () => settle(g, "The answer is 190 episodes."))).continue, false, "no source was read: no judge call");
-  await g.toolResult("read", { path: "notes.md" }, "x");
   assert.equal((await withJudge(g, count, () => settle(g, "all good, nothing specific"))).continue, false, "no specifics: no judge call");
   assert.equal(calls, 0);
-  assert.equal((await withJudge(g, count, () => settle(g, "The answer is 190 episodes."))).continue, false);
+  await g.toolResult("read", { path: "notes.md" }, "x");
+  assert.equal((await withJudge(g, count, () => settle(g, "The answer is 190 episodes."))).continue, false, "the judge found it supported");
   assert.equal(calls, 1);
 });
 
@@ -351,4 +350,22 @@ test("regression: a judge at the run's end never turns pi's working indicator on
   await g.toolResult("read", { path: "a.md" }, "x");
   await withJudge(g, async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); }, () => settle(g, long));
   assert.ok(seen.includes("The last sentence names 1999."), "a 6K answer reaches the judge whole");
+});
+
+test("shipped config: a flagged claim in a run that read sources is sent back once; a memory-only answer is judged in shadow", async () => {
+  const h = await load(["nudges-harness"]);
+  await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Zazu is voiced by John Oliver.");
+  let label = "";
+  const ui = { setWidget: (_id, v) => { if (v) label = v[0]; }, notify() {} };
+  h.entries.push({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "John Oliver in 2019; Rowan Atkinson in 1994." }] } });
+  const r = await withJudge(h, verdict(false, "Rowan Atkinson; 1994"), async () => {
+    let out; for (const f of h.hs("agent_before_settle")) out = (await f({ type: "agent_before_settle", entries: [] }, h.ctx({ hasUI: true, ui, isIdle: () => false }))) ?? out; return out; });
+  assert.equal(r.continue, true);
+  assert.equal(r.entries.at(-1).content, `${TAG} no tool result in this session supports: Rowan Atkinson; 1994. Check these, or mark them as unverified in your answer.`);
+  assert.match(label, /Checking the answer against its sources…/, "the judge's own waiting line");
+  const g = await load(["nudges-harness"]);
+  const s2 = await withJudge(g, verdict(false, "why the spinner is shown"), () => settle(g, "The spinner is the normal pi indicator since version 1.5."));
+  assert.deepEqual(s2, { note: "", continue: false });
+  const [l] = g.logsOf("nudges-harness", "unsourced-answer");
+  assert.equal(l.mode, "shadow"); assert.equal(l.judge, "flag");
 });

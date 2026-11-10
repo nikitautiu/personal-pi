@@ -10,7 +10,8 @@
 // choice stands: OpenDev's capped reminders), the text, and optionally a judge (_lib/judge.ts): a side call that
 // looks at the rule's evidence and answers {ok, reason}. judge.mode shadow = the verdict is only logged next to the
 // mechanical decision; gate = the note goes out only when the judge flags it ({reason} fills the text); without a
-// verdict (timeout, busy GPU) a gated note is skipped unless judge.on_fail is "note". Judges run only after a
+// verdict (timeout, busy GPU) a gated note is skipped unless judge.on_fail is "note". judge.label is the line shown
+// while it runs ("Checking…" by default). Judges run only after a
 // mechanical trigger or at a pause, never every turn.
 // No exit cues in the texts ("report now" only where it really means stop).
 // Env: NUDGES_DISABLE=1, NUDGES_CONFIG (path), NUDGE_EXPLORE_TURNS, NUDGE_GIT.
@@ -51,7 +52,7 @@ export default function (pi: ExtensionAPI) {
     const log: Values = { n, ...(tool ? { tool } : {}) };
     const j = c.judge;
     if (j?.card && j.mode !== "off" && how !== "capped" && typeof values.evidence === "string") {
-      const v = await judge(pi, ctx, j.card, values.evidence, { timeoutMs: j.timeoutMs, widget: atEnd });
+      const v = await judge(pi, ctx, j.card, values.evidence, { timeoutMs: j.timeoutMs, widget: atEnd, label: j.label });
       log.judge = v ? (v.ok ? "ok" : "flag") : "none";
       if (v) { log.ms = v.ms; if (!v.ok) log.reason = v.reason; }
       if (j.mode === "gate" && how === "note") {

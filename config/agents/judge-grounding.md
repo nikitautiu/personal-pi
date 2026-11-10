@@ -13,6 +13,7 @@ tools. For each specific claim in the answer (a name, number, date, version, quo
 this conversation that contains it. Do not use your own knowledge: a claim you believe is true but that no tool
 result shows is unsupported. Output that was removed to save context counts as unknown, not as missing.
 ok = true when every specific claim is supported by a tool result or by the user's own messages, or the answer has
-no such claims.
+no such claims. Undisputed basics (a common definition, basic syntax, simple arithmetic on supported numbers) and
+claims the answer itself marks as unverified or as a guess are fine.
 ok = false otherwise; reason = the unsupported claims, at most 3, a few words each, separated by "; ".
 Answer with JSON only: {"ok": true or false, "reason": "<text, empty when ok>"}.

@@ -15,9 +15,9 @@ export const JUDGE_SCHEMA = { type: "object", required: ["ok", "reason"],
 export interface Verdict { ok: boolean; reason: string; ms: number }
 
 export async function judge(pi: any, ctx: any, card: string, evidence: string,
-  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; widget?: boolean } = {}): Promise<Verdict | null> {
+  opts: { timeoutMs?: number; fetchImpl?: typeof fetch; widget?: boolean; label?: string } = {}): Promise<Verdict | null> {
   const r = await sideCall(pi, ctx, card, evidence,
-    { timeoutMs: opts.timeoutMs ?? 5000, label: "Checking…", schema: JUDGE_SCHEMA, fetchImpl: opts.fetchImpl, widget: opts.widget });
+    { timeoutMs: opts.timeoutMs ?? 5000, label: opts.label || "Checking…", schema: JUDGE_SCHEMA, fetchImpl: opts.fetchImpl, widget: opts.widget });
   if (!r.ok || typeof r.json?.ok !== "boolean") return null;
   return { ok: r.json.ok, reason: String(r.json.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 240), ms: r.ms };
 }
