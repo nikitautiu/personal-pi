@@ -241,6 +241,13 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- perf-harness (2026-11-10, branch harness-round-2; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
+  cache-harness renamed, new part `turns` (one log per model turn: tokens, duration, time to the first token, tool
+  time, biggest tool-call argument); `sessionstats.py --perf` (time split, depth bands, slow turns by cause,
+  thinking share, batching, replies at the output limit) also reads sessions from before the log. Baseline, 1,745
+  local turns: thinking 55% of output, 18% of turns with calls batch, 68 turns over 60 s = 26% of model time, 1
+  reply cut at the output limit with its tool call lost, 11 tool calls over 20K chars. Live: a cold 8.7K prefix
+  took 8.1 s to the first token, warm turns 0.3-0.6 s.
 - web-research skill: MediaWiki tables / blocked Fandom pages via the wiki's api.php wikitext (2026-11-09; second case
   after Fandom 403 on 2026-11-08: Wikipedia tables dropped by Readability, see Waiting).
 - AGENTS.md: "Don't add facts the user didn't ask for unless you checked them this session" (2026-11-09; the Zazu

@@ -7,7 +7,7 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
   - loop-guard messages (pi-death-loop-guard), toolcall-harness notes, aborted replies
   - error tool results by kind: unknown-tool, bad-json, schema (malformed calls), edit-miss, guard-block, harness-block, other
   - pi-guard approvals (pi-guard:decision-<answer>) and blocks; --details pi-guard lists the commands
-  - prefix-cache breaks (cache-harness:cache-break-expected / -UNEXPECTED; --details cache-harness for index/system/tools)
+  - prefix-cache breaks (perf-harness:cache-break-expected / -UNEXPECTED; --details perf-harness:cache-break for index/system/tools)
   - per session: turns, tool calls, peak context (input + cacheRead of the largest request)
   --tokens: first-request prefix breakdown (system sections + each tool schema, from the newest session's system
     message), token share of tool results per tool and of harness notes, and manifest extensions that never fired
@@ -23,11 +23,15 @@ Reads ~/.pi/agent/sessions/**/*.jsonl (or the dirs given) and counts:
     did). Backlog check for the delegation threshold (moderate since 2026-11-09): too sparse or too much.
   --cache: prefix-cache misses per request. Expected reuse = the previous request on the same branch (input +
     cacheRead + output); miss = expected - cacheRead (>= 1024: Tabby caches in 512-token blocks). Cause = what lies
-    between the two requests: compaction, stub batch, cache-harness break, model/thinking change, idle gap > 10 min,
+    between the two requests: compaction, stub batch, prefix break (perf-harness), model/thinking change, idle gap > 10 min,
     previous reply re-read (miss <= its output: generated tokens are re-rendered by the template, normal), else
-    on a remote provider "provider-side miss" (cache-harness saw no break: OpenRouter routed to a cold endpoint),
+    on a remote provider "provider-side miss" (perf-harness saw no break: OpenRouter routed to a cold endpoint),
     else unexplained. Session starts are counted apart (cold by nature; forks marked). Local and remote apart.
-usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [--cache] [dir ...]
+  --perf: where the time goes, per model turn (usage + durationMs from the session; time to first token, tool
+    time and biggest tool-call argument from perf-harness:turn when logged): time split (prompt processing + queue /
+    generation / tools), turns by context depth, slow turns (> 60 s) by cause, thinking share, calls per turn,
+    replies at the output limit, big writes. Local and remote apart.
+usage: sessionstats.py [--since 2026-11-05] [--details ext[:kind]] [--tokens] [--propose-allow] [--cache] [--perf] [dir ...]
 """
 import argparse, collections, json, re, shlex, sys
 from pathlib import Path
@@ -38,6 +42,7 @@ ap.add_argument("--details", default="", help="print each entry of this ext (or 
 ap.add_argument("--tokens", action="store_true")
 ap.add_argument("--propose-allow", action="store_true")
 ap.add_argument("--cache", action="store_true")
+ap.add_argument("--perf", action="store_true")
 ap.add_argument("dirs", nargs="*", default=[str(Path.home() / ".pi/agent/sessions")])
 a = ap.parse_args()
 
@@ -66,7 +71,7 @@ RENAMED_EXT = {"bash-cap": "bash-harness", "bash-hints": "bash-harness", "contex
                "thinking-budget": "thinking-harness", "loop-breaker": "thinking-harness", "nudges": "nudges-harness",
                "dropped-call": "toolcall-harness", "image-zoom": "images-harness", "spawn-guard": "agents-harness",
                "remote-guard": "remote-harness", "compaction-manager": "compaction-harness",
-               "prefix-audit": "cache-harness", "memory": "memory-harness", "skill-judge": "skills-harness",
+               "prefix-audit": "perf-harness", "cache-harness": "perf-harness", "memory": "memory-harness", "skill-judge": "skills-harness",
                "coding": "commands-harness", "shell-archive": "shell-archive-harness"}
 MOVED_LOGS = {("harness-guard", "fetch-failed"): ("web-harness", None),   # web notes moved to web-save (2026-11-09)
               ("harness-guard", "fetch-curl-after-fail"): ("web-harness", None),
@@ -102,6 +107,7 @@ NOTE = re.compile(r"\[harness:[0-9a-z]{4}\][^\n]*")
 ends = collections.Counter()                         # how runs end
 length_stops = [0, 0]                                # [length stops, not recovered by a compaction]
 misses = []                                          # --cache: one row per request with usage
+perf = []                                            # --perf: one row per model turn
 MIN_MISS, IDLE_GAP_S = 1024, 600
 READING = {"read", "grep", "find", "ls", "bash", "fetch_content", "web_search", "get_search_content"}
 EDITING = {"edit", "write"}
@@ -213,18 +219,18 @@ def cache_rows(ents, s):
         expected = int(pu.get("input") or 0) + int(pu.get("cacheRead") or 0) + int(pu.get("output") or 0)
         miss = max(0, min(expected, inp + cr) - cr)
         if miss >= MIN_MISS:
-            kinds = [(x.get("type"), (x.get("data") or {}) if x.get("type") == "custom" else {}) for x in between]
+            kinds = [(x.get("type"), norm_log(x.get("data") or {}) if x.get("type") == "custom" else {}) for x in between]
             gap = ts(e.get("timestamp")) - row["ms"] / 1000 - ts(prev.get("timestamp"))
             if any(t == "compaction" for t, _ in kinds): cause = "compaction"
-            elif any(d.get("ext") == "cache-harness" and not d.get("expected") for _, d in kinds): cause = "cache-harness UNEXPECTED"
+            elif any(d.get("kind") == "cache-break" and not d.get("expected") for _, d in kinds): cause = "prefix break UNEXPECTED"
             elif any(d.get("ext") == "compaction-harness" and d.get("kind") == "stub" for _, d in kinds): cause = "stub batch"
-            elif any(d.get("ext") == "cache-harness" for _, d in kinds): cause = "cache-harness expected"
+            elif any(d.get("kind") == "cache-break" for _, d in kinds): cause = "prefix break expected"
             elif any(t == "model_change" for t, _ in kinds) or prev["message"].get("provider") != m.get("provider"):
                 cause = "model change"
             elif any(t == "thinking_level_change" for t, _ in kinds): cause = "thinking level change"
             elif gap > IDLE_GAP_S: cause = "idle gap > 10 min (evicted?)"
             elif miss <= int(pu.get("output") or 0) + 512: cause = "previous reply re-read (normal)"
-            elif row["remote"]: cause = "provider-side miss (our prefix unchanged)"   # cache-harness sees remote too
+            elif row["remote"]: cause = "provider-side miss (our prefix unchanged)"   # perf-harness sees remote too
             else: cause = "unexplained"
             row.update(miss=miss, cause=cause)
         rows.append(row)
@@ -234,6 +240,7 @@ for d in a.dirs:
     for f in sorted(Path(d).rglob("*.jsonl")):
         s = {"file": str(f), "cwd": "", "start": "", "turns": 0, "tools": 0, "peak": 0, "fired": collections.Counter()}
         legacy = collections.Counter()   # compaction-manager's own (custom) entries: counted only for sessions before its harness-log
+        prow, srows = None, []           # --perf: the newest turn's row, this session's rows
         try:
             lines = f.read_text(errors="replace").splitlines()
         except OSError:
@@ -250,10 +257,15 @@ for d in a.dirs:
                 s["cwd"], s["start"] = e.get("cwd", ""), e.get("timestamp", "")
             elif t == "custom" and e.get("customType") == "harness-log":
                 dd = e["data"] = norm_log(e.get("data") or {})                    # old names count under the new ones
+                if dd.get("ext") == "perf-harness" and dd.get("kind") == "turn":      # one per turn: not a "firing"
+                    if prow is not None:
+                        prow.update(first=dd.get("first"), toolMs=dd.get("toolMs"), maxArg=dd.get("maxArg") or prow["maxArg"])
+                    fired_ext.add("perf-harness")
+                    continue
                 k = f'{dd.get("ext")}:{dd.get("kind")}'
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision":   # split by answer: allow/temporarily/always/permanently/reject
                     k += "-" + str(dd.get("choice") or "?").split()[0].strip("()").lower()
-                if dd.get("ext") == "cache-harness":                                 # cache breaks: expected (stub/compaction) or not
+                if dd.get("ext") == "perf-harness" and dd.get("kind") == "cache-break":   # expected (stub/compaction) or not
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
                 fired_ext.add(str(dd.get("ext")))
@@ -303,6 +315,15 @@ for d in a.dirs:
                     s["tools"] += sum(1 for c in m.get("content") or [] if isinstance(c, dict) and c.get("type") == "toolCall")
                     u = m.get("usage") or {}
                     s["peak"] = max(s["peak"], (u.get("input") or 0) + (u.get("cacheRead") or 0))
+                    parts = [c for c in m.get("content") or [] if isinstance(c, dict)]
+                    calls = [c for c in parts if c.get("type") == "toolCall"]
+                    prow = {"remote": str(m.get("provider", "")).startswith("remote-"), "in": int(u.get("input") or 0),
+                            "cached": int(u.get("cacheRead") or 0), "out": int(u.get("output") or 0),
+                            "think": int(u.get("reasoning") or round(sum(len(c.get("thinking") or "") for c in parts if c.get("type") == "thinking") / EST)),
+                            "ms": int(m.get("durationMs") or 0), "calls": len(calls), "stop": m.get("stopReason"),
+                            "maxArg": max((len(json.dumps(c.get("arguments") or {})) for c in calls), default=0),
+                            "first": None, "toolMs": None, "start": s["start"][:16], "project": Path(s["cwd"]).name}
+                    srows.append(prow)
                     if m.get("stopReason") == "aborted":
                         s["fired"]["pi:aborted-reply"] += 1
                 if role == "toolResult" and m.get("isError"):
@@ -331,6 +352,7 @@ for d in a.dirs:
             s["cache"] = cache_rows(ents, s)
             misses.extend(s["cache"])
         per_session.append(s)
+        perf.extend(srows)
         kinds.update(s["fired"])
 
 print(f"{len(per_session)} sessions, {sum(x['turns'] for x in per_session)} model turns, "
@@ -425,6 +447,64 @@ if a.cache:
         i, c = sum(r["input"] for r in rows), sum(r["cacheRead"] for r in rows)
         mm = sum(r["miss"] for r in rows if not r["cause"].startswith("session start"))
         print(f"| {x['start'][:16]} | {Path(x['cwd']).name} | {len(rows)} | {100 * c / max(i + c, 1):.0f} | {mm:,} |")
+
+if a.perf:
+    import statistics
+    CAP = 16384                                      # max output tokens of the local providers (models.json)
+    for label, rows in (("local", [r for r in perf if not r["remote"] and r["ms"]]), ("remote", [r for r in perf if r["remote"] and r["ms"]])):
+        if not rows:
+            continue
+        timed = [r for r in rows if r["first"] is not None]
+        # prompt-processing rate: cold-ish requests with a small reply (as in --cache); generation rate from timed turns
+        rates = [r["in"] / (r["ms"] / 1000) for r in rows if r["in"] >= 8000 and r["out"] < 300]
+        rate = statistics.median(rates) if rates else 800.0
+        gen = [r["out"] / ((r["ms"] - r["first"]) / 1000) for r in timed if r["out"] >= 200 and r["ms"] > r["first"]]
+        tok_s = statistics.median(gen) if gen else 50.0
+        tot = sum(r["ms"] for r in rows) / 1000
+        out, think = sum(r["out"] for r in rows), sum(r["think"] for r in rows)
+        print(f"\n## Time, {label}: {len(rows)} turns, {tot / 3600:.1f} h of model time "
+              f"({len(timed)} turns with first-token timing)")
+        if timed:
+            wait = sum(r["first"] for r in timed) / 1000
+            tt = sum(r["ms"] for r in timed) / 1000
+            print(f"timed turns: before the first token (queue + prompt processing) {wait / 3600:.2f} h = {100 * wait / max(tt, 1):.0f}%, "
+                  f"generation {(tt - wait) / 3600:.2f} h at a median {tok_s:.0f} tok/s")
+        tool_ms = [r["toolMs"] for r in rows if r["toolMs"] is not None]
+        if tool_ms:
+            print(f"tool run time: {sum(tool_ms) / 3600000:.2f} h over {len(tool_ms)} turns")
+        print(f"output: {out:,} tokens, thinking {think:,} = {100 * think / max(out, 1):.0f}%; "
+              f"median {statistics.median(r['out'] for r in rows):.0f} per turn")
+        with_calls = [r for r in rows if r["calls"]]
+        multi = sum(1 for r in with_calls if r["calls"] > 1)
+        print(f"tool calls per turn: 0: {len(rows) - len(with_calls)}, 1: {len(with_calls) - multi}, 2+: {multi} "
+              f"({100 * multi / max(len(with_calls), 1):.0f}% of turns with calls batch)")
+        at_cap = [r for r in rows if r["out"] >= 0.98 * CAP or r["stop"] == "length"]
+        print(f"replies at the output limit: {len(at_cap)} ({sum(1 for r in at_cap if not r['calls'])} lost their tool call); "
+              f"tool calls over 20K chars of arguments: {sum(1 for r in rows if r['maxArg'] > 20000)}")
+        print("\n| context depth | turns | model h | s / turn | output / turn |\n|---|---|---|---|---|")
+        bands = collections.defaultdict(list)
+        for r in rows:
+            bands[min((r["in"] + r["cached"]) // 32000, 7)].append(r)
+        for b in sorted(bands):
+            rs = bands[b]; sec = sum(r["ms"] for r in rs) / 1000
+            print(f"| {b * 32}-{b * 32 + 32}K | {len(rs)} | {sec / 3600:.2f} | {sec / len(rs):.1f} | {sum(r['out'] for r in rs) // len(rs)} |")
+        def cause(r):
+            expect = r["in"] / rate + r["out"] / tok_s + 2
+            if r["first"] is not None and r["first"] / 1000 > 3 * (r["in"] / rate + 2): return "waiting (queue or stall before the first token)"
+            if r["in"] > 20000: return "large uncached input"
+            if r["out"] > 2500: return "long generation"
+            if r["ms"] / 1000 > 2.5 * expect: return "waiting (slower than its tokens explain)"
+            return "other"
+        slow = [r for r in rows if r["ms"] > 60000]
+        by = collections.defaultdict(lambda: [0, 0.0])
+        for r in slow:
+            c = cause(r); by[c][0] += 1; by[c][1] += r["ms"] / 1000
+        print(f"\nslow turns (> 60 s): {len(slow)} of {len(rows)}, {sum(r['ms'] for r in slow) / 3600000:.2f} h "
+              f"= {100 * sum(r['ms'] for r in slow) / max(tot * 1000, 1):.0f}% of model time")
+        if slow:
+            print("| cause | turns | hours |\n|---|---|---|")
+            for k, (n, sec) in sorted(by.items(), key=lambda x: -x[1][1]):
+                print(f"| {k} | {n} | {sec / 3600:.2f} |")
 
 if a.tokens:
     t = lambda chars: round(chars / EST)

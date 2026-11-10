@@ -3,7 +3,7 @@
 //   the routing block from config/agents/models.json "routing" as payload.provider, with zdr: true and
 //   data_collection: "deny" always on top: a request can't reach a non-ZDR endpoint even if a provider config lacks
 //   compat.openRouterRouting. (pi swallows errors thrown here and sends anyway, so the guard rewrites, it can't throw.)
-//   Loaded late (after every payload rewriter, before cache-harness) so nothing changes it afterwards.
+//   Loaded late (after every payload rewriter, before perf-harness) so nothing changes it afterwards.
 // - A provider other than remote-* talking to openrouter.ai: logged once per session + a UI notice to the user.
 // - Every remote reply: harness-log kind "call" {provider, model, input, cacheRead, output, cost, fromProvider}
 //   (cost = what OpenRouter billed when pi got it from the response); tools/sessionstats.py sums them.

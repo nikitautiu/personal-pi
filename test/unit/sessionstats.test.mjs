@@ -61,7 +61,7 @@ test("--cache: expected reuse from the previous request; causes; small and reply
   assert.match(out, /session starts: 1, 5,000 tokens/);
   assert.match(out, /\| previous reply re-read \(normal\) \| 1 \| 2,000 \|/);
   assert.match(out, /\| stub batch \| 1 \| 6,776 \|/);
-  assert.match(out, /\| cache-harness UNEXPECTED \| 1 \| 8,000 \|/);
+  assert.match(out, /\| prefix break UNEXPECTED \| 1 \| 8,000 \|/);
   assert.match(out, /\| idle gap > 10 min \(evicted\?\) \| 1 \| 8,100 \|/);
   assert.match(out, /## Prefix cache, remote: 2 requests/);
   assert.match(out, /\| model change \| 1 \| 9,000 \|/);
@@ -114,4 +114,25 @@ test("delegation: spawn runs by type (fork:, old key pi = general), reading toke
 test("delegation: spawned children (agents-harness first-request) are not counted as main sessions", () => {
   const dir = session([user(), log("agents-harness", "first-request", { input: 5 }), reply(10, 0, 1)]);
   assert.doesNotMatch(run(dir), /## Delegation/);
+});
+
+test("--perf: time split from turn logs, batching share, output-limit hits, slow turns by cause", () => {
+  const big = (out, extra = {}) => ({ entry: { type: "message", message: { role: "assistant", provider: "local-160k", stopReason: "toolUse",
+    durationMs: extra.ms ?? 1000, usage: { input: extra.input ?? 500, cacheRead: 4000, output: out },
+    content: extra.calls === 0 ? [{ type: "thinking", thinking: "x".repeat(3300) }] : Array.from({ length: extra.calls ?? 1 }, () => ({ type: "toolCall", name: "read", arguments: {} })) } } });
+  const dir = session([
+    user(), big(400, { calls: 2 }), log("perf-harness", "turn", { first: 400, toolMs: 50, maxArg: 2 }), tool(),
+    big(400), log("cache-harness", "turn", { first: 90000, toolMs: 10 }), tool(),          // old ext name still attaches
+    big(16384, { calls: 0, ms: 300000 }),                                                    // cut at the limit, call lost
+    big(300, { input: 30000, ms: 70000 }), tool(),
+  ]);
+  const out = run(dir, "--perf");
+  assert.match(out, /## Time, local: 4 turns/);
+  assert.match(out, /2 turns with first-token timing/);
+  assert.match(out, /2\+: 1 \(33% of turns with calls batch\)/);
+  assert.match(out, /replies at the output limit: 1 \(1 lost their tool call\)/);
+  assert.match(out, /thinking 1,000/);
+  assert.match(out, /\| long generation \| 1 \|/);
+  assert.match(out, /\| large uncached input \| 1 \|/);
+  assert.doesNotMatch(out, /perf-harness:turn/);                                             // not in "what fired"
 });
