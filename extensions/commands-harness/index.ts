@@ -45,7 +45,7 @@ export function harnessSummary(entries: any[]): string {
   const tally = (items: string[]) => { const c = new Map<string, number>(); for (const x of items) c.set(x, (c.get(x) ?? 0) + 1); return [...c].map(([k, n]) => (n > 1 ? `${k} x${n}` : k)).join(", ") || "none"; };
   const turns = of("perf-harness", "turn");
   const out = turns.reduce((n, d) => n + (d.out ?? 0), 0), think = turns.reduce((n, d) => n + (d.think ?? 0), 0);
-  const nudges = of("nudges-harness");
+  const nudges = of("hooks-harness");
   const judged = nudges.filter((d) => d.judge);
   const flags = judged.filter((d) => d.judge === "flag").map((d) => `${d.kind}: ${String(d.reason ?? "").slice(0, 70)}`);
   const stubs = of("compaction-harness", "stub");

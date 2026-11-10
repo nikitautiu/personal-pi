@@ -1,5 +1,5 @@
 ---
-name: judge-stuck
+name: stuck-check
 description: Side call: is a repeating pattern in the last tool calls a stuck loop or purposeful repetition?
 model: local
 effort: off

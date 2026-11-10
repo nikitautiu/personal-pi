@@ -69,7 +69,7 @@ side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok,
 RENAMED_EXT = {"bash-cap": "bash-harness", "bash-hints": "bash-harness", "context-guard": "read-harness",
                "path-guard": "edit-harness", "write-guard": "edit-harness", "edit-hint": "edit-harness",
                "syntax-check": "edit-harness", "web-save": "web-harness", "harness-guard": "tags-harness",
-               "thinking-budget": "thinking-harness", "loop-breaker": "thinking-harness", "nudges": "nudges-harness",
+               "thinking-budget": "thinking-harness", "loop-breaker": "thinking-harness", "nudges": "hooks-harness", "nudges-harness": "hooks-harness",
                "dropped-call": "toolcall-harness", "image-zoom": "images-harness", "spawn-guard": "agents-harness",
                "remote-guard": "remote-harness", "compaction-manager": "compaction-harness",
                "prefix-audit": "perf-harness", "cache-harness": "perf-harness", "memory": "memory-harness", "skill-judge": "skills-harness",
@@ -114,7 +114,7 @@ READING = {"read", "grep", "find", "ls", "bash", "fetch_content", "web_search", 
 EDITING = {"edit", "write"}
 BIG_READ = 20000                                     # tokens of tool output kept in one reading-only run
 deleg = {"runs": 0, "spawn_runs": 0, "spawns": collections.Counter(), "reading": [], "editing": []}
-routes = collections.Counter()                       # (said, did) from skills-harness:route
+routes = collections.Counter()                       # (hook, said, did): submit hooks (and the old skills-harness:route)
 judged = collections.defaultdict(collections.Counter)  # nudge rule -> (mode, judge verdict) counts, ms
 deleg_log = collections.Counter()                    # delegate tool: started per lane, finished, reports sent per way
 
@@ -291,12 +291,12 @@ for d in a.dirs:
                     for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
-                if dd.get("ext") == "nudges-harness" and ("verbatim" in dd or "missing" in dd):   # the verbatim pre-check
+                if dd.get("ext") == "hooks-harness" and ("verbatim" in dd or "missing" in dd):   # the verbatim pre-check
                     pc = precheck[str(dd.get("kind"))]
                     found = "verbatim" in dd
                     pc["found" if found else "missing"] += 1
                     pc[("found" if found else "missing") + (":skipped" if dd.get("mode") == "verbatim-ok" else ":" + str(dd.get("judge") or "none"))] += 1
-                if dd.get("ext") == "nudges-harness" and dd.get("judge"):            # a judged rule: decision next to verdict
+                if dd.get("ext") == "hooks-harness" and dd.get("judge"):            # a judged rule: decision next to verdict
                     judged[str(dd.get("kind"))][(str(dd.get("mode")), str(dd.get("judge")))] += 1
                     judged[str(dd.get("kind"))]["ms"] += int(dd.get("ms") or 0)
                 if dd.get("ext") == "agents-harness" and str(dd.get("kind", "")).startswith("delegate-"):
@@ -304,8 +304,14 @@ for d in a.dirs:
                     deleg_log[kd + ":" + str(dd.get("lane") or dd.get("via") or "")] += 1
                     if kd == "finished" and dd.get("report") is False:
                         deleg_log["finished without a report"] += 1
-                if dd.get("ext") == "skills-harness" and dd.get("kind") == "route":
-                    routes[(str(dd.get("said")), str(dd.get("did")))] += 1
+                if dd.get("ext") == "skills-harness" and dd.get("kind") == "route":      # the router before 2026-11-10
+                    routes[("suggest-delegate", str(dd.get("said")), str(dd.get("did")))] += 1
+                if dd.get("ext") == "hooks-harness" and dd.get("kind") == "did":           # a submit hook's prediction and what followed
+                    said = dd.get("said")
+                    said = "+".join(said) or "none" if isinstance(said, list) else str(said)
+                    if dd.get("hook") == "lookup-first" and said not in ("no", "error"):
+                        said = "yes"                                                     # the fact itself is free text
+                    routes[(str(dd.get("hook")), said, str(dd.get("did")))] += 1
                 if a.details and (k == a.details or dd.get("ext") == a.details):
                     details.append((s["start"][:16], Path(s["cwd"]).name, dd))
             elif t == "custom" and e.get("customType") == "compaction-manager":
@@ -439,9 +445,9 @@ if precheck:
               f"{c['missing']} | {c['missing:flag']} / {c['missing:ok']} |")
     print("all found + judge flag = what `precheck: skip` would lose; all found + ok = the judge calls it would save.")
 if routes:
-    print("\n## Router (shadow): said -> did\n| said | did | runs |\n|---|---|---|")
-    for (said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], -x[1])):
-        print(f"| {said} | {did} | {n} |")
+    print("\n## Submit hooks: said -> did (what submit-check predicted, and what the run then did)\n| hook | said | did | runs |\n|---|---|---|---|")
+    for (hook, said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], x[0][1], -x[1])):
+        print(f"| {hook} | {said} | {did} | {n} |")
 print("\n| session start | project | turns | tools | peak ctx | runs ok | fired |\n|---|---|---|---|---|---|---|")
 for x in sorted(per_session, key=lambda x: x["start"])[-25:]:
     top = ", ".join(f"{k} {n}" for k, n in x["fired"].most_common(4))

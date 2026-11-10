@@ -307,7 +307,7 @@ def session_numbers(wd):
                     fired["agents:delegate"] += 1
                 else:
                     fired[f'{d.get("ext")}:{d.get("kind")}'] += 1
-                    if d.get("ext") == "nudges-harness" and d.get("kind") in ("ungrounded-claim", "unsourced-answer"):
+                    if d.get("ext") in ("hooks-harness", "nudges-harness") and d.get("kind") in ("ungrounded-claim", "unsourced-answer", "lookup-skipped"):
                         r["g_flags"] += d.get("judge") == "flag"; r["g_notes"] += d.get("mode") == "note"
                         r["g_verbatim"] += "verbatim" in d
                         if d.get("mode") == "note":

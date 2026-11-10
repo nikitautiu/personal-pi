@@ -19,7 +19,7 @@
       "./extensions/bash-harness/index.ts",
       "./extensions/images-harness/index.ts",
       "./extensions/web-harness/index.ts",
-      "./extensions/nudges-harness/index.ts",
+      "./extensions/hooks-harness/index.ts",
       "./extensions/commands-harness/index.ts",
       "./extensions/pi-guard/src/index.ts",
       "./extensions/tags-harness/index.ts",

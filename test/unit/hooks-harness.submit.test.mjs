@@ -1,0 +1,155 @@
+// hooks-harness, the submit trigger: one submit-check call per user message, read by suggest-delegate,
+// suggest-skill and lookup-first; what the model then did is logged at the run's end; lookup-skipped ties the
+// submit verdict to the run's end. (This call was skills-harness's router until 2026-11-10.)
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { load, ROOT, TAG, tmpdir } from "../harness.mjs";
+
+const SKILLS = [
+  { name: "web-research", description: "Researching on the web", filePath: "/p/skills/web-research/SKILL.md" },
+  { name: "recall", description: "Earlier sessions", filePath: "/p/skills/recall/SKILL.md" },
+];
+const answer = (o) => JSON.stringify({ skills: [], delegate: "none", lookup: { needed: false, what: "" }, ...o });
+const reply = (content, usage = { prompt_tokens: 900, completion_tokens: 8, prompt_tokens_details: { cached_tokens: 0 } }) =>
+  async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }], usage }) });
+async function withFetch(fn, impl) {
+  const saved = globalThis.fetch; globalThis.fetch = impl;
+  try { return await fn(); } finally { globalThis.fetch = saved; }
+}
+const userStart = (h, prompt, skills = SKILLS) => h.emit("before_agent_start", { messageType: "user", prompt, systemPromptOptions: { skills } });
+const ask = (h, prompt, o) => withFetch(() => userStart(h, prompt), reply(answer(o)));
+const modes = (m) => ({ env: { HOOKS_MODE: Object.entries(m).map(([k, v]) => `${k}=${v}`).join(",") } });
+const of = (h, id) => h.logsOf("hooks-harness", id);
+const did = (h) => of(h, "did").map((l) => `${l.hook}: ${[].concat(l.said).join("+") || "-"} -> ${l.did}`);
+async function settle(h, text) {
+  h.entries.push({ type: "message", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] } });
+  let entries = [], cont = false;
+  for (const f of h.hs("agent_before_settle")) { const r = await f({ type: "agent_before_settle", entries }, h.ctx()); if (r?.entries) entries = r.entries; if (r?.continue) cont = true; }
+  return { note: entries.at(-1)?.content ?? "", continue: cont };
+}
+
+test("shipped config: delegate and lookup hints go out, the skill verdict is only logged; one call feeds all three", async () => {
+  const h = await load(["hooks-harness"]);
+  let calls = 0, sent;
+  const r = await withFetch(() => userStart(h, "who voices Zazu in the 2019 film?"), async (_u, o) => { calls++; sent = JSON.parse(o.body);
+    return reply(answer({ skills: ["web-research"], lookup: { needed: true, what: "who voices Zazu in the 2019 film" } }))(); });
+  assert.equal(calls, 1);
+  assert.equal(r.message.content, `${TAG} Look up "who voices Zazu in the 2019 film" before answering (search, read or run something): your memory is not a source for it. If it can't be found, say so.`);
+  assert.deepEqual(sent.json_schema.properties.skills.items.enum, ["web-research", "recall", "none"], "constrained to real skills");
+  assert.deepEqual(sent.json_schema.properties.delegate.enum, ["scout", "answer", "none"]);
+  assert.match(sent.messages[0].content, /You are now a reviewer of the user's newest message/);
+  assert.match(sent.messages[1].content, /Skills:\n- web-research: Researching on the web/);
+  assert.deepEqual([of(h, "suggest-delegate")[0].mode, of(h, "suggest-skill")[0].mode, of(h, "lookup-first")[0].mode], ["quiet", "shadow", "note"]);
+  assert.equal(h.logsOf("side-call", "call")[0].card, "submit-check");
+});
+
+test("suggest-delegate: scout/answer -> 'strongly consider'; the skill hint yields to it; none sends nothing", async () => {
+  const h = await load(["hooks-harness"], modes({ "suggest-skill": "note" }));
+  const r1 = await ask(h, "how many episodes per season, compare sources", { skills: ["web-research"], delegate: "scout" });
+  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider delegate ` +
+    `with a scout, so the reading stays out of your context; lookups that look like 1-2 calls often grow.`);
+  assert.equal(of(h, "suggest-skill").at(-1).mode, "yielded");
+  assert.match((await ask(h, "what does docs/a.md say about x", { delegate: "answer" })).message.content, /Strongly consider delegate with an answer agent/);
+  const r3 = await ask(h, "compare three web sources", { skills: ["web-research"] });
+  assert.equal(r3.message.content, `${TAG} The skill "web-research" likely applies to this request: read /p/skills/web-research/SKILL.md before acting.`);
+  const r4 = await ask(h, "x", { skills: ["web-research", "recall"] });
+  assert.match(r4.message.content, /These skills likely apply to this request: read \/p\/skills\/web-research\/SKILL.md and \/p\/skills\/recall\/SKILL.md/);
+  assert.equal(await ask(h, "fix it", {}), undefined);
+  const s = await load(["hooks-harness"], { env: { ROUTER_DELEGATE_MODE: "shadow" } });
+  assert.equal(await ask(s, "where is x", { delegate: "scout" }), undefined, "the old switch still works");
+  assert.equal(of(s, "suggest-delegate")[0].mode, "shadow");
+  delete process.env.ROUTER_DELEGATE_MODE;
+});
+
+test("no call for helpers, empty prompts or with every submit hook off; a failed call is logged as error", async () => {
+  let calls = 0;
+  const count = async () => { calls++; return reply(answer({ delegate: "scout" }))(); };
+  const child = await load(["hooks-harness"], { env: { PI_SPAWNED: "1" } });
+  await withFetch(() => userStart(child, "q"), count);
+  delete process.env.PI_SPAWNED;
+  const off = await load(["hooks-harness"], modes({ "suggest-skill": "off", "suggest-delegate": "off", "lookup-first": "off" }));
+  await withFetch(() => userStart(off, "q"), count);
+  const h = await load(["hooks-harness"]);
+  await withFetch(() => userStart(h, "   "), count);
+  await withFetch(() => userStart(h, '<skill name="recall">x</skill>'), count);
+  assert.equal(calls, 0);
+  assert.equal(await withFetch(() => userStart(h, "hi"), async () => { throw new Error("down"); }), undefined);
+  assert.deepEqual(of(h, "suggest-delegate").map((l) => l.mode), ["error"]);
+});
+
+test("no delegate hint in plan mode (spawning is blocked there); back after plan mode off", async () => {
+  const h = await load(["hooks-harness"]);
+  h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-on" } });
+  assert.equal(await ask(h, "where is x handled", { delegate: "scout" }), undefined);
+  h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-off" } });
+  assert.match((await ask(h, "where is x handled", { delegate: "scout" })).message.content, /Strongly consider delegate with a scout/);
+});
+
+test("said -> did at the run's end: helpers started, skills read, lookups made", async () => {
+  const h = await load(["hooks-harness"], modes({ "suggest-delegate": "shadow" }));
+  await ask(h, "where is retry handled across the code?", { delegate: "scout", skills: ["recall"] });
+  await h.toolCall("interactive_shell", { spawn: { agent: "scout", prompt: "Goal: ..." }, mode: "dispatch" });
+  await h.toolCall("delegate", { agent: "worker", mode: "fork", brief: "x" });
+  await h.emit("agent_end", { messages: [] });
+  await ask(h, "what did we decide?", { skills: ["recall"], lookup: { needed: true, what: "the decision" } });
+  await h.toolCall("read", { path: "/p/skills/recall/SKILL.md" });
+  await h.toolResult("read", { path: "/p/skills/recall/SKILL.md" }, "how to recall");
+  await h.emit("agent_end", { messages: [] });
+  await ask(h, "compare sources", { skills: ["web-research"], delegate: "general" });
+  await h.emit("agent_end", { messages: [] });
+  assert.deepEqual(did(h), [
+    "suggest-delegate: scout -> scout,fork:worker", "suggest-skill: recall -> delegated", "lookup-first: no -> none",
+    "suggest-delegate: none -> none", "suggest-skill: recall -> followed", "lookup-first: the decision -> looked",
+    "suggest-delegate: invalid:general -> none", "suggest-skill: web-research -> missed", "lookup-first: no -> none"]);
+  let sent;
+  await withFetch(() => userStart(h, "x"), async (_u, o) => { sent = JSON.parse(o.body); return reply(answer({}))(); });
+  assert.match(sent.messages[1].content, /Already loaded: recall/, "a loaded skill is not offered again");
+});
+
+test("lookup-skipped: lookup-first was said and the run looked nothing up -> one continuation, no call; not after a lookup", async () => {
+  const h = await load(["hooks-harness"]);
+  await ask(h, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
+  let calls = 0;
+  const r = await withFetch(() => settle(h, "Zazu is voiced by Beyoncé in the 2019 film."), async () => { calls++; return reply("{}")(); });
+  assert.equal(r.continue, true);
+  assert.equal(r.note, `${TAG} you answered without looking anything up ("who voices Zazu"). Check it now (search, read or run something), or mark it in your answer as "(from memory, unverified)".`);
+  assert.equal(calls, 0, "mechanical: no judge call, and unsourced-answer stays out of it");
+  assert.equal(of(h, "unsourced-answer").length, 0);
+  assert.equal((await settle(h, "Still Beyoncé.")).continue, false, "once per run");
+  const g = await load(["hooks-harness"]);
+  await ask(g, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
+  await g.toolResult("web_search", { query: "zazu 2019 voice" }, "John Oliver voices Zazu.");
+  globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: g.sessionId, payload: { model: "q", messages: [{ role: "user", content: "t" }] } };
+  const r2 = await withFetch(() => settle(g, "John Oliver voices Zazu."), reply(JSON.stringify({ ok: true, claims: [] })));
+  delete globalThis[Symbol.for("pi-config.side-call.last-payload")];
+  assert.equal(r2.continue, false);
+  assert.equal(of(g, "lookup-skipped").length, 0);
+});
+
+test("grounding note is written from the call's structured answer: what has no source, what a source contradicts", async () => {
+  const h = await load(["hooks-harness"]);
+  await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Cast: Seth Rogen as Pumbaa, John Oliver as Zazu.");
+  globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload: { model: "q", messages: [{ role: "user", content: "t" }] } };
+  const verdict = { ok: false, claims: [{ text: "Seth Rogen voices Zazu", kind: "contradicted" }, { text: "Rowan Atkinson in 1994", kind: "unsupported" }, { text: "released 1993", kind: "unsupported" }] };
+  const r = await withFetch(() => settle(h, "Seth Rogen voices Zazu; Rowan Atkinson did in 1994 (released 1993)."), reply(JSON.stringify(verdict)));
+  delete globalThis[Symbol.for("pi-config.side-call.last-payload")];
+  assert.equal(r.note, `${TAG} a tool result in this session says otherwise for: Seth Rogen voices Zazu. Correct it. ` +
+    `no tool result in this session supports: Rowan Atkinson in 1994; released 1993. Check these, or mark them as unverified in your answer.`);
+  assert.equal(of(h, "ungrounded-claim")[0].reason, "Seth Rogen voices Zazu; Rowan Atkinson in 1994; released 1993");
+});
+
+test("the config holds only modes, one per hook in the table; every verifying call and submit source exists", async () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/hooks.json"), "utf8"));
+  const { makeHooks } = await import(path.join(ROOT, "extensions/hooks-harness/hooks.ts"));
+  const { CALLS } = await import(path.join(ROOT, "extensions/hooks-harness/calls.ts"));
+  const hooks = makeHooks({ main: true, planMode: false, skills: [], loaded: new Set(), spawns: new Set(), said: {}, noted: new Set() });
+  assert.deepEqual(Object.keys(cfg.hooks).sort(), hooks.map((h) => h.id).sort());
+  for (const h of hooks) {
+    if (h.verify) assert.ok(CALLS[h.verify.call], `${h.id}: call ${h.verify.call}`);
+    if (h.from) assert.ok(CALLS[h.from]?.when && CALLS[h.from].input, `${h.id}: submit call ${h.from}`);
+    assert.equal(typeof h.text, "function");
+  }
+  for (const c of Object.values(CALLS)) assert.ok(fs.existsSync(path.join(ROOT, "config/agents", `${c.card}.md`)), c.card);
+});

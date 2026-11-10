@@ -140,8 +140,8 @@ test("--perf: time split from turn logs, batching share, output-limit hits, slow
 test("judged rules and the delegate tool get their own lines", () => {
   const dir = session([
     user(), reply(500, 4000, 100, "toolUse", { calls: true }), tool(),
-    log("nudges-harness", "cycle", { mode: "note", judge: "flag", ms: 800 }), log("nudges-harness", "cycle", { mode: "note", judge: "ok", ms: 400 }),
-    log("nudges-harness", "brief-check", { mode: "shadow", judge: "none" }),
+    log("hooks-harness", "cycle", { mode: "note", judge: "flag", ms: 800 }), log("hooks-harness", "cycle", { mode: "note", judge: "ok", ms: 400 }),
+    log("hooks-harness", "brief-check", { mode: "shadow", judge: "none" }),
     log("agents-harness", "delegate-started", { lane: "shell" }), log("agents-harness", "delegate-finished", { lane: "shell", report: true }),
     log("agents-harness", "delegate-report-sent", { via: "fallback" }), reply(500, 4500, 100),
   ]);
@@ -155,10 +155,10 @@ test("judged rules and the delegate tool get their own lines", () => {
 test("verbatim pre-check table; --since leaves an older session out of every table, side calls included", () => {
   const dir = session([
     user(), reply(500, 4000, 100, "toolUse", { calls: true }), tool(),
-    log("nudges-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", verbatim: "ok" }),
-    log("nudges-harness", "ungrounded-claim", { mode: "judged-ok", judge: "ok", verbatim: "ok" }),
-    log("nudges-harness", "ungrounded-claim", { mode: "verbatim-ok", verbatim: "ok" }),
-    log("nudges-harness", "ungrounded-claim", { mode: "note", judge: "flag", missing: 2 }),
+    log("hooks-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", verbatim: "ok" }),
+    log("hooks-harness", "ungrounded-claim", { mode: "judged-ok", judge: "ok", verbatim: "ok" }),
+    log("hooks-harness", "ungrounded-claim", { mode: "verbatim-ok", verbatim: "ok" }),
+    log("hooks-harness", "ungrounded-claim", { mode: "note", judge: "flag", missing: 2 }),
     log("side-call", "call", { card: "router", ok: true, ms: 300 }), reply(500, 4500, 100),
   ]);
   const out = run(dir);
@@ -167,4 +167,23 @@ test("verbatim pre-check table; --since leaves an older session out of every tab
   const later = run(dir, "--since", "2026-11-10");
   assert.match(later, /^0 sessions/);
   assert.doesNotMatch(later, /router|pre-check/);
+});
+
+test("submit hooks: said -> did per hook, from the new logs and from the router's old ones; old extension name still counted", () => {
+  const dir = session([
+    user(), reply(500, 4000, 100),
+    log("hooks-harness", "did", { hook: "suggest-delegate", said: "scout", did: "scout" }),
+    log("hooks-harness", "did", { hook: "suggest-skill", said: ["web-research"], did: "missed" }),
+    log("hooks-harness", "did", { hook: "lookup-first", said: "who voices Zazu", did: "looked" }),
+    log("hooks-harness", "did", { hook: "lookup-first", said: "no", did: "none" }),
+    log("skills-harness", "route", { said: "scout", did: "none" }),
+    log("nudges-harness", "checkpoint", { mode: "note" }),
+  ]);
+  const out = run(dir);
+  assert.match(out, /\| suggest-delegate \| scout \| scout \| 1 \|/);
+  assert.match(out, /\| suggest-delegate \| scout \| none \| 1 \|/);
+  assert.match(out, /\| suggest-skill \| web-research \| missed \| 1 \|/);
+  assert.match(out, /\| lookup-first \| yes \| looked \| 1 \|/);
+  assert.match(out, /\| lookup-first \| no \| none \| 1 \|/);
+  assert.match(out, /\| hooks-harness:checkpoint \| 1 \|/);
 });

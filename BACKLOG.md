@@ -34,11 +34,15 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       "Verbatim pre-check" after ~30 judged answers. Skip when "all found + judge flag" stays 0 or the flags there
       are ones you disagree with; leave it in shadow (or set `off`) when the judge catches wrong-relation claims
       there. Also still open: over-hedging after `ungrounded-claim` notes (no note delivered yet, 2026-11-10).
+- [ ] **Hooks: watch after the first week** (`sessionstats` "Submit hooks: said -> did"): `lookup-first` said yes
+      on ordinary chat (noise: back to shadow), said yes -> did none after the hint (the model ignores it),
+      `lookup-skipped` notes followed by a label and no lookup (hedging), `suggest-skill` followed vs missed
+      (promote to note or delete). Benchmark arms: `HOOKS_MODE="lookup-first=off"` against the default.
 - [ ] **Harder benchmark: the arms** (tasks built 2026-11-10, `--tasks hard`): medium vs high thinking, delegate
       hint on vs off, the shadow rules as notes, then one extension or rule off per arm (ablation). Same server
       session, read totals. Still missing from the task set: a research task on the live web with two sources that
       disagree (the offline `conflict` task covers the reconciling, not the searching).
-- [ ] **New nudge rules: shadow -> note** (`config/nudges.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
+- [ ] **New hooks: shadow -> note** (`config/hooks.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
@@ -313,6 +317,21 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Hooks engine (2026-11-10, user: "make it into hooks"; the submit-event unification of the handoff, pulled forward):
+  `nudges-harness` is `hooks-harness`, and the router moved into it from `skills-harness`. A hook = predicate on a
+  trigger (submit / tool result / run end / before delegate) + `text()`; a call = card + `when()` + answer schema
+  (`calls.ts`); cards are `submit-check` (was router), `grounding-check`, `brief-check`, `stuck-check`. Calls
+  answer with decisions and the hook writes the note from them (user: dynamic texts that say what to fix).
+  `config/hooks.json` holds only modes (user: predicates, texts and the verify wiring live in TypeScript).
+  New: `lookup-first` (submit-check says the message needs a fact looked up: a hint before the run),
+  `lookup-skipped` (that was said and nothing was looked up: one continuation, no call), grounding claims with a
+  kind (`unsupported` / `contradicted`) and a note per kind, `did {hook, said, did}` for every submit hook and one
+  said -> did table in `sessionstats`. Old names still read: `NUDGES_DISABLE`, `NUDGES_CONFIG`, `SKILL_JUDGE_MODE`,
+  `ROUTER_DELEGATE_MODE`, and old logs in the stats tool. Live cases: submit-check 16 of 16, grounding 21 of 22.
+  Rule line and web-research (same day): a fact carries its source or "(from memory, unverified)", with two
+  examples; research answers are written from a notes file.
+  Not yet: brief-check and stuck-check still answer `{ok, reason}`; `remember` and the clarifying question are
+  further fields of submit-check (memory phase).
 - Verbatim pre-check before the grounding judge (2026-11-10): `specifics()` / `notSeen()` in `rules.ts` take the
   numbers and capitalised names of the final answer and look for them in everything the session was shown (the
   branch's tool results, user messages, helper reports, and the run's own results). Missing items are appended to

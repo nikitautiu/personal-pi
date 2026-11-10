@@ -107,9 +107,9 @@ test("/harness: one screen of what the harness did this session, from its log en
   const h = await load(["commands-harness"]);
   const log = (ext, kind, extra = {}) => h.entries.push({ type: "custom", customType: "harness-log", data: { ext, kind, ...extra } });
   log("perf-harness", "turn", { out: 600, think: 300, ms: 9000 }); log("perf-harness", "turn", { out: 400, think: 100, ms: 3000 });
-  log("nudges-harness", "checkpoint", { mode: "note" }); log("nudges-harness", "checkpoint", { mode: "note" });
-  log("nudges-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", reason: "DIU=39 not shown in any tool result" });
-  log("nudges-harness", "brief-check", { mode: "shadow", judge: "ok" });
+  log("hooks-harness", "checkpoint", { mode: "note" }); log("hooks-harness", "checkpoint", { mode: "note" });
+  log("hooks-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", reason: "DIU=39 not shown in any tool result" });
+  log("hooks-harness", "brief-check", { mode: "shadow", judge: "ok" });
   log("agents-harness", "delegate-started", { agent: "scout" }); log("agents-harness", "delegate-finished", {}); log("agents-harness", "delegate-report-sent", { via: "run" });
   log("compaction-harness", "stub", { freed: 12400 }); log("toolcall-harness", "resend", { cause: "cut-at-limit" }); log("perf-harness", "cache-break", { expected: true });
   await h.commands.harness.handler("", h.ctx());

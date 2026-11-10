@@ -28,7 +28,7 @@ Then, without changing any file:
 4. Triggers. Go through BACKLOG "Waiting for evidence": which triggers are met now, which rules should be
    promoted from shadow, which should be deleted because they never fired or misfired.
 5. Dead weight (optional, needs the GPU; ask first). Run test/bench/run.py with one extension or rule disabled
-   per arm (the *_DISABLE switches, `mode: off` in config/nudges.json) against a baseline in the same server
+   per arm (the *_DISABLE switches, `mode: off` in config/hooks.json) against a baseline in the same server
    session; report what moved beyond the noise.
 
 Report as: findings first (each with its count and where it was seen), then proposals ranked by time or context

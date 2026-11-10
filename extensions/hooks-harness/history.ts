@@ -1,4 +1,4 @@
-// nudges-harness/history: what the rules see. One Call per tool result of the current run (one user prompt).
+// hooks-harness/history: what the rules see. One Call per tool result of the current run (one user prompt).
 import { createHash } from "node:crypto";
 
 export interface Call {

@@ -1,5 +1,5 @@
 ---
-name: judge-brief
+name: brief-check
 description: Side call: does a helper's brief keep the user's subject and avoid stating guesses as facts?
 model: local
 effort: off

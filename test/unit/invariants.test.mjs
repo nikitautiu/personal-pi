@@ -77,7 +77,7 @@ const SWITCHES = [
   ["edit-harness/syntax", ["EDIT_SYNTAX", "SYNTAX_CHECK"]],
   ["thinking-harness", ["THINKING"]], ["thinking-harness/budget", ["THINKING_BUDGET", "THINK_BUDGET"]],
   ["thinking-harness/loop", ["THINKING_LOOP", "LOOP_BREAKER"]],
-  ["web-harness", ["WEB", "WEB_SAVE"]], ["tags-harness", ["TAGS", "HARNESS_GUARD"]], ["nudges-harness", ["NUDGES"]],
+  ["web-harness", ["WEB", "WEB_SAVE"]], ["tags-harness", ["TAGS", "HARNESS_GUARD"]], ["hooks-harness", ["NUDGES"]],
   ["toolcall-harness", ["TOOLCALL", "DROPPED_CALL"]], ["images-harness", ["IMAGES", "IMAGE_ZOOM"]],
   ["agents-harness", ["AGENTS", "SPAWN_GUARD"]], ["remote-harness", ["REMOTE", "REMOTE_GUARD"]],
   ["compaction-harness", ["COMPACTION", "COMPACT_MANAGER"]], ["perf-harness", ["PERF"]],

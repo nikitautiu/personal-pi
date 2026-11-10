@@ -12,10 +12,10 @@ you don't know.
 ## Where the answers are
 - What the harness did in this session: ask the user to run `/harness` (you can't run slash commands), or read
   the log yourself: `python3 ~/Documents/local_llm/pi-config/tools/sessionstats.py --details <ext>` (e.g.
-  `nudges-harness`, `agents-harness`, `side-call`).
+  `hooks-harness`, `agents-harness`, `side-call`).
 - What each extension, note, command, skill and switch is: `~/Documents/local_llm/pi-config/README.md`
   ("Every active tweak"). Search it: `rg -n -i "<word>" ~/Documents/local_llm/pi-config/README.md`.
-- Nudge and judge texts and modes: `~/Documents/local_llm/pi-config/config/nudges.json`.
+- Nudge and judge texts and modes: `~/Documents/local_llm/pi-config/config/hooks.json`.
 - Notes that start with `[harness:` and what they mean: the "Harness notes" section of your rules.
 - pi itself (TUI, keys, commands, sessions, extensions API): the paths in your `<docs>` section; start with
   `rg -n -i "<word>"` over that docs folder, then read around the hit.
