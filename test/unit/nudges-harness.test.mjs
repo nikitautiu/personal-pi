@@ -214,3 +214,111 @@ test("batch: three turns with one lookup each -> note on the next turn, once per
   assert.equal(note(await g.toolResult("write", { path: "plan.md" }, "ok")), "", "the lookups are over: no note on a write");
   assert.equal(kinds(g).filter((k) => k.startsWith("batch")).length, 0);
 });
+
+// ---- run end, delegate briefs, judges ----------------------------------------------------------------------------
+// the end of a run as pi presents it: the final assistant message is on the branch, handlers may add a note + continue
+async function settle(h, answer = "Done.", stopReason = "stop") {
+  h.entries.push({ type: "message", message: { role: "assistant", stopReason, content: [{ type: "text", text: answer }] } });
+  let entries = [], cont = false;
+  for (const f of h.hs("agent_before_settle")) { const r = await f({ type: "agent_before_settle", entries }, h.ctx()); if (r?.entries) entries = r.entries; if (r?.continue) cont = true; }
+  return { note: entries.at(-1)?.content ?? "", continue: cont };
+}
+// a judge's reply (the side call goes through fetch); the session needs a last request for the judge to sit on
+const verdict = (ok, reason = "") => async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ok, reason }) } }], usage: { prompt_tokens: 900, completion_tokens: 12 } }));
+async function withJudge(h, impl, fn) {
+  globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload: { model: "q", messages: [{ role: "system", content: "s" }, { role: "user", content: "task" }] } };
+  const saved = globalThis.fetch; globalThis.fetch = impl;
+  try { return await fn(); } finally { globalThis.fetch = saved; delete globalThis[Symbol.for("pi-config.side-call.last-payload")]; }
+}
+const logOf = (h, id) => h.logsOf("nudges-harness", id).map((l) => [l.mode, l.judge].filter(Boolean).join("/"));
+
+test("unchecked-edit: files edited after the last passing check -> one note and one continuation at the run's end", async () => {
+  const h = await load(["nudges-harness"]);
+  await h.toolResult("bash", { command: "pytest -q" }, "3 passed");
+  await h.toolResult("edit", { path: "src/auth.py" }, "ok");
+  await h.toolResult("write", { path: ".agent/plan-fix.md" }, "ok");
+  const r = await settle(h, "Fixed.");
+  assert.equal(r.continue, true);
+  assert.equal(r.note, `${TAG} you edited src/auth.py after your last passing check (\`pytest -q\`). Run it again, or say in your answer that the change is unchecked.`);
+  assert.deepEqual(await settle(h, "It is unchecked."), { note: "", continue: false }, "once per run: the model's choice stands");
+  assert.deepEqual(logOf(h, "unchecked-edit"), ["note", "capped"]);
+});
+
+test("unchecked-edit stays quiet: check after the edit, no check in the run, notes only, an aborted run", async () => {
+  const a = await load(["nudges-harness"]);
+  await a.toolResult("bash", { command: "pytest -q" }, "3 passed");
+  await a.toolResult("edit", { path: "src/auth.py" }, "ok");
+  await a.toolResult("bash", { command: "pytest -q" }, "3 passed");
+  assert.equal((await settle(a)).continue, false);
+  const b = await load(["nudges-harness"]);
+  await b.toolResult("edit", { path: "README.md" }, "ok");
+  assert.equal((await settle(b)).continue, false, "no check ran: nothing to compare with");
+  const c = await load(["nudges-harness"]);
+  await c.toolResult("bash", { command: "pytest -q" }, "3 passed");
+  await c.toolResult("write", { path: ".agent/tmp/notes.md" }, "ok");
+  assert.equal((await settle(c)).continue, false);
+  const d = await load(["nudges-harness"]);
+  await d.toolResult("bash", { command: "pytest -q" }, "3 passed");
+  await d.toolResult("edit", { path: "src/auth.py" }, "ok");
+  assert.equal((await settle(d, "", "aborted")).continue, false);
+});
+
+test("brief-check (gate): a flagged brief is blocked once with the judge's reason; an ok brief and a missing verdict pass", async () => {
+  const h = await load(["nudges-harness"], allNotes());
+  await h.emit("before_agent_start", { messageType: "user", prompt: "3 recent findings about obelisks in biology" });
+  const call = () => h.toolCall("delegate", { agent: "scout", brief: "Goal: recent findings about ostriches. Done when: 3 facts." });
+  const r = await withJudge(h, verdict(false, "the brief says ostriches, the user asked about obelisks"), call);
+  assert.equal(r.block, true);
+  assert.equal(r.reason, `${TAG} before this brief goes out: the brief says ostriches, the user asked about obelisks. Use the user's own ` +
+    `words for the subject and mark guesses as unverified, then call delegate again.`);
+  assert.equal((await withJudge(h, verdict(false, "still wrong"), call)).block, undefined, "cap 1: the repeat passes");
+  const g = await load(["nudges-harness"], allNotes());
+  let seen = "";
+  assert.equal((await withJudge(g, async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); }, () => g.toolCall("delegate", { agent: "scout", brief: "Goal: obelisks in biology, 3 findings with sources." }))).block, undefined);
+  assert.match(seen, /The user's message:\n"""\n\n"""\nThe brief for the scout helper:\n"""\nGoal: obelisks/);
+  assert.equal((await withJudge(g, async () => { throw new Error("timeout"); }, () => g.toolCall("delegate", { agent: "scout", brief: "x" }))).block, undefined);
+  assert.deepEqual(logOf(h, "brief-check"), ["note/flag", "capped"]);
+  assert.deepEqual(logOf(g, "brief-check"), ["judged-ok/ok", "no-verdict/none"]);
+  const nested = { type: "tool_call", toolName: "delegate", parentToolCallId: "p", input: { agent: "scout", brief: "x" } };
+  for (const f of g.hs("tool_call")) assert.equal(await f(nested, g.ctx()), undefined);
+});
+
+test("shipped config: brief-check and ungrounded-claim only log (shadow), with the judge's verdict next to it", async () => {
+  const h = await load(["nudges-harness"]);
+  const r = await withJudge(h, verdict(false, "guess stated as fact"), () => h.toolCall("delegate", { agent: "scout", brief: "Goal: the 2023 OVA of Part 5." }));
+  assert.equal(r.block, undefined);
+  const [l] = h.logsOf("nudges-harness", "brief-check");
+  assert.equal(l.mode, "shadow"); assert.equal(l.judge, "flag"); assert.equal(l.reason, "guess stated as fact");
+});
+
+test("ungrounded-claim (gate): sources were read and the answer has specifics -> the judge's unsupported claims as a note", async () => {
+  const h = await load(["nudges-harness"], allNotes());
+  await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Zazu is voiced by John Oliver.");
+  const r = await withJudge(h, verdict(false, "Seth Rogen voiced Zazu"), () => settle(h, "Zazu is voiced by John Oliver; Seth Rogen voiced him in 2019."));
+  assert.equal(r.continue, true);
+  assert.equal(r.note, `${TAG} no tool result in this session supports: Seth Rogen voiced Zazu. Check these, or mark them as unverified in your answer.`);
+  const g = await load(["nudges-harness"], allNotes());
+  let calls = 0;
+  const count = async () => { calls++; return verdict(true)(); };
+  assert.equal((await withJudge(g, count, () => settle(g, "The answer is 190 episodes."))).continue, false, "no source was read: no judge call");
+  await g.toolResult("read", { path: "notes.md" }, "x");
+  assert.equal((await withJudge(g, count, () => settle(g, "all good, nothing specific"))).continue, false, "no specifics: no judge call");
+  assert.equal(calls, 0);
+  assert.equal((await withJudge(g, count, () => settle(g, "The answer is 190 episodes."))).continue, false);
+  assert.equal(calls, 1);
+});
+
+test("stuck rules: the judge only annotates (shadow); the mechanical note still goes out, with what the judge saw", async () => {
+  const h = await load(["nudges-harness"], allNotes());
+  let seen = "", last;
+  const impl = async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); };
+  await withJudge(h, impl, async () => {
+    for (let i = 0; i < 3; i++) {
+      await h.toolResult("bash", { command: "make build" }, "error: undefined symbol foo", { isError: true });
+      last = await h.toolResult("bash", { command: "nm lib.a | grep foo" }, "");
+    }
+  });
+  assert.match(note(last), /your last 6 calls are the same 2 calls three times over/);
+  assert.match(seen, /The same 2 calls, three times over:\n- bash make build -> ERROR error: undefined symbol foo\n- bash nm lib\.a \| grep foo -> /);
+  assert.deepEqual(logOf(h, "cycle"), ["note/ok"]);
+});

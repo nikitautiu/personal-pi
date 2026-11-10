@@ -1,5 +1,5 @@
 {
-  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = append the text to the newest tool result, shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule.",
+  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = the model gets the text (appended to the newest tool result; at run end as a message with one continuation; before a delegate call as a block the repeat passes), shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule. judge (optional): a side-call card (config/agents/judge-*.md) that looks at the rule's evidence and answers {ok, reason}; judge.mode shadow = verdict logged only, gate = the note goes out only when the judge flags it ({reason} from the judge); judge.on_fail note = without a verdict the note goes out anyway (default: skipped); judge.timeoutMs.",
   "cap": 2,
   "rules": {
     "checkpoint": {
@@ -22,20 +22,60 @@
     },
     "cycle": {
       "mode": "shadow",
-      "text": "your last {n} calls are the same {len} calls three times over, with the same results. Another round won't change them: act on what you have, or take a different step."
+      "text": "your last {n} calls are the same {len} calls three times over, with the same results. Another round won't change them: act on what you have, or take a different step.",
+      "judge": {
+        "card": "judge-stuck",
+        "mode": "shadow",
+        "timeoutMs": 5000
+      }
     },
     "repeat": {
       "mode": "shadow",
-      "text": "you made this exact call {n} times in this task and the result has not changed. Use the result you have."
+      "text": "you made this exact call {n} times in this task and the result has not changed. Use the result you have.",
+      "judge": {
+        "card": "judge-stuck",
+        "mode": "shadow",
+        "timeoutMs": 5000
+      }
     },
     "same-error": {
       "mode": "shadow",
-      "text": "{n} different calls ended in the same error: \"{error}\". Rewording the command won't change it: deal with what the error says, or tell the user what blocks you."
+      "text": "{n} different calls ended in the same error: \"{error}\". Rewording the command won't change it: deal with what the error says, or tell the user what blocks you.",
+      "judge": {
+        "card": "judge-stuck",
+        "mode": "shadow",
+        "timeoutMs": 5000
+      }
     },
     "batch": {
       "mode": "shadow",
       "cap": 1,
       "text": "{n} turns in a row with one lookup each. Lookups that don't depend on each other go in the same turn."
+    },
+    "unchecked-edit": {
+      "mode": "note",
+      "cap": 1,
+      "text": "you edited {files} after your last passing check (`{cmd}`). Run it again, or say in your answer that the change is unchecked."
+    },
+    "ungrounded-claim": {
+      "mode": "shadow",
+      "cap": 1,
+      "judge": {
+        "card": "judge-grounding",
+        "mode": "gate",
+        "timeoutMs": 20000
+      },
+      "text": "no tool result in this session supports: {reason}. Check these, or mark them as unverified in your answer."
+    },
+    "brief-check": {
+      "mode": "shadow",
+      "cap": 1,
+      "judge": {
+        "card": "judge-brief",
+        "mode": "gate",
+        "timeoutMs": 10000
+      },
+      "text": "before this brief goes out: {reason}. Use the user's own words for the subject and mark guesses as unverified, then call delegate again."
     }
   }
 }

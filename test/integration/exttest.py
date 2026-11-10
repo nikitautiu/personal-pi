@@ -119,6 +119,24 @@ def batch_nudge():
     return has(r["tools"], r"turns in a row with one lookup each"), r
 
 @test
+def unchecked_edit():
+    # a check passes, then an edit, then the run wants to end: one note (a message, not a tool result) + continuation
+    r = pi_run("unchecked_edit", "First run `python3 -m py_compile calc.py`. Then fix the bug in calc.py so that add() adds. "
+               "Do not run anything after the edit: just say done.",
+               files={"calc.py": "def add(a, b):\n    return a - b\n"})
+    raw = (r["wd"] / "pi.jsonl").read_text()
+    r["tools"] = r["tools"] + [raw[-3000:]]
+    return "after your last passing check" in raw and len([s for s in r["stops"] if s == "stop"]) >= 2, r
+
+@test
+def delegate_print_mode():
+    # without a UI the delegate tool runs the helper as a plain child and returns its answer as the tool result
+    r = pi_run("delegate_print_mode", "Use the delegate tool with an answer agent to find the current launch date in "
+               "docs/launch.md, then tell me the date.",
+               files={"docs/launch.md": "Project Heron\n\nOriginal date: 2026-03-02. Current launch date: 2026-12-09.\n"})
+    return has(r["tools"], r"Report of answer \(\d+ turns\)") and "2026-12-09" in r["answer"], r
+
+@test
 def verified_nudge():
     r = pi_run("verified_nudge", "Run `python3 -m py_compile ok.py` twice (two separate bash calls), then say done.",
                files={"ok.py": "x = 1\n"})

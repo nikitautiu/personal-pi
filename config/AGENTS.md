@@ -32,7 +32,7 @@
   detail); syntax error after your edit; closest lines when oldText didn't match; a write outside the project, over
   a file you haven't read, or over a big file (repeat if intended); a fix hint after a failed command; an HTTP error
   page or a failed fetch (also a refetch of a URL that already failed); a bash timeout set by the harness; checkpoint after several turns without an edit, or a git streak; "no
-  tests ran"; "already verified, report now"; a done-when check that failed; the plan and edited files after the
+  tests ran"; "already verified, report now"; an edit made after your last passing check; a done-when check that failed; the plan and edited files after the
   context was summarized; a repeated identical call (loop-guard); a dropped tool call to resend; spawn limits; a helper's report; plan
   mode on/off (/plan); a call blocked by the permission guard (declined by the user, protected, or needs approval:
   don't retry it or work around it).

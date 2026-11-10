@@ -114,6 +114,8 @@ EDITING = {"edit", "write"}
 BIG_READ = 20000                                     # tokens of tool output kept in one reading-only run
 deleg = {"runs": 0, "spawn_runs": 0, "spawns": collections.Counter(), "reading": [], "editing": []}
 routes = collections.Counter()                       # (said, did) from skills-harness:route
+judged = collections.defaultdict(collections.Counter)  # nudge rule -> (mode, judge verdict) counts, ms
+deleg_log = collections.Counter()                    # delegate tool: started per lane, finished, reports sent per way
 
 
 def ts(x):
@@ -281,6 +283,14 @@ for d in a.dirs:
                     for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
+                if dd.get("ext") == "nudges-harness" and dd.get("judge"):            # a judged rule: decision next to verdict
+                    judged[str(dd.get("kind"))][(str(dd.get("mode")), str(dd.get("judge")))] += 1
+                    judged[str(dd.get("kind"))]["ms"] += int(dd.get("ms") or 0)
+                if dd.get("ext") == "agents-harness" and str(dd.get("kind", "")).startswith("delegate-"):
+                    kd = dd["kind"][9:]
+                    deleg_log[kd + ":" + str(dd.get("lane") or dd.get("via") or "")] += 1
+                    if kd == "finished" and dd.get("report") is False:
+                        deleg_log["finished without a report"] += 1
                 if dd.get("ext") == "skills-harness" and dd.get("kind") == "route":
                     routes[(str(dd.get("said")), str(dd.get("did")))] += 1
                 if a.details and (k == a.details or dd.get("ext") == a.details):
@@ -398,6 +408,16 @@ if deleg["runs"]:
         pct = lambda q: rd[min(len(rd) - 1, int(q * len(rd)))]
         print(f"| {label} | {len(rd)} | {pct(0.5):,} | {pct(0.9):,} | {rd[-1]:,} | {sum(rd):,} | "
               f"{sum(1 for x in rd if x > BIG_READ)} |")
+if deleg_log:
+    print("\n## delegate tool: " + ", ".join(f"{k} {n}" for k, n in sorted(deleg_log.items())))
+    print("(finished:shell should equal the sum of report-sent; a gap or `fallback` = completion notices that went missing)")
+if judged:
+    print("\n## Judged rules (decision / judge verdict)\n| rule | decision | verdict | count | mean judge ms |\n|---|---|---|---|---|")
+    for rule, c in sorted(judged.items()):
+        total = sum(n for k, n in c.items() if k != "ms")
+        for (mode, v), n in sorted((k, n) for k, n in c.items() if k != "ms"):
+            print(f"| {rule} | {mode} | {v} | {n} | {c['ms'] // max(total, 1)} |")
+    print("verdict flag = the judge agrees something is wrong, ok = it would have held the note back, none = no verdict in time.")
 if routes:
     print("\n## Router (shadow): said -> did\n| said | did | runs |\n|---|---|---|")
     for (said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], -x[1])):

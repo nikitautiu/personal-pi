@@ -136,3 +136,18 @@ test("--perf: time split from turn logs, batching share, output-limit hits, slow
   assert.match(out, /\| large uncached input \| 1 \|/);
   assert.doesNotMatch(out, /perf-harness:turn/);                                             // not in "what fired"
 });
+
+test("judged rules and the delegate tool get their own lines", () => {
+  const dir = session([
+    user(), reply(500, 4000, 100, "toolUse", { calls: true }), tool(),
+    log("nudges-harness", "cycle", { mode: "note", judge: "flag", ms: 800 }), log("nudges-harness", "cycle", { mode: "note", judge: "ok", ms: 400 }),
+    log("nudges-harness", "brief-check", { mode: "shadow", judge: "none" }),
+    log("agents-harness", "delegate-started", { lane: "shell" }), log("agents-harness", "delegate-finished", { lane: "shell", report: true }),
+    log("agents-harness", "delegate-report-sent", { via: "fallback" }), reply(500, 4500, 100),
+  ]);
+  const out = run(dir);
+  assert.match(out, /\| cycle \| note \| flag \| 1 \| 600 \|/);
+  assert.match(out, /\| cycle \| note \| ok \| 1 \| 600 \|/);
+  assert.match(out, /\| brief-check \| shadow \| none \| 1 \| 0 \|/);
+  assert.match(out, /## delegate tool: finished:shell 1, report-sent:fallback 1, started:shell 1/);
+});

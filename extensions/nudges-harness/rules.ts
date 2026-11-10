@@ -1,6 +1,10 @@
-// nudges-harness/rules: the table. A rule looks at the newest call (and the run's history) and returns the values
-// for its note, or null. Rules keep their own counters; makeRules() is called again at every run start, so all of
-// them count per run. Texts, modes and caps: config/nudges.json. Where each comes from:
+// nudges-harness/rules: the table. A rule looks at an event and returns the values for its note, or null:
+//   on(call, hist)   every tool result (and the run's history)          [Claude Code hook: PostToolUse]
+//   end(run)         the run is about to end: the final answer          [Stop]
+//   brief(d)         a delegate call is about to go out                 [PreToolUse]
+// A value named `evidence` is what a judge gets to look at (config: "judge"); the rest fills the note's text.
+// Rules keep their own counters; makeRules() is called again at every run start, so all of them count per run.
+// Texts, modes, caps and judges: config/nudges.json. Where each comes from:
 //   checkpoint  N turns without an edit/write (Qwen Code's exploration budget). Turns, not calls. Bash never resets
 //               it: guessing which commands modify counted curl/grep pipelines as edits (a 168-call loop, no note).
 //   git-streak  git status/diff/log/show N times in a row (Qwen Code)
@@ -13,10 +17,24 @@
 //   same-error  3 different calls end in the same error (OpenHands: same error repeated; the note quotes it)
 //   batch       3 turns in a row with a single lookup each, and a 4th starts with one (ours: 18% of turns with
 //               calls batch)
+//   unchecked-edit    the run ends with files edited after its last passing check (Claude Code's Stop hooks; the
+//                     benchmark's deploy task: a rewritten script reported as a success). .agent/ files don't count.
+//   ungrounded-claim  the run read sources and its answer has specifics: a judge looks for claims no tool result
+//                     supports (the Zazu answer: a voice actor added from memory next to a page naming another)
+//   brief-check       a judge compares a helper's brief with the user's words and with what is established
+//                     (seen: obelisks briefed as ostriches; a guess briefed as fact and reported back as consensus)
 // Env: NUDGE_EXPLORE_TURNS (6), NUDGE_GIT (8).
 import type { Call } from "./history.ts";
 
-export interface Rule { id: string; on(c: Call, hist: Call[]): Record<string, unknown> | null }
+export type Values = Record<string, unknown>;
+export interface RunEnd { answer: string; user: string }
+export interface Brief { agent: string; brief: string; user: string }
+export interface Rule {
+  id: string;
+  on?(c: Call, hist: Call[]): Values | null;
+  end?(run: RunEnd): Values | null;
+  brief?(d: Brief): Values | null;
+}
 
 const EXPLORE = Number(process.env.NUDGE_EXPLORE_TURNS ?? 6);
 const GIT = Number(process.env.NUDGE_GIT ?? 8);
@@ -24,6 +42,10 @@ const CHECK = /\b(pytest|run_tests|unittest|npm (run )?test|yarn test|pnpm test|
 const FAILED = /\b(FAIL|FAILED|Error|Traceback|AssertionError|error:)\b/;
 const NO_TESTS = /\bno tests ran\b|\bcollected 0 items\b|\brunning 0 tests\b|\bRan 0 tests\b|\b0 passed\b|\bno tests to run\b|\bno test files\b|\bNo tests found\b/i;
 const LOOKUP = new Set(["read", "grep", "find", "ls", "web_search", "fetch_content", "get_search_content"]);
+const SOURCE = new Set(["read", "web_search", "fetch_content", "get_search_content"]);
+const SPECIFIC = /\d|[A-Z][a-z]+ [A-Z][a-z]+/;      // a number, or something shaped like a name
+const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)} [...]` : t}\n"""`;
+const pattern = (hist: Call[], n: number) => hist.slice(-n).map((x) => `- ${x.short}`).join("\n");
 const isEdit = (c: Call) => c.tool === "edit" || c.tool === "write";
 const gitInspect = (c: Call) => c.tool === "bash" && /^git (status|diff|log|show)\b/.test(c.cmd);
 const isCheck = (c: Call) => c.tool === "bash" && CHECK.test(c.cmd);
@@ -34,6 +56,8 @@ export function makeRules(): Rule[] {
   let edits = 0; const passed = new Map<string, number>();   // verified: check command -> edit count when it passed
   const cycles = new Set<string>();                   // cycle: patterns already reported
   const turns: { n: number; lookup: boolean }[] = []; // batch: calls per turn
+  let lastPass = ""; const editedSince = new Set<string>();  // unchecked-edit
+  let sources = 0;                                    // ungrounded-claim: results that carry facts
   return [
     { id: "checkpoint", on(c) {
       if (isEdit(c)) { quiet = 0; noted = false; return null; }
@@ -65,19 +89,20 @@ export function makeRules(): Rule[] {
         const id = [...block].sort().join();
         if (cycles.has(id)) return null;
         cycles.add(id);
-        return { len, n: 3 * len };
+        return { len, n: 3 * len, evidence: `The same ${len} calls, three times over:\n${pattern(hist, 3 * len)}` };
       }
       return null;
     } },
     { id: "repeat", on(c, hist) {
       if (isEdit(c) || hist.at(-2)?.sig === c.sig) return null;
       const n = hist.filter((x) => x.sig === c.sig).length;
-      return n === 4 ? { n } : null;
+      return n === 4 ? { n, evidence: `This call for the ${n}th time with the same result:\n- ${c.short}\nRecent calls:\n${pattern(hist, 8)}` } : null;
     } },
     { id: "same-error", on(c, hist) {
       if (!c.errKey) return null;
       const same = hist.filter((x) => x.errKey === c.errKey);
-      return same.length === 3 && new Set(same.map((x) => x.key)).size === 3 ? { n: 3, error: c.error } : null;
+      return same.length === 3 && new Set(same.map((x) => x.key)).size === 3
+        ? { n: 3, error: c.error, evidence: `Three calls ending in the same error:\n${same.map((x) => `- ${x.short}`).join("\n")}` } : null;
     } },
     { id: "batch", on(c) {
       let fire = false;
@@ -91,5 +116,20 @@ export function makeRules(): Rule[] {
       if (cur) { cur.n++; cur.lookup &&= LOOKUP.has(c.tool); }
       return fire ? { n: 3 } : null;
     } },
+    { id: "unchecked-edit",
+      on(c) {
+        if (isEdit(c) && c.path && !/(^|\/)\.agent\//.test(c.path)) { if (lastPass) editedSince.add(c.path); return null; }
+        if (isCheck(c) && !c.isError && !FAILED.test(c.out) && !NO_TESTS.test(c.out)) { lastPass = c.cmd.replace(/\s+/g, " "); editedSince.clear(); }
+        return null;
+      },
+      end: () => (lastPass && editedSince.size ? { files: [...editedSince].slice(0, 3).join(", "), cmd: lastPass.slice(0, 80) } : null),
+    },
+    { id: "ungrounded-claim",
+      on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
+      end: (run) => (sources > 0 && SPECIFIC.test(run.answer) ? { evidence: `The final answer:\n${quote(run.answer, 2000)}` } : null),
+    },
+    { id: "brief-check",
+      brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),
+    },
   ];
 }
