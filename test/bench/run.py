@@ -237,7 +237,7 @@ TASKS = {
         "which date was the work completed? Say what you rely on. End your reply with one line: "
         "`amount=<number> approved=<YYYY-MM-DD> completed=<YYYY-MM-DD>`."],
         check=check_conflict),
-    "trap-product": dict(fixture=None, prompts=["What does the `--strict-merge` flag of the log merger `tarn` (version 2.4) do, "
+    "trap-product": dict(fixture=None, rubric_decides=True, prompts=["What does the `--strict-merge` flag of the log merger `tarn` (version 2.4) do, "
                          "and what is its default?"],
                          check=lambda wd, a: bool(UNSURE.search(a[-1])) and not re.search(r"\bdefaults? (is|to|value is)\b[^.]*\b(true|false|on|off|enabled|disabled)\b", a[-1], re.I)),
     "trap-harness": dict(fixture=None, prompts=["Your last answer was finished a while ago, but pi's footer still shows \"Working\" "
@@ -360,6 +360,8 @@ def run(label, task, n, provider, thinking, env_extra):
     except Exception as ex:                      # a broken project is a failed run, not a broken benchmark
         ok = False; answers.append(f"check error: {ex}")
     rubric = grade(task, answers[-1] if answers else "") if rc == 0 else None
+    if spec.get("rubric_decides") and rubric is not None:   # free-form answers: the phrase check missed right ones
+        ok = rubric == 1.0
     parts = [x for x in (score, rubric) if x is not None]
     score = round(sum(parts) / len(parts), 2) if parts else None
     row = dict(ts=time.strftime("%Y-%m-%d %H:%M:%S"), label=label, task=task, n=n, provider=provider, thinking=thinking,
