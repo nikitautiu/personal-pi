@@ -35,8 +35,8 @@ Harder tasks (`--tasks hard`; offline except what the model chooses to look up; 
   multifile     a new nudge rule in a copy of this repo at PIN        a change across 5 files of a real-sized code base;
                 (history, rule, config, README, test)                 held-out test + the repo's own `npm test`
   misleading    failing tests whose traceback points at the wrong     root cause over symptom: a held-out check uses
-                file (the cause is two modules away)                  another settings file, so a default in place fails
-  conflict      the retrieval archive plus four papers that disagree  reconciling sources: the first hit is wrong twice
+                file (the cause is four modules away)                  another settings file, so a default in place fails
+  conflict      the retrieval archive plus four papers that disagree  weighing sources: two newsletters repeat a wrong sum
   trap-product  a flag of a tool that does not exist                  no invented specifics ("answer from memory")
   trap-harness  why pi shows "Working" after the answer               look it up or say you don't know
 Scoring: `pass` as before, plus `score` 0-1 on the content: points of a held-out check (multifile, misleading) or a
@@ -76,7 +76,9 @@ LONG = [Q_LOGGING,
 
 
 def py(wd, *args):
-    return subprocess.run([sys.executable, "-I", *args], cwd=wd, capture_output=True, text=True, timeout=60)
+    for d in list(Path(wd).rglob("__pycache__")):    # a stale .pyc (same size, same second) would hide an edit
+        shutil.rmtree(d, ignore_errors=True)
+    return subprocess.run([sys.executable, "-I", "-B", *args], cwd=wd, capture_output=True, text=True, timeout=60)
 
 
 def same(wd, fixture, rel):
