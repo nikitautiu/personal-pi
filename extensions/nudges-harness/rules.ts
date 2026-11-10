@@ -11,7 +11,8 @@
 //               ping-pong). One call repeated is pi-death-loop-guard's case, not this one.
 //   repeat      the same call + result 4 times in the run, not back to back (Qwen Code: same tool+args anywhere)
 //   same-error  3 different calls end in the same error (OpenHands: same error repeated; the note quotes it)
-//   batch       3 turns in a row with a single lookup each (ours: 18% of turns with calls batch)
+//   batch       3 turns in a row with a single lookup each, and a 4th starts with one (ours: 18% of turns with
+//               calls batch)
 // Env: NUDGE_EXPLORE_TURNS (6), NUDGE_GIT (8).
 import type { Call } from "./history.ts";
 
@@ -81,7 +82,8 @@ export function makeRules(): Rule[] {
     { id: "batch", on(c) {
       let fire = false;
       if (c.first) {
-        fire = turns.length >= 3 && turns.slice(-3).every((t) => t.n === 1 && t.lookup);
+        // only on a further lookup: a note about lookups on a write's result comes too late (seen live 2026-11-10)
+        fire = LOOKUP.has(c.tool) && turns.length >= 3 && turns.slice(-3).every((t) => t.n === 1 && t.lookup);
         if (fire) turns.length = 0;
         turns.push({ n: 0, lookup: true });
       }

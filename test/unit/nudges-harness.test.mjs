@@ -210,5 +210,7 @@ test("batch: three turns with one lookup each -> note on the next turn, once per
   await readTurn(g, 1, "a"); await readTurn(g, 2, "b"); await readTurn(g, 1, "c"); await readTurn(g, 1, "d");
   await g.emit("turn_start"); await g.toolResult("bash", { command: "make" }, "ok");
   await readTurn(g, 1, "e"); await readTurn(g, 1, "f"); await readTurn(g, 1, "g");
+  await g.emit("turn_start");
+  assert.equal(note(await g.toolResult("write", { path: "plan.md" }, "ok")), "", "the lookups are over: no note on a write");
   assert.equal(kinds(g).filter((k) => k.startsWith("batch")).length, 0);
 });
