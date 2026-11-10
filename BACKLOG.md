@@ -329,6 +329,9 @@ Your decisions (parked)
     killed 2 of 6 `multifile` runs). Unit-tested only: no live loop to try it on.
   - Lookup hint on vs off, hard tasks + web-zazu, 2 repeats: web-zazu 2/2 vs 0/2; the rest equal apart from one
     thinking-loop abort. The hint also fired on coding tasks ("look up the existing structure of rules.ts").
+  - Wrap-up: `brief-check` answers with the changed subject term and the guesses, and its note quotes them
+    (`stuck-check` stays a plain verdict: it only annotates). `test/integration/exttest.py` fixed for the modes-only
+    config and run live: 7 of 7 (hook notes, the lookup hint, delegate in print mode).
   - Benchmark: `conflict` without the printed correction and with a repeated wrong figure, `misleading` with the
     cause four modules from the traceback (a format-version constant); not yet run against the model.
 - Hooks engine (2026-11-10, user: "make it into hooks"; the submit-event unification of the handoff, pulled forward):
@@ -344,7 +347,7 @@ Your decisions (parked)
   `ROUTER_DELEGATE_MODE`, and old logs in the stats tool. Live cases: submit-check 16 of 16, grounding 21 of 22.
   Rule line and web-research (same day): a fact carries its source or "(from memory, unverified)", with two
   examples; research answers are written from a notes file.
-  Not yet: brief-check and stuck-check still answer `{ok, reason}`; `remember` and the clarifying question are
+  Not yet: `remember` and the clarifying question are
   further fields of submit-check (memory phase).
 - Verbatim pre-check before the grounding judge (2026-11-10): `specifics()` / `notSeen()` in `rules.ts` take the
   numbers and capitalised names of the final answer and look for them in everything the session was shown (the

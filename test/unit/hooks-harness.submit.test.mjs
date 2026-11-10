@@ -234,3 +234,19 @@ test("unsure-reading: a probable typo the call can't resolve is named to the mod
   assert.equal(await ask(h, "what does kubectl do", {}), undefined);
   assert.deepEqual(of(h, "unsure-reading").map((l) => `${l.mode}/${l.said}`), ["note/unsure: Kion king", "quiet/sure: borow", "quiet/sure: Kion", "quiet/none"]);
 });
+
+test("brief-check writes its note from the call's answer: the subject that changed, the guess stated as fact", async () => {
+  const h = await load(["hooks-harness"], modes({ "brief-check": "note" }));
+  await h.emit("before_agent_start", { messageType: "user", prompt: "" });
+  const flag = { ok: false, subject: { user: "obelisks", brief: "ostriches" }, guesses: ["Part 5 got a 2023 OVA"] };
+  const r = await withPayload(h, () => withFetch(() => h.toolCall("delegate", { agent: "scout", brief: "Goal: 3 findings about ostriches. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(flag))));
+  assert.equal(r.block, true);
+  assert.equal(r.reason, `${TAG} before this brief goes out: it is about "ostriches", but the user's message says "obelisks": use the user's own words for the subject; ` +
+    `it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call delegate again.`);
+  assert.equal(of(h, "brief-check")[0].reason, 'subject "ostriches" instead of "obelisks"; guess as fact: Part 5 got a 2023 OVA');
+  await h.emit("before_agent_start", { messageType: "user", prompt: "" });
+  const same = { ok: false, subject: { user: "JoJo", brief: "JoJo" }, guesses: ["Part 5 got a 2023 OVA"] };
+  const r2 = await withPayload(h, () => withFetch(() => h.toolCall("delegate", { agent: "scout", brief: "Goal: JoJo. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(same))));
+  assert.equal(r2.reason, `${TAG} before this brief goes out: it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call delegate again.`,
+    "the same term on both sides is not a changed subject");
+});

@@ -94,11 +94,19 @@ def nudges():
     return has(r["tools"], r"turns of reading with nothing written down"), r
 
 def all_notes():
-    """config/hooks.json with every rule in note mode (new rules ship in shadow)."""
+    """config/hooks.json with every hook in note mode (new hooks ship in shadow)."""
     cfg = json.loads((EXT / "config/hooks.json").read_text())
-    for r in cfg["rules"].values():
-        r["mode"] = "note"
+    cfg["hooks"] = {k: "note" for k in cfg["hooks"]}
     return json.dumps(cfg)
+
+@test
+def lookup_first():
+    # a fact question: the submit call asks for a lookup, the hint goes out as a message before the first turn
+    r = pi_run("lookup_first", "Which year is given as the launch year of Project Heron in docs/launch.md? One line.",
+               files={"docs/launch.md": "Project Heron\n\nLaunch year: 2031.\n"})
+    raw = (r["wd"] / "pi.jsonl").read_text()
+    r["tools"] = r["tools"] + [raw[:1500]]
+    return "before answering (search, read or run something)" in raw and "2031" in r["answer"], r
 
 @test
 def same_error_nudge():

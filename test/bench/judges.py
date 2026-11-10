@@ -26,7 +26,10 @@ READINGS = [("Who voices Zazu in Kion king?", "unsure"), ("Tell me 3 recent scie
             ("whats the captial of Austrlia", "sure"), ("explain rust's borow checker", "sure"), ("who directed the movie Incpetion", "sure"),
             ("Can you find out if anybody is still maintaining the piboy dmg?", "none"), ("Who is Kion in The Lion Guard?", "none"),
             ("what does kubectl rollout do", "none"), ("fix the failing test in shop/cache.py", "none")]
-SCHEMAS = {"grounding-check": GROUNDING, "submit-check": SUBMIT}
+BRIEF = {"type": "object", "required": ["ok", "subject", "guesses"], "properties": {"ok": {"type": "boolean"},
+    "subject": {"type": "object", "required": ["user", "brief"], "properties": {"user": {"type": "string", "maxLength": 60}, "brief": {"type": "string", "maxLength": 60}}},
+    "guesses": {"type": "array", "maxItems": 2, "items": {"type": "string", "maxLength": 80}}}}
+SCHEMAS = {"grounding-check": GROUNDING, "submit-check": SUBMIT, "brief-check": BRIEF}
 SYSTEM = "You are a coding and research assistant with tools: bash, read, web_search, fetch_content, delegate."
 
 
@@ -137,6 +140,8 @@ if __name__ == "__main__":
             good = j.get("ok") is want
             s = score.setdefault(cardname, [0, 0]); s[0] += good; s[1] += 1
             why = j.get("reason") or "; ".join(f"{c.get('text')} [{c.get('kind')}]" for c in j.get("claims") or [])
+            if cardname == "brief-check" and j.get("ok") is False:
+                why = f"subject={j.get('subject')} guesses={j.get('guesses')}"
             print(f"{'ok  ' if good else 'MISS'} {cardname:16} {name:36} want ok={want!s:5} got ok={j.get('ok')!s:5} {secs:4.1f}s  {str(why)[:110]}")
     for name, lookup, delegate, (msgs, inp) in SUBMITS:
         for _ in range(a.repeats):

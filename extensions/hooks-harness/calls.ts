@@ -41,6 +41,10 @@ export const CALLS: Record<string, CallDef> = {
       claims: { type: "array", maxItems: 3, items: { type: "object", required: ["text", "kind"],
         properties: { text: { type: "string", maxLength: 80 }, kind: { type: "string", enum: ["unsupported", "contradicted"] } } } } } }),
   },
-  "brief-check": { card: "brief-check", timeoutMs: 10_000, label: "Checking the brief…", schema: () => VERDICT },
+  "brief-check": { card: "brief-check", timeoutMs: 10_000, label: "Checking the brief…",
+    schema: () => ({ type: "object", required: ["ok", "subject", "guesses"], properties: { ok: { type: "boolean" },
+      subject: { type: "object", required: ["user", "brief"], properties: { user: { type: "string", maxLength: 60 }, brief: { type: "string", maxLength: 60 } } },
+      guesses: { type: "array", maxItems: 2, items: { type: "string", maxLength: 80 } } } }) },
+  // stuck-check only annotates the log (its hooks speak without it), so a plain verdict is all it needs
   "stuck-check": { card: "stuck-check", timeoutMs: 5_000, label: "Checking for a loop…", schema: () => VERDICT },
 };

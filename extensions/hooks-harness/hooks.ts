@@ -311,7 +311,14 @@ export function makeHooks(run: Run): Hook[] {
       text: (v) => groundingText(v, "nothing read in this session supports"),
     },
     { id: "brief-check", cap: 1, verify: { call: "brief-check", gate: true },
-      text: (v) => `before this brief goes out: ${v.reason}. Use the user's own words for the subject and mark guesses as unverified, then call delegate again.`,
+      text(v) {
+        const s = v.subject as any, guesses = list(v.guesses, 2);
+        const parts = [];
+        if (s?.brief && s?.user && String(s.brief).toLowerCase() !== String(s.user).toLowerCase()) parts.push(`it is about "${s.brief}", but the user's message says "${s.user}": use the user's own words for the subject`);
+        if (guesses.length) parts.push(`it states as known: ${guesses.join("; ")}: mark that as an unverified guess or leave it out`);
+        if (!parts.length) return `before this brief goes out: ${v.reason}. Use the user's own words for the subject and mark guesses as unverified, then call delegate again.`;
+        return `before this brief goes out: ${parts.join("; ")}. Then call delegate again.`;
+      },
       brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),
     },
   ];

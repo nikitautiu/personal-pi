@@ -21,6 +21,9 @@ export async function judge(pi: any, ctx: any, card: string, evidence: string,
   const r = await sideCall(pi, ctx, card, evidence,
     { timeoutMs: opts.timeoutMs ?? 5000, label: opts.label || "Checking…", schema: opts.schema ?? JUDGE_SCHEMA, fetchImpl: opts.fetchImpl, widget: opts.widget });
   if (!r.ok || typeof r.json?.ok !== "boolean") return null;
-  const claims = Array.isArray(r.json.claims) ? r.json.claims.map((c: any) => String(c?.text ?? "")).filter(Boolean).join("; ") : "";
+  const parts: string[] = Array.isArray(r.json.claims) ? r.json.claims.map((c: any) => String(c?.text ?? "")) : [];
+  if (r.json.subject?.brief && r.json.subject?.user && String(r.json.subject.brief).toLowerCase() !== String(r.json.subject.user).toLowerCase()) parts.push(`subject "${r.json.subject.brief}" instead of "${r.json.subject.user}"`);
+  if (Array.isArray(r.json.guesses)) parts.push(...r.json.guesses.map((g: any) => `guess as fact: ${g}`));
+  const claims = parts.filter(Boolean).join("; ");
   return { ok: r.json.ok, reason: String(r.json.reason ?? claims).replace(/\s+/g, " ").trim().slice(0, 240), ms: r.ms, json: r.json };
 }
