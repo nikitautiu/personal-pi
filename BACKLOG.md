@@ -37,6 +37,12 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
+- **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
+  `~/models/plans/harness-handoff-2026-11-10.md` section 5): ablation runs with the benchmark (one piece off per
+  arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
+  snapshot + rollback command; check pi first); one clarifying question at submit when it changes the work
+  (shadow first); source quality for facts (two sources or a "single source" label); one task file per task (plan
+  + findings + decisions). Principles added: prefer removing to adding; everything can be undone.
 - **`batch` rule misses most lookups** (analysis 2026-11-10): pi has no grep/find/ls tool active and describes bash
   as "Execute bash commands (ls, grep, find, etc.)", so at least a third of 889 bash calls are lookups (a third of
   bash output); `cat`/`head` reads are 5%. Done 2026-11-10: the rule counts bash commands that start with grep/rg/ls/find/cat/head/tail/wc

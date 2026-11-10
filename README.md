@@ -170,7 +170,7 @@ append-only; every extension logs; every extension has a row above; every off-sw
 - **Always-on budget**: first-request prefix 9.8K tokens on 2026-11-10 (`--tokens`: project rules 2.7K, interactive_shell 1.5K, skills 1.1K, delegate 0.2K); it was ~7.7K on 2026-11-05: rules 1.7K, skills 0.7K, pi
   sections ~1.2K, tool schemas 4.0K (interactive_shell 1.5K); pi-plan's constant text ~0.35K since 2026-11-08 (+0.27K). Memory adds up to ~400 when its files exist.
 - **Backlog**: `BACKLOG.md` is the one live list (next / waiting with triggers / rejected / done).
-- **Improving from sessions**: the runbook and failure-mode catalog are in `docs/improvement-loop.md`.
+- **Improving from sessions**: the runbook and failure-mode catalog are in `docs/improvement-loop.md`. A reusable prompt for a post-mortem over a period (numbers, what fired, worst sessions, backlog triggers, optional ablation; proposals only) is in `docs/postmortem-prompt.md`: run by hand, never scheduled.
 - **Evidence**: items waiting for evidence are in `~/models/plans/cc-steering-backlog-2026-11-05.md` (section 4, each
   with a countable trigger); re-score with `~/Documents/local_llm/.claude/workflows/pi-steering-review.js` after ~10 real sessions.
 
