@@ -56,6 +56,7 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
+| `test/bench/run.py` | harness benchmark against the live model: 7 small tasks (bug fix, feature, batched reads, a command that cannot succeed, a long hand-written file, a reading question, an 8-question session) x repeats, per label + env arm; pass, wall and model time, turns, output and thinking tokens, batching, what fired; `--report` compares labels. Results in `~/models/results/pibench.jsonl` |
 | `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors by last line, how runs end + length stops, `--cache` misses by cause, `--perf` time per turn, `--tokens`, `--propose-allow`; delegation: spawn runs by type, reading-tool output kept in the main context per run, router said -> did), `secret-scan.sh` |
 | `install.sh` / `sync.sh` | repo -> machine / desktop settings -> repo |
 | `tools/pi-remote`, `tools/gen-remote-providers.py` | remote sessions on OpenRouter; the remote providers + compaction points from the presets |
@@ -179,6 +180,7 @@ append-only; every extension logs; every extension has a row above; every off-sw
 ./sync.sh && git diff                 # desktop: settings changed through pi -> repo, secret scan
 npm test                              # unit tests (also the pre-commit hook: git config core.hooksPath .githooks)
 python3 test/integration/exttest.py   # live model, ~2 min (server must run); slow ones by name: ... background_monitor
+python3 test/bench/run.py base --repeats 3                      # harness benchmark, ~15 min per repeat; then: --env X_DISABLE=1 arm, --report
 python3 tools/sessionstats.py --since 2026-11-05                # what fired in real sessions, skills loaded, how runs end
 python3 tools/sessionstats.py --cache                           # prefix-cache misses per request, by cause
 python3 tools/sessionstats.py --details perf-harness:cache-break # cache breaks; also pi-guard, tool-error, <ext>
