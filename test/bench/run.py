@@ -76,7 +76,7 @@ LONG = [Q_LOGGING,
 
 
 def py(wd, *args):
-    return subprocess.run([sys.executable, "-I", *args], cwd=wd, capture_output=True, text=True, timeout=60)
+    return subprocess.run([sys.executable, "-I", "-B", *args], cwd=wd, capture_output=True, text=True, timeout=60)
 
 
 def same(wd, fixture, rel):
