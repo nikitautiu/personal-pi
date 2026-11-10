@@ -8,7 +8,7 @@ assert top_n(T, 2) == [("the", 3), ("a", 2)], top_n(T, 2)
 assert top_n(T, 4) == [("the", 3), ("a", 2), ("and", 2), ("cat", 2)], top_n(T, 4)
 assert top_n(T, 0) == [] and top_n(T, -3) == []
 assert top_n(T, 2, stopwords=["THE", "a"]) == [("and", 2), ("cat", 2)], top_n(T, 2, stopwords=["THE", "a"])
-assert top_n(T, 1, ignore_case=False) == [("the", 2)], top_n(T, 1, ignore_case=False)
+assert top_n(T, 3, ignore_case=False) == [("and", 2), ("cat", 2), ("the", 2)], top_n(T, 3, ignore_case=False)
 assert top_n(T, 99)[-1] == ("bird", 1) and len(top_n(T, 99)) == len(counts(T))
 with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
     f.write(T)
