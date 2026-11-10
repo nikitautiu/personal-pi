@@ -1,0 +1,41 @@
+{
+  "_doc": "Nudges of extensions/nudges-harness (rules in rules.ts; this file holds what the model reads and how each rule acts). mode: note = append the text to the newest tool result, shadow = log only, off. cap = notes per run (one user prompt), after that the rule is only logged; default below. {placeholders} are filled by the rule.",
+  "cap": 2,
+  "rules": {
+    "checkpoint": {
+      "mode": "note",
+      "text": "{n} turns without an edit. In one line: your current step and its done-when; then continue.",
+      "text_main": " If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out."
+    },
+    "git-streak": {
+      "mode": "note",
+      "text": "{n} git inspection calls in a row; their output won't change until you edit. Use what you have."
+    },
+    "no-tests": {
+      "mode": "note",
+      "cap": 10,
+      "text": "no tests ran (the selector matched nothing): this is not a pass. Check the test path or filter."
+    },
+    "verified": {
+      "mode": "note",
+      "text": "this check already passed and nothing was edited since. It is verified; report now."
+    },
+    "cycle": {
+      "mode": "shadow",
+      "text": "your last {n} calls are the same {len} calls three times over, with the same results. Another round won't change them: act on what you have, or take a different step."
+    },
+    "repeat": {
+      "mode": "shadow",
+      "text": "you made this exact call {n} times in this task and the result has not changed. Use the result you have."
+    },
+    "same-error": {
+      "mode": "shadow",
+      "text": "{n} different calls ended in the same error: \"{error}\". Rewording the command won't change it: deal with what the error says, or tell the user what blocks you."
+    },
+    "batch": {
+      "mode": "shadow",
+      "cap": 1,
+      "text": "{n} turns in a row with one lookup each. Lookups that don't depend on each other go in the same turn."
+    }
+  }
+}

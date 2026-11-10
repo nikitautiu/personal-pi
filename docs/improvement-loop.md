@@ -43,7 +43,7 @@ Copy the latest file `~/models/plans/pi-session-evidence-<date>.md` to today's d
 ## Failure-mode catalog
 | Failure (seen) | Count it with | Mechanism now |
 |---|---|---|
-| Research loop: the same failing method on site after site | many bash curl calls, `bash-harness:http-error`, `nudges-harness:note` | web-research skill, checkpoint after 6 edit-free turns |
+| Research loop: the same failing method on site after site | many bash curl calls, `bash-harness:http-error`, `nudges-harness:checkpoint` / `same-error` / `cycle` | web-research skill, checkpoint after 6 edit-free turns; same-error and cycle rules (shadow) |
 | Error page (404/403/captcha) parsed as results | `bash-harness:http-error`, then more calls on that output | bash-harness HTTP note; skill: curl with `%{http_code}` |
 | `sort \| head` taken as "top results" | `--details tool-error`, review | web-research skill |
 | Two "independent" signals from one source | review only | web-research skill (independent = different origins) |
@@ -58,6 +58,7 @@ Copy the latest file `~/models/plans/pi-session-evidence-<date>.md` to today's d
 | Guessed paths | `read-harness:missing-file` | same-name files listed |
 | Paging through big files | `read-harness:auto-limit`, `limit-cue`, `reread-*` | read limit, rg cue, unchanged-read stub |
 | Work redone after a compaction | `compaction-harness:resume-pointers`, then re-reads | plan + edited files re-attached |
-| Repeated identical calls or thinking | `loop-guard:*`, `thinking-harness:abort` | loop-guard (pi package), thinking-harness |
+| Repeated identical calls or thinking | `loop-guard:*`, `thinking-harness:abort`, `nudges-harness:repeat` / `cycle` | loop-guard (pi package), thinking-harness, nudges rules |
+| One lookup per turn (each turn costs 10-25 s) | `sessionstats --perf` batching share, `nudges-harness:batch` | batch rule (shadow) |
 | Dropped or malformed tool calls | `toolcall-harness:resend`, `tool-error:schema` / `bad-json` | toolcall-harness resend note |
 | Skills used outside what the agent was told about (helper skills via a parent, roaming agents) | `skills-harness:load-unlisted` | nothing: skills are advertised, never enforced; look before acting |
