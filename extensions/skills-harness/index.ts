@@ -66,10 +66,10 @@ export const routerSchema = (skills: SkillInfo[]) => ({
 });
 
 const DELEGATE_HINT: Record<string, string> = {
-  scout: "Router: this looks like reading across several pages or files. Strongly consider a scout, so the reading " +
-    "stays out of your context; lookups that look like 1-2 calls often grow.",
-  answer: "Router: this looks like one question about named files. Strongly consider an answer agent, so the files " +
-    "stay out of your context.",
+  scout: "Router: this looks like reading across several pages or files. Strongly consider delegate with a scout, so " +
+    "the reading stays out of your context; lookups that look like 1-2 calls often grow.",
+  answer: "Router: this looks like one question about named files. Strongly consider delegate with an answer agent, " +
+    "so the files stay out of your context.",
 };
 
 export default function (pi: ExtensionAPI) {
@@ -104,7 +104,8 @@ export default function (pi: ExtensionAPI) {
     const src = event.toolName === "read" ? String(event.input?.path ?? "")
       : event.toolName === "bash" ? String(event.input?.command ?? "") : "";
     for (const m of src.matchAll(SKILL_PATH)) markLoaded(m[1], `model ${event.toolName}`);
-    const sp = event.toolName === "interactive_shell" ? event.input?.spawn : undefined;
+    // a helper started with delegate, or the older direct interactive_shell spawn (delegate's nested call: same key)
+    const sp = event.toolName === "interactive_shell" ? event.input?.spawn : event.toolName === "delegate" ? event.input : undefined;
     if (sp && typeof sp === "object") spawns.add(`${sp.mode === "fork" ? "fork:" : ""}${String(sp.agent ?? "worker")}`);
   });
 

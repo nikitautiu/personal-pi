@@ -68,8 +68,7 @@ def settings_guard(defs, text):
 def rules_block(defs):
     order = [DEFAULT] + sorted(n for n in defs if n != DEFAULT)
     lines = [BEGIN,
-             '- Agent types, started with `interactive_shell({spawn: {agent: "<name>", prompt: "<brief>"}, mode: "dispatch",',
-             '  background: true})`. Only these names:']
+             '- Agent types, started with `delegate({agent: "<name>", brief: "<brief>"})`. Only these names:']
     for n in order:
         a = defs[n]
         model = "your model" if a["model"] == "inherit" else f"model {a['model']}" + (" (remote)" if a["location"] != "local" else "")
@@ -79,9 +78,9 @@ def rules_block(defs):
         default = " (default)" if n == DEFAULT else ""
         item = f"- `{n}`{default}: {a['description']} {model.capitalize()}, {effort}, {modes}{extra}."
         lines += textwrap.wrap(item, 118, initial_indent="  ", subsequent_indent="    ")
-    lines += ["- After starting one, end your turn: you are notified with the report path. Read the report; don't poll",
-              "  the session. `spawn.mode: \"fork\"` continues this whole conversation in the child as that type: only",
-              "  when it truly needs this conversation.",
+    lines += ["- The helper runs in the background: end your turn, its report arrives as a message. Don't poll it.",
+              "  `mode: \"fork\"` continues this whole conversation in the helper as that type: only when it truly",
+              "  needs this conversation.",
               END]
     return "\n".join(lines)
 

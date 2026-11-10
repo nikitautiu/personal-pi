@@ -182,7 +182,7 @@ def delegation(ents):
                 args = c.get("arguments") or {}
                 if c.get("name") in EDITING:
                     run["edits"] += 1
-                sp = args.get("spawn") if c.get("name") == "interactive_shell" else None
+                sp = args.get("spawn") if c.get("name") == "interactive_shell" else args if c.get("name") == "delegate" else None
                 if isinstance(sp, dict):
                     agent = str(sp.get("agent") or "worker")
                     run["spawns"].append(("fork:" if sp.get("mode") == "fork" else "") + ("general" if agent == "pi" else agent))   # key "pi" = general before 2026-11-08

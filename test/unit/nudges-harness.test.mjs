@@ -19,7 +19,7 @@ test("6 turns without an edit or write -> one tagged checkpoint note, no exit cu
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
   assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue. ` +
-    `If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out.`);
+    `If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.deepEqual(h.logsOf("nudges-harness").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
   assert.equal(note(await readTurn(h, 1, "x")), "", "only once until an edit");

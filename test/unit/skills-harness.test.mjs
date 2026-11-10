@@ -111,10 +111,10 @@ test("judge skipped: spawned children, remote sessions log an error, all skills 
 test("router delegate hint (default): scout/answer -> 'strongly consider' note, skill part left out; shadow sends nothing", async () => {
   const h = await load(["skills-harness"], { env: { SKILL_JUDGE_MODE: "hint" } });
   const r1 = await withFetch(() => userStart(h, "how many episodes per season, compare sources"), reply('{"skill":"web-research","delegate":"scout"}'));
-  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider a ` +
-    "scout, so the reading stays out of your context; lookups that look like 1-2 calls often grow.");
+  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider delegate ` +
+    `with a scout, so the reading stays out of your context; lookups that look like 1-2 calls often grow.`);
   const r2 = await withFetch(() => userStart(h, "what does docs/a.md say about x"), reply('{"skill":"none","delegate":"answer"}'));
-  assert.match(r2.message.content, /Strongly consider an answer agent/);
+  assert.match(r2.message.content, /Strongly consider delegate with an answer agent/);
   const r3 = await withFetch(() => userStart(h, "compare three web sources"), reply('{"skill":"web-research","delegate":"none"}'));
   assert.match(r3.message.content, /The skill "web-research" likely applies/, "skill hint as before when no delegation");
   assert.equal(await withFetch(() => userStart(h, "fix it"), reply('{"skill":"none","delegate":"none"}')), undefined);
@@ -132,7 +132,7 @@ test("router: no delegate hint in plan mode (spawning is blocked there); back af
   assert.equal(h.logsOf("skills-harness", "route")[0].hinted, false);
   h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-off" } });
   const r = await withFetch(() => userStart(h, "where is x handled"), reply('{"skill":"none","delegate":"scout"}'));
-  assert.match(r.message.content, /Strongly consider a scout/);
+  assert.match(r.message.content, /Strongly consider delegate with a scout/);
 });
 
 test("a run that got the delegate hint or spawned is verdict-delegated, not a skill miss", async () => {

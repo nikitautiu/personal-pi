@@ -5,7 +5,7 @@
     "checkpoint": {
       "mode": "note",
       "text": "{n} turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under `.agent/tmp/` (facts with their source, what is ruled out), then continue.",
-      "text_main": " If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out."
+      "text_main": " If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out."
     },
     "git-streak": {
       "mode": "note",

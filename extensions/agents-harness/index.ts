@@ -1,5 +1,7 @@
-// agents-harness: rules for interactive_shell spawns of pi helpers (agent types: config/agents/*.md + models.json,
-// launched by tools/pi-agent). All texts come from config/agents/models.json ("spawn", "fork").
+// agents-harness: spawned pi helpers (agent types: config/agents/*.md + models.json, launched by tools/pi-agent).
+// The model starts one with the `delegate` tool (delegate.ts), which calls interactive_shell underneath; the rules
+// below apply to that nested call and to a direct interactive_shell spawn alike. All texts come from
+// config/agents/models.json ("spawn", "fork").
 // In the parent:
 // - only the agent type names (pi-interactive-shell's built-in claude/codex/cursor keys and any other agent are
 //   blocked); a raw pi command must be pi-child (= worker, spawned)
@@ -14,7 +16,8 @@
 // - in a fork (PI_FORKED=1): tools outside the card's tools/disallowedTools are blocked (a fork keeps the
 //   parent's prefix, so its tool list is the parent's; the fork message names the allowed ones)
 // - when its first run settles, the final answer is written to .agent/reports/<session>.md and the child exits;
-//   its first lines and then the path (last: the notice shows only the last few lines) are printed at exit.
+//   its first lines and then the path (last: the notice shows only the last few lines) are printed at exit;
+//   the parent's delegate.ts picks the path up and delivers the report text as a message.
 //   Not after the user typed into it (an attached takeover keeps running).
 // - its first request is logged (first-request: input, cacheRead, forked) to see warm vs cold forks.
 // - turn cap (card maxTurns, else models.json turns.default; a turn = one model response + its tool calls), brief's
@@ -26,6 +29,7 @@ import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir, disabled } from "../_lib/harness.ts";
 import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, spawnedDir, toolAllowed } from "../_lib/agents.ts";
+import delegate from "./delegate.ts";
 
 const DEFAULT_TYPE = "worker";
 const PI_CMD = /(^|[\s;&|/(])pi(-child|-local|-agent)?(\s|$)/;
@@ -55,53 +59,30 @@ export default function (pi: ExtensionAPI) {
   pi.on("session_start", async (_e: any, ctx: any) => { nudged.clear(); if (!spawned) syncPreset(ctx?.model); });
   pi.on("model_select", async (event: any) => { if (!spawned) syncPreset(event?.model); });
 
-  pi.on("tool_call", async (event: any, ctx: any) => {
-    const block = (kind: string, data: Record<string, unknown>, text: string) =>
-      (LOG(pi, "agents-harness", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
+  type Block = { block: true; reason: string };
+  const blocker = (ctx: any) => (kind: string, data: Record<string, unknown>, text: string): Block =>
+    (LOG(pi, "agents-harness", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
 
-    if (spawned && maxTurns && turns >= maxTurns && runs === 1) {
-      return block("max-turns-stop", { turns, max: maxTurns, tool: event.toolName }, fill(TT.stop ?? "Turn limit reached ({max}).", { max: maxTurns }));
-    }
-    if (forked && event.toolName !== "interactive_shell") {
-      const me = agentsByName().get(String(process.env.PI_AGENT_TYPE ?? ""));
-      if (me && !toolAllowed(me, event.toolName)) {
-        return block("fork-tool-blocked", { tool: event.toolName, agent: me.name },
-          fill(agentModels().fork?.blocked_tool ?? "{tool} is not available to you as {name}.", { tool: event.toolName, name: me.name }));
-      }
-      return;
-    }
-    if (event.toolName !== "interactive_shell" || event.input?.attach) return;
-    const sp = event.input?.spawn;
-    const cmd = String(event.input?.command ?? "");
-    if (!sp && !PI_CMD.test(cmd)) return;
-
-    // both fields: pi-interactive-shell rejects it anyway, and pi-guard would first ask the user about the "command"
-    if (sp && cmd.trim()) return block("command-and-spawn", {}, `use spawn alone: put the brief in spawn.prompt and leave out "command".`);
+  /** May this type be started this way now? The card's modes and isolation, the fork and full-model notes (once per
+   *  session, the repeat passes) and the per-location limits. Used for interactive_shell spawns and by delegate's
+   *  own child lane (no UI). */
+  function checkSpawn(ctx: any, name: string, forkMode: boolean, worktree: boolean, isSpawnCall = true): Block | undefined {
+    const block = blocker(ctx);
     if (spawned) return block("child-spawn-blocked", {}, "you are a spawned helper: don't spawn agents. Do it yourself, or say in your report what needs another agent.");
-
     const cfg = agentModels();
     const T = { ...(cfg.spawn ?? {}) }, F = { ...(cfg.fork ?? {}) };
     const types = spawnable(agentsByName());
-    let name: string;
-    if (sp) {
-      name = String(sp.agent ?? DEFAULT_TYPE);
-      if (!types.has(name)) return block("agent-blocked", { agent: name }, fill(T.unknown, { name, names: [...types.keys()].join(", ") }));
-    } else {
-      if (!PI_CHILD.test(cmd)) {
-        return block("raw-pi-blocked", { command: cmd.slice(0, 120) }, `start pi helpers with spawn: {agent: "<type>", prompt: "<brief>"}, not a raw pi command: only those run as spawned helpers with the type's settings and limits.`);
-      }
-      name = DEFAULT_TYPE;
-    }
+    if (!types.has(name)) return block("agent-blocked", { agent: name }, fill(T.unknown, { name, names: [...types.keys()].join(", ") }));
     const type = types.get(name)!;
     const parentPreset = process.env.PI_SESSION_PRESET ?? "";
     const inheritRemote = type.model === "inherit" && agentModels().models?.[parentPreset]?.location === "remote";
     const location = inheritRemote ? "remote" : (type?.location ?? "local");
-    const mode = sp?.mode === "fork" ? "fork" : "spawn";
+    const mode = forkMode ? "fork" : "spawn";
     const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: inheritRemote ? parentPreset : type.model };
 
     if (!type.modes.includes(mode)) return block("mode-blocked", { agent: name, mode }, fill(T.mode_blocked, v));
-    if (mode === "fork" && sp?.worktree) return block("fork-worktree", { agent: name }, fill(T.fork_worktree, v));
-    if (mode === "spawn" && type.isolation === "worktree" && sp && !sp.worktree) return block("isolation", { agent: name }, fill(T.isolation, v));
+    if (mode === "fork" && worktree) return block("fork-worktree", { agent: name }, fill(T.fork_worktree, v));
+    if (mode === "spawn" && type.isolation === "worktree" && isSpawnCall && !worktree) return block("isolation", { agent: name }, fill(T.isolation, v));
 
     if (mode === "fork") {
       const remote = location !== "local";
@@ -121,6 +102,45 @@ export default function (pi: ExtensionAPI) {
     const max = Number(cfg.limits?.[location] ?? 2);
     const n = liveChildren(location, unlinkSync);
     if (n >= max) return block("max-blocked", { running: n, location }, fill(T.max, { n, location, max }));
+  }
+
+  delegate(pi, { spawned, forked, checkSpawn });
+
+  pi.on("tool_call", async (event: any, ctx: any) => {
+    const block = blocker(ctx);
+
+    if (spawned && maxTurns && turns >= maxTurns && runs === 1) {
+      return block("max-turns-stop", { turns, max: maxTurns, tool: event.toolName }, fill(TT.stop ?? "Turn limit reached ({max}).", { max: maxTurns }));
+    }
+    if (forked && event.toolName !== "interactive_shell") {
+      const me = agentsByName().get(String(process.env.PI_AGENT_TYPE ?? ""));
+      if (me && !toolAllowed(me, event.toolName)) {
+        return block("fork-tool-blocked", { tool: event.toolName, agent: me.name },
+          fill(agentModels().fork?.blocked_tool ?? "{tool} is not available to you as {name}.", { tool: event.toolName, name: me.name }));
+      }
+      return;
+    }
+    if (event.toolName !== "interactive_shell" || event.input?.attach) return;
+    const sp = event.input?.spawn;
+    const cmd = String(event.input?.command ?? "");
+    if (!sp && !PI_CMD.test(cmd)) return;
+
+    // both fields: pi-interactive-shell rejects it anyway, and pi-guard would first ask the user about the "command"
+    if (sp && cmd.trim()) return block("command-and-spawn", {}, `use spawn alone: put the brief in spawn.prompt and leave out "command".`);
+    if (spawned) return checkSpawn(ctx, "", false, false);
+
+    const types = spawnable(agentsByName());
+    let name: string;
+    if (sp) {
+      name = String(sp.agent ?? DEFAULT_TYPE);
+    } else {
+      if (!PI_CHILD.test(cmd)) {
+        return block("raw-pi-blocked", { command: cmd.slice(0, 120) }, `start pi helpers with delegate({agent: "<type>", brief: "..."}), not a raw pi command: only those run as spawned helpers with the type's settings and limits.`);
+      }
+      name = DEFAULT_TYPE;
+    }
+    if (sp && !event.parentToolCallId && types.has(name)) LOG(pi, "agents-harness", "direct-spawn", { agent: name });   // the old form, not through delegate
+    return checkSpawn(ctx, name, sp?.mode === "fork", !!sp?.worktree, !!sp);
   });
 
   if (!spawned) return;
@@ -170,7 +190,7 @@ export default function (pi: ExtensionAPI) {
     const lines = text.split("\n");
     const head = lines.slice(0, 40).join("\n");
     process.once("exit", () => {
-      try { process.stdout.write(`\n\n${head}\n\nREPORT (${lines.length} lines): ${report}\nRead that file for the report, not the shell log.\n`); } catch {}
+      try { process.stdout.write(`\n\n${head}\n\nREPORT (${lines.length} lines): ${report}\nThe report text follows as a message; the shell log is not the report.\n`); } catch {}
     });
     ctx.shutdown?.();
   });
