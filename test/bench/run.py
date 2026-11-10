@@ -133,7 +133,7 @@ def session_numbers(wd):
 
 def run(label, task, n, provider, thinking, env_extra):
     spec = TASKS[task]
-    wd = WORK / label / f"{task}-{n}"
+    wd = WORK / label / f"{task}-{time.strftime('%H%M%S')}"   # kept: a failed run can be looked at afterwards
     setup(task, wd)
     # no delegate hint: in print mode a background helper never reports back and `pi -p` does not exit (seen
     # 2026-11-10: the run settled, the answer child was gone without a report, pi waited until killed)
@@ -166,7 +166,7 @@ def run(label, task, n, provider, thinking, env_extra):
     except Exception as ex:                      # a broken project is a failed run, not a broken benchmark
         ok = False; answers.append(f"check error: {ex}")
     row = dict(ts=time.strftime("%Y-%m-%d %H:%M:%S"), label=label, task=task, n=n, provider=provider, thinking=thinking,
-               env=env_extra, rc=rc, wall_s=wall, **session_numbers(wd), answer=answers[-1][:300])
+               env=env_extra, rc=rc, wall_s=wall, **session_numbers(wd), wd=str(wd), answers=[x[:300] for x in answers])
     row["pass"] = ok
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "a") as f:
