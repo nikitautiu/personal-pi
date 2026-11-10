@@ -265,6 +265,8 @@ for d in a.dirs:
                 k = f'{dd.get("ext")}:{dd.get("kind")}'
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision":   # split by answer: allow/temporarily/always/permanently/reject
                     k += "-" + str(dd.get("choice") or "?").split()[0].strip("()").lower()
+                if dd.get("ext") == "toolcall-harness" and dd.get("kind") == "resend":   # split by cause
+                    k += "-" + str(dd.get("cause") or "?")
                 if dd.get("ext") == "perf-harness" and dd.get("kind") == "cache-break":   # expected (stub/compaction) or not
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
@@ -380,7 +382,9 @@ runs = sum(ends.values())
 print(f"\n## How runs end ({runs} runs)\n| end | runs | share |\n|---|---|---|")
 for k, n in ends.most_common():
     print(f"| {k} | {n} | {100 * n / max(runs, 1):.0f}% |")
-print(f"length stops: {length_stops[0]} ({length_stops[1]} not recovered by a compaction)")
+cut = sum(x["fired"]["toolcall-harness:resend-cut-at-limit"] for x in per_session)
+print(f"length stops: {length_stops[0]} ({length_stops[1]} not recovered by a compaction); "
+      f"tool calls lost at the output limit: {cut}")
 if deleg["runs"]:
     sp = ", ".join(f"{k} {n}" for k, n in deleg["spawns"].most_common()) or "none"
     print(f"\n## Delegation (main sessions, {deleg['runs']} runs)")

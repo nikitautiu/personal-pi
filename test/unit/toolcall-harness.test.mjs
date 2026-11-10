@@ -30,3 +30,19 @@ test("normal answers are untouched", async () => {
   const h = await load(["toolcall-harness"]);
   assert.equal((await h.turnEnd(turn([{ type: "text", text: "Done." }]))).continue, false);
 });
+
+test("a call lost at the output limit gets its own note: parts, not the same call again", async () => {
+  const h = await load(["toolcall-harness"]);
+  await h.emit("agent_start");
+  const ctx = h.ctx({ model: { provider: "local-160k", id: "q", maxTokens: 16384 } });
+  const cutTurn = { ...turn([{ type: "thinking", thinking: "plan" }], "toolUse") };
+  cutTurn.message.usage = { output: 16384 };
+  const r = await h.turnEnd(cutTurn, ctx);
+  assert.equal(r.continue, true);
+  assert.match(r.entries.at(-1).content, /reached the output limit \(16384 tokens\).*write the file in parts/);
+  assert.doesNotMatch(r.entries.at(-1).content, /Send it again/);
+  assert.equal(h.logsOf("toolcall-harness", "resend")[0].cause, "cut-at-limit");
+  const small = turn([{ type: "text", text: "" }], "toolUse"); small.message.usage = { output: 900 };
+  assert.match((await h.turnEnd(small, ctx)).entries.at(-1).content, /Send it again as a complete tool call/);
+  assert.equal(h.logsOf("toolcall-harness", "resend")[1].cause, "empty-call");
+});
