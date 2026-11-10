@@ -282,3 +282,39 @@ test("breaker: 3 failures in a row pause automatic compaction; /compact still ru
   assert.equal((await h.emit("session_before_compact", { reason: "threshold" }, ctx))?.cancel, undefined, "reset");
   assert.equal(h.logsOf("compaction-harness", "breaker-cancel").length, 2);
 });
+
+// ---- thinking stubs (COMPACT_STUB_THINKING=1) ---------------------------------------------------------------------
+function thinkingPayload(n = 15) {
+  const p = payload(n);
+  for (const m of p.messages) if (m.role === "assistant") m.reasoning_content = "because ".repeat(100);   // ~240 tokens
+  return p;
+}
+
+test("thinking stubs are off by default: a stub batch leaves all thinking in place", async () => {
+  const h = await load(["compaction-harness"], { env: ENV });
+  h.usage = 8000;
+  const out = await h.payload(thinkingPayload());
+  assert.ok(out.messages.filter((m) => m.role === "assistant").every((m) => m.reasoning_content.length === 800));
+  assert.equal(h.logsOf("compaction-harness", "stub")[0].thinkingFreed, undefined);
+});
+
+test("COMPACT_STUB_THINKING=1: thinking older than the newest stubbed output is emptied in the same batch, and stays so", async () => {
+  const h = await load(["compaction-harness"], { env: { ...ENV, COMPACT_STUB_THINKING: "1" } });
+  h.usage = 8000;
+  const out = await h.payload(thinkingPayload());
+  const asst = out.messages.filter((m) => m.role === "assistant");
+  assert.deepEqual(asst.map((m) => m.reasoning_content.length > 0), [...Array(5).fill(false), ...Array(10).fill(true)]);
+  assert.equal(asst[0].tool_calls[0].id, "c0", "the call itself is untouched");
+  const batch = h.entries.filter((e) => e.customType === "compaction-manager");
+  assert.equal(batch.length, 1, "one batch, one cache break");
+  assert.deepEqual(batch[0].data.stubbed.filter((k) => k.startsWith("a:")), ["a:c0", "a:c1", "a:c2", "a:c3", "a:c4"]);
+  const log = h.logsOf("compaction-harness", "stub")[0];
+  assert.ok(log.thinkingFreed > 1000 && log.freed > log.thinkingFreed);
+  // deterministic: the same request again is byte-identical, and a restart replays the batch
+  assert.deepEqual(await h.payload(thinkingPayload()), out);
+  const h2 = await load(["compaction-harness"], { env: { ...ENV, COMPACT_STUB_THINKING: "1" } });
+  h2.entries.push(...batch);
+  await h2.emit("session_start");
+  h2.usage = 3000;
+  assert.deepEqual(await h2.payload(thinkingPayload()), out);
+});

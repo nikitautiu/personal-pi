@@ -16,6 +16,10 @@
 // so every later request stubs exactly the same messages (prefix stays stable). The session file keeps the
 // full outputs. Each stub batch emits harness:context-lost {paths, cwd} (the read paths whose output went),
 // and a compaction emits {paths: "all"}: read-harness, edit-harness and nudges reset their per-file state.
+// Thinking stubs (COMPACT_STUB_THINKING=1, off by default: it changes what the model sees of its own past, so A/B
+// first): a stub batch also empties the thinking of assistant turns older than the newest output it stubs (their
+// conclusions live on in the reply text, the tool calls and the plan file). Same batch, so no extra cache break;
+// persisted in the same key set (a:<first tool call id>).
 // /compact-stub: stage 1 on demand (min 2K tokens freed instead of 20K), then the same pre-warm when Tabby is idle.
 // One-time UI notice (to the user, never the model) at HANDOFF_AT x S: good moment for /handoff <next task>
 // (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
@@ -27,6 +31,7 @@
 // stay as the persisted stub set.
 // Env: COMPACT_TEST_SCALE (1; e.g. 0.1 to test), COMPACT_IDLE_MS (300000), COMPACT_KEEP_TOOL (10),
 //      COMPACT_KEEP_IMG (2), COMPACT_MIN_FREE (20000), COMPACT_HANDOFF_AT (0.6), COMPACT_HEADROOM (32768),
+//      COMPACT_STUB_THINKING (0),
 //      COMPACTION_DISABLE=1 (alias COMPACT_MANAGER_DISABLE).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
@@ -45,7 +50,9 @@ const MIN_FREE = Number(process.env.COMPACT_MIN_FREE ?? 20000) * SCALE;
 const MANUAL_MIN_FREE = 2000 * SCALE;   // /compact-stub: any batch worth a cache break
 const HANDOFF_AT = Number(process.env.COMPACT_HANDOFF_AT ?? 0.6);
 const HEADROOM = Number(process.env.COMPACT_HEADROOM ?? 32768);
+const STUB_THINKING = process.env.COMPACT_STUB_THINKING === "1";
 const BREAKER_AT = 3;
+const REASONING = ["reasoning_content", "reasoning", "reasoning_text"];   // where pi puts earlier thinking (pi-ai openai-completions)
 // STATE: persisted session entries / message type (stub records are replayed on resume: keep the old name, or resumed
 // sessions lose their stubs and the prefix cache). EXT: harness-log name (was compaction-manager until 2026-11-09).
 const TAG = "compaction-manager", EXT = "compaction-harness";
@@ -118,8 +125,10 @@ export default function (pi: ExtensionAPI) {
   function keyOf(m: any): string | null {
     if (m.role === "tool" && m.tool_call_id) return `t:${m.tool_call_id}`;
     if (hasImage(m.content)) return `i:${h(JSON.stringify(m.content).slice(0, 4000))}`;
+    if (m.role === "assistant" && m.tool_calls?.[0]?.id && REASONING.some((f) => m[f])) return `a:${m.tool_calls[0].id}`;
     return null;
   }
+  const noThinking = (m: any) => Object.fromEntries(Object.entries(m).map(([k, v]) => (REASONING.includes(k) ? [k, ""] : [k, v])));
   function callInfo(msgs: any[]): Map<string, string> {
     const info = new Map<string, string>();
     for (const m of msgs) for (const tc of m.tool_calls ?? []) {
@@ -141,7 +150,8 @@ export default function (pi: ExtensionAPI) {
     const info = callInfo(p.messages);
     const messages = p.messages.map((m: any) => {
       const k = keyOf(m);
-      return k && stubbed.has(k) ? { ...m, content: stubText(m, info, HT(ctx)) } : m;
+      if (!k || !stubbed.has(k)) return m;
+      return k.startsWith("a:") ? noThinking(m) : { ...m, content: stubText(m, info, HT(ctx)) };
     });
     return { ...p, messages };
   }
@@ -153,12 +163,17 @@ export default function (pi: ExtensionAPI) {
     const imgs = msgs.map((m: any, i: number) => [m, i]).filter(([m]: any) => hasImage(m.content) && m.role !== "system");
     const keepImg = new Set(imgs.slice(-KEEP_IMG).map(([, i]: any) => i));
     const lastUser = msgs.map((m: any) => m.role).lastIndexOf("user");
-    const add: string[] = []; let freed = 0;
+    const add: string[] = []; let freed = 0, newest = -1, thinkingFreed = 0;
     msgs.forEach((m: any, i: number) => {
-      const k = keyOf(m); if (!k || stubbed.has(k) || i === lastUser) return;
-      if (m.role === "tool" && !keepTool.has(i)) { const t = est(textOf(m.content)); if (t > 150) { add.push(k); freed += t - 40; } }
+      const k = keyOf(m); if (!k || stubbed.has(k) || i === lastUser || k.startsWith("a:")) return;
+      if (m.role === "tool" && !keepTool.has(i)) { const t = est(textOf(m.content)); if (t > 150) { add.push(k); freed += t - 40; newest = i; } }
       else if (k.startsWith("i:") && !keepImg.has(i)) { add.push(k); freed += 1200; }
     });
+    if (STUB_THINKING) msgs.slice(0, Math.max(newest, 0)).forEach((m: any) => {
+      const k = keyOf(m); if (!k?.startsWith("a:") || stubbed.has(k)) return;
+      add.push(k); thinkingFreed += est(REASONING.map((f) => String(m[f] ?? "")).join(""));
+    });
+    freed += thinkingFreed;
     if (freed < minFree) { lastCandidate = freed; return 0; }
     for (const k of add) stubbed.add(k);
     pi.appendEntry(TAG, { stubbed: add, freed, at: new Date().toISOString() });
@@ -171,7 +186,7 @@ export default function (pi: ExtensionAPI) {
     const paths = [...new Set(add.filter((k) => k.startsWith("t:")).map((k) => readPaths.get(k.slice(2))).filter(Boolean))];
     try { (pi as any).events?.emit?.(CONTEXT_LOST, { paths, cwd: ctx?.cwd }); } catch {}
     console.error(`[${TAG}] stubbed ${add.length} old tool outputs/images, ~${Math.round(freed / 1000)}K tokens freed`);
-    LOG(pi, EXT, "stub", { count: add.length, freed, paths, ...(via === "auto" ? {} : { via }) });
+    LOG(pi, EXT, "stub", { count: add.length, freed, paths, ...(STUB_THINKING ? { thinkingFreed } : {}), ...(via === "auto" ? {} : { via }) });
     return freed;
   }
 
