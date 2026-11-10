@@ -24,6 +24,9 @@
 // all shown in the session is dropped (logged `dropped: n`; seen: "nothing supports Rowan Atkinson voices Zazu" with
 // the search result naming him), and a flag left with no claims counts as ok. "contradicted" claims always stay.
 // skip = filter, plus: with none missing there is no call (logged as mode "verbatim-ok"). off = no lookup.
+// config `recheck` (run-end hooks with a call): shadow = once a hook's cap is reached, the next answer of that run
+// still goes to the call and the verdict is logged with mode "capped" (`judge: flag | ok | none`); nothing is sent
+// to the model. off = a capped firing is logged without a call.
 // Logged as `hooks-harness:<hook id>` {mode: note | shadow | capped | judged-ok | no-verdict | yielded | quiet, ...};
 // submit hooks also log `said`, and at the run's end `did {hook, said, did}` (what the model then did).
 // No exit cues in the texts ("report now" only where it really means stop).
@@ -54,7 +57,7 @@ function config(): any {
   if (env.SKILL_JUDGE_MODE && OLD[env.SKILL_JUDGE_MODE.toLowerCase()]) hooks["suggest-skill"] = OLD[env.SKILL_JUDGE_MODE.toLowerCase()];
   if (env.ROUTER_DELEGATE_MODE && OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()]) hooks["suggest-delegate"] = OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()];
   for (const kv of (env.HOOKS_MODE ?? "").split(",")) { const [k, v] = kv.split("="); if (k?.trim() && v?.trim()) hooks[k.trim()] = v.trim(); }
-  return { hooks, precheck: String(hooks.precheck ?? cfg.precheck ?? "off") };
+  return { hooks, precheck: String(hooks.precheck ?? cfg.precheck ?? "off"), recheck: String(hooks.recheck ?? cfg.recheck ?? "off") };
 }
 const textOf = (m: any): string =>
   typeof m?.content === "string" ? m.content
@@ -95,7 +98,9 @@ export default function (pi: ExtensionAPI) {
     const pre = cfg.precheck !== "off" && Array.isArray(values.missing) ? (values.missing as string[]) : null;
     if (pre) log[pre.length ? "missing" : "verbatim"] = pre.length || "ok";
     if (pre && !pre.length && cfg.precheck === "skip" && how !== "capped") how = how === "shadow" ? "shadow" : "verbatim-ok";
-    else if (call && how !== "capped" && how !== "yielded" && typeof values.evidence === "string") {
+    // recheck "shadow": the answer given after a capped run-end note is judged too, for the log only (how often is
+    // the correction still wrong?); the answer is already on screen and no note follows
+    else if (call && (how !== "capped" || (atEnd && cfg.recheck === "shadow")) && how !== "yielded" && typeof values.evidence === "string") {
       const evidence = pre?.length ? `${values.evidence}\nNot found verbatim in any tool result: ${pre.slice(0, 8).join("; ")}` : values.evidence;
       const v = await judge(pi, ctx, call.card, evidence, { timeoutMs: call.timeoutMs, widget: atEnd, label: call.label, schema: call.schema(run) });
       if (v && !v.ok && cfg.precheck !== "shadow" && typeof values.shown === "function" && Array.isArray(v.json?.claims)) {

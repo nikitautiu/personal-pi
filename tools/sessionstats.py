@@ -115,6 +115,7 @@ EDITING = {"edit", "write"}
 BIG_READ = 20000                                     # tokens of tool output kept in one reading-only run
 deleg = {"runs": 0, "spawn_runs": 0, "spawns": collections.Counter(), "reading": [], "editing": []}
 routes = collections.Counter()                       # (hook, said, did): submit hooks (and the old skills-harness:route)
+looked_run = None                                    # (said, did) of the run's lookup-first, until its grounding verdict
 judged = collections.defaultdict(collections.Counter)  # nudge rule -> (mode, judge verdict) counts, ms
 deleg_log = collections.Counter()                    # delegate tool: started per lane, finished, reports sent per way
 
@@ -256,6 +257,7 @@ for d in a.dirs:
             except ValueError:
                 pass
         ents = []
+        looked_run = None
         for line in lines:
             try:
                 e = json.loads(line)
@@ -296,6 +298,11 @@ for d in a.dirs:
                     found = "verbatim" in dd
                     pc["found" if found else "missing"] += 1
                     pc[("found" if found else "missing") + (":skipped" if dd.get("mode") == "verbatim-ok" else ":" + str(dd.get("judge") or "none"))] += 1
+                if (dd.get("ext") == "hooks-harness" and dd.get("kind") in ("ungrounded-claim", "unsourced-answer") and looked_run
+                        and dd.get("n") == 1 and dd.get("judge") == "flag" and looked_run[1] == "looked"):
+                    routes[("lookup-first", looked_run[0], "looked")] -= 1               # looked something up, and the answer
+                    routes[("lookup-first", looked_run[0], "looked, then flagged")] += 1  # still had a claim no result shows
+                    looked_run = None
                 if dd.get("ext") == "hooks-harness" and dd.get("judge"):            # a judged rule: decision next to verdict
                     judged[str(dd.get("kind"))][(str(dd.get("mode")), str(dd.get("judge")))] += 1
                     judged[str(dd.get("kind"))]["ms"] += int(dd.get("ms") or 0)
@@ -312,6 +319,8 @@ for d in a.dirs:
                     if dd.get("hook") == "lookup-first" and said not in ("no", "error"):
                         said = "yes"                                                     # the fact itself is free text
                     routes[(str(dd.get("hook")), said, str(dd.get("did")))] += 1
+                    if dd.get("hook") == "lookup-first":                                 # its run's grounding verdict follows
+                        looked_run = (said, str(dd.get("did")))
                 if a.details and (k == a.details or dd.get("ext") == a.details):
                     details.append((s["start"][:16], Path(s["cwd"]).name, dd))
             elif t == "custom" and e.get("customType") == "compaction-manager":
@@ -447,7 +456,7 @@ if precheck:
 if routes:
     print("\n## Submit hooks: said -> did (what submit-check predicted, and what the run then did)\n| hook | said | did | runs |\n|---|---|---|---|")
     for (hook, said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], x[0][1], -x[1])):
-        print(f"| {hook} | {said} | {did} | {n} |")
+        if n: print(f"| {hook} | {said} | {did} | {n} |")
 print("\n| session start | project | turns | tools | peak ctx | runs ok | fired |\n|---|---|---|---|---|---|---|")
 for x in sorted(per_session, key=lambda x: x["start"])[-25:]:
     top = ", ".join(f"{k} {n}" for k, n in x["fired"].most_common(4))
