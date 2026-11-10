@@ -47,7 +47,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
 - **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
-  `~/models/plans/harness-handoff-2026-11-10.md` section 5): ablation runs with the benchmark (one piece off per
+  the newest `~/models/plans/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
   arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
   snapshot + rollback command; check pi first); one clarifying question at submit when it changes the work
   (shadow first); source quality for facts (two sources or a "single source" label); one task file per task (plan
