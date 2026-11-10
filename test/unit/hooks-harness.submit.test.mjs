@@ -11,7 +11,7 @@ const SKILLS = [
   { name: "web-research", description: "Researching on the web", filePath: "/p/skills/web-research/SKILL.md" },
   { name: "recall", description: "Earlier sessions", filePath: "/p/skills/recall/SKILL.md" },
 ];
-const answer = (o) => JSON.stringify({ skills: [], delegate: "none", lookup: { needed: false, what: "" }, ...o });
+const answer = (o) => JSON.stringify({ skills: [], delegate: "none", lookup: { needed: false, what: "" }, reading: { typo: "", meant: "", sure: true }, ...o });
 const reply = (content, usage = { prompt_tokens: 900, completion_tokens: 8, prompt_tokens_details: { cached_tokens: 0 } }) =>
   async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }], usage }) });
 async function withFetch(fn, impl) {
@@ -69,7 +69,7 @@ test("no call for helpers, empty prompts or with every submit hook off; a failed
   const child = await load(["hooks-harness"], { env: { PI_SPAWNED: "1" } });
   await withFetch(() => userStart(child, "q"), count);
   delete process.env.PI_SPAWNED;
-  const off = await load(["hooks-harness"], modes({ "suggest-skill": "off", "suggest-delegate": "off", "lookup-first": "off" }));
+  const off = await load(["hooks-harness"], modes({ "suggest-skill": "off", "suggest-delegate": "off", "lookup-first": "off", "unsure-reading": "off" }));
   await withFetch(() => userStart(off, "q"), count);
   const h = await load(["hooks-harness"]);
   await withFetch(() => userStart(h, "   "), count);
@@ -180,4 +180,57 @@ test("retract: the unchecked answer becomes a thinking block at message_end; the
   const n = await load(["hooks-harness"]);
   await ask(n, "who voices Zazu?", { lookup: { needed: true, what: "who voices Zazu" } });
   for (const f of n.hs("message_end")) assert.equal(await f({ type: "message_end", message: msg }, n.ctx()), undefined, "note mode leaves the answer alone");
+});
+
+const withPayload = async (h, fn) => {
+  globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload: { model: "q", messages: [{ role: "user", content: "t" }] } };
+  try { return await fn(); } finally { delete globalThis[Symbol.for("pi-config.side-call.last-payload")]; }
+};
+
+test("precheck filter: an 'unsupported' claim whose names and numbers the session has shown is dropped; 'contradicted' stays", async () => {
+  const page = "Behind The Voice Actors: Jeff Bennett, Rowan Atkinson are the voices of Zazu in The Lion King (1994). John Oliver in 2019.";
+  const h = await load(["hooks-harness"]);
+  await h.toolResult("web_search", { query: "zazu" }, page);
+  const only = { ok: false, claims: [{ text: "Rowan Atkinson voices Zazu in the original 1994 The Lion King", kind: "unsupported" }] };
+  const r = await withPayload(h, () => withFetch(() => settle(h, "Rowan Atkinson voices Zazu in the 1994 film; John Oliver in 2019."), reply(JSON.stringify(only))));
+  assert.equal(r.continue, false, "the only claim was shown: no note");
+  const l = of(h, "ungrounded-claim")[0];
+  assert.deepEqual([l.mode, l.judge, l.dropped], ["judged-ok", "ok", 1]);
+  const g = await load(["hooks-harness"]);
+  await g.toolResult("web_search", { query: "zazu" }, page);
+  const mixed = { ok: false, claims: [{ text: "Rowan Atkinson in 1994", kind: "unsupported" }, { text: "Jeff Bennett voices Zazu in 2019", kind: "contradicted" }, { text: "Ron Perlman", kind: "unsupported" }] };
+  const r2 = await withPayload(g, () => withFetch(() => settle(g, "Rowan Atkinson in 1994; Jeff Bennett voices Zazu in 2019; Ron Perlman too."), reply(JSON.stringify(mixed))));
+  assert.equal(r2.note, `${TAG} a tool result in this session says otherwise for: Jeff Bennett voices Zazu in 2019. Correct it. ` +
+    `no tool result in this session supports: Ron Perlman. Check these, or mark them as unverified in your answer.`);
+  assert.equal(of(g, "ungrounded-claim")[0].dropped, 1);
+});
+
+test("unverified-label: a label instead of a lookup gets one push to search; not on top of another run-end note", async () => {
+  const h = await load(["hooks-harness"], modes({ "ungrounded-claim": "off" }));
+  await h.toolResult("web_search", { query: "zazu 1994" }, "Rowan Atkinson voices Zazu (1994).");
+  const r = await settle(h, "In 1994 it was Rowan Atkinson (IMDb). In the 2019 remake, Billy Eichner voiced him (from memory, unverified).");
+  assert.equal(r.continue, true);
+  assert.equal(r.note, `${TAG} you marked this as unverified: "In the 2019 remake, Billy Eichner voiced him (from memory, unverified)". If you have not searched ` +
+    `for it yet, do that now (one search or read) and answer from what you find; if you did and found nothing, keep the label.`);
+  assert.equal((await settle(h, "Searched: nothing found, so 2019 stays unverified.")).continue, false, "once per run: then the label stands");
+  const g = await load(["hooks-harness"]);
+  await g.toolResult("web_search", { query: "zazu" }, "Rowan Atkinson voices Zazu (1994).");
+  const flag = { ok: false, claims: [{ text: "Ron Perlman", kind: "unsupported" }] };
+  await withPayload(g, () => withFetch(() => settle(g, "Rowan Atkinson; earlier Ron Perlman."), reply(JSON.stringify(flag))));
+  const r2 = await withPayload(g, () => withFetch(() => settle(g, "Ron Perlman is unverified."), reply(JSON.stringify({ ok: true, claims: [] }))));
+  assert.equal(r2.continue, false, "the grounding note asked for that label");
+});
+
+test("unsure-reading: a probable typo the call can't resolve is named to the model, without the call's guess; a sure one is only logged", async () => {
+  const h = await load(["hooks-harness"]);
+  const r = await ask(h, "Who voices Zazu in Kion king?", { reading: { typo: "Kion king", meant: "The Lion Guard", sure: false } });
+  assert.equal(r.message.content, `${TAG} "Kion king" in the user's message may be a typo, and what it stands for is not certain. Don't swap in the nearest ` +
+    `thing you know: say how you read it in one clause, search with the user's spelling too, and ask if two readings would lead to different work.`);
+  assert.doesNotMatch(r.message.content, /Lion Guard/);
+  assert.equal(await ask(h, "explain rust's borow checker", { reading: { typo: "borow", meant: "borrow", sure: true } }), undefined);
+  const l = await ask(h, "Who voices Zazu in Kion king?", { lookup: { needed: true, what: "who voices Zazu in The Lion Guard" }, reading: { typo: "Kion", meant: "Lion", sure: true } });
+  assert.equal(l.message.content, `${TAG} Look up what this asks for before answering (search, read or run something): your memory is not a source for it. If it can't be found, say so.`,
+    "with a typo in the message the lookup hint does not repeat the call's wording");
+  assert.equal(await ask(h, "what does kubectl do", {}), undefined);
+  assert.deepEqual(of(h, "unsure-reading").map((l) => `${l.mode}/${l.said}`), ["note/unsure: Kion king", "quiet/sure: borow", "quiet/sure: Kion", "quiet/none"]);
 });

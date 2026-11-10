@@ -36,7 +36,9 @@
 //                     helper has its own skills)
 //   lookup-first      submit-check says the message asks for a specific fact (a name, number, date, something
 //                     recent): look it up before answering (seen: "2019=Beyoncé" from memory, no tool call)
+//   unsure-reading    submit-check sees a probable typo and is not sure what was meant: name the word, don't guess
 //   lookup-skipped    lookup-first was said and the run looked nothing up: one continuation, no judge call
+//   unverified-label  the answer labels a claim as unverified or from memory: one push to look it up first
 //   brief-check       a judge compares a helper's brief with the user's words and with what is established
 //                     (seen: obelisks briefed as ostriches; a guess briefed as fact and reported back as consensus)
 // Env: NUDGE_EXPLORE_TURNS (6), NUDGE_GIT (8).
@@ -120,7 +122,9 @@ export function notSeen(answer: string, seen: string): string[] {
 const quote = (t: string, max: number) => `"""\n${t.length > max ? `${t.slice(0, max)}\n[shortened here by the harness: the text continues]` : t}\n"""`;
 // what the grounding judge gets; `missing` (only when the caller passed what the session has seen) drives the pre-check
 const grounding = (run: RunEnd): Values =>
-  ({ evidence: `The final answer:\n${quote(run.answer, 8000)}`, ...(run.seen === undefined ? {} : { missing: notSeen(run.answer, run.seen) }) });
+  ({ evidence: `The final answer:\n${quote(run.answer, 8000)}`, ...(run.seen === undefined ? {} : { missing: notSeen(run.answer, run.seen),
+    // a claim whose every name and number the session has shown (and that has some): "unsupported" can't be right for it
+    shown: (claim: string) => specifics(claim).length > 0 && notSeen(claim, run.seen!).length === 0 }) });
 const pattern = (hist: Call[], n: number) => hist.slice(-n).map((x) => `- ${x.short}`).join("\n");
 // A lookup: a read/search tool, or a bash command that only lists, searches or prints files. pi has no grep/find/ls
 // tool active and tells the model to use bash for them, so a third of all bash calls are lookups (2026-11-10).
@@ -257,11 +261,23 @@ export function makeHooks(run: Run): Hook[] {
       } },
     { id: "lookup-first", from: "submit-check",
       submit(a) {
-        const what = a?.lookup?.needed ? String(a.lookup.what ?? "").replace(/\s+/g, " ").trim().slice(0, 100) : "";
+        // the call's own wording of the fact, unless it saw a typo: then its wording carries its guess (seen: "Kion
+        // king" asked, "who voices Zazu in The Lion Guard" in the hint), and the hint stays general
+        const what = a?.lookup?.needed && !String(a?.reading?.typo ?? "").trim() ? String(a.lookup.what ?? "").replace(/\s+/g, " ").trim().slice(0, 100) : "";
         return { said: a?.lookup?.needed ? what || "yes" : "no", values: a?.lookup?.needed ? { what } : null };
       },
       did: () => (looked > 0 ? "looked" : "none"),
       text: (v) => `Look up ${v.what ? `"${v.what}"` : "what this asks for"} before answering (search, read or run something): your memory is not a source for it. If it can't be found, say so.` },
+    // a word submit-check takes for a typo but can't resolve. It recovers easy typos (12 of 12) and so does the model;
+    // on the hard ones seen ("Kion king", "obslisks") its guess was wrong but it said it was unsure, 4 of 4: that
+    // is the signal. The note names the word, never the guess (the guess is the nearest-known-thing error itself).
+    { id: "unsure-reading", from: "submit-check",
+      submit(a) {
+        const typo = String(a?.reading?.typo ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+        const unsure = !!typo && a?.reading?.sure === false;
+        return { said: !typo ? "none" : unsure ? `unsure: ${typo}` : `sure: ${typo}`, values: unsure ? { typo } : null };
+      },
+      text: (v) => `"${v.typo}" in the user's message may be a typo, and what it stands for is not certain. Don't swap in the nearest thing you know: say how you read it in one clause, search with the user's spelling too, and ask if two readings would lead to different work.` },
     { id: "lookup-skipped", cap: 1,
       on(c) { if ((isLookup(c) && !c.isError) || c.tool === "delegate" || c.tool === "interactive_shell") looked++; return null; },
       end() {
@@ -273,6 +289,15 @@ export function makeHooks(run: Run): Hook[] {
       text: (v) => v.retracted
         ? `you were about to answer without looking anything up${v.what ? ` ("${v.what}")` : ""}. Look it up now (search, read or run something), then give your answer; if it can't be found, say so.`
         : `you answered without looking anything up${v.what ? ` ("${v.what}")` : ""}. Check it now (search, read or run something), or mark it in your answer as "(from memory, unverified)".` },
+    // a label instead of a lookup (seen: one search for the 1994 film, then "2019: Billy Eichner (from memory,
+    // unverified)", which was wrong and one more search away). Once per run; not on top of another run-end note.
+    { id: "unverified-label", cap: 1,
+      end(r) {
+        if (skipped || run.noted.has("ungrounded-claim") || run.noted.has("unsourced-answer")) return null;
+        const m = /[^.\n]*\b(from memory|unverified|not verified|could ?n[o']t verify|unconfirmed)\b[^.\n]*/i.exec(r.answer);
+        return m ? { claim: m[0].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) } : null;
+      },
+      text: (v) => `you marked this as unverified: "${v.claim}". If you have not searched for it yet, do that now (one search or read) and answer from what you find; if you did and found nothing, keep the label.` },
     { id: "ungrounded-claim", cap: 1, verify: GROUNDING,
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
       end: (r) => (sources > 0 && SPECIFIC.test(r.answer) ? grounding(r) : null),

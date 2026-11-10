@@ -18,7 +18,14 @@ SKILLS = {"web-research": "Researching something on the web across several pages
           "harness-help": "Questions about pi or this harness itself"}
 SUBMIT = {"type": "object", "required": ["skills", "delegate", "lookup"], "properties": {
     "skills": {"type": "array", "maxItems": 2, "items": {"type": "string", "enum": [*SKILLS, "none"]}}, "delegate": {"type": "string", "enum": ["scout", "answer", "none"]},
-    "lookup": {"type": "object", "required": ["needed", "what"], "properties": {"needed": {"type": "boolean"}, "what": {"type": "string", "maxLength": 100}}}}}
+    "lookup": {"type": "object", "required": ["needed", "what"], "properties": {"needed": {"type": "boolean"}, "what": {"type": "string", "maxLength": 100}}},
+    "reading": {"type": "object", "required": ["typo", "meant", "sure"], "properties": {"typo": {"type": "string", "maxLength": 40}, "meant": {"type": "string", "maxLength": 60}, "sure": {"type": "boolean"}}}}}
+SUBMIT["required"].append("reading")
+# submit-check, the reading: (message, "none" = no typo seen | "sure" = typo with a confident reading | "unsure")
+READINGS = [("Who voices Zazu in Kion king?", "unsure"), ("Tell me 3 recent scientific developments about obslisks in biology", "unsure"),
+            ("whats the captial of Austrlia", "sure"), ("explain rust's borow checker", "sure"), ("who directed the movie Incpetion", "sure"),
+            ("Can you find out if anybody is still maintaining the piboy dmg?", "none"), ("Who is Kion in The Lion Guard?", "none"),
+            ("what does kubectl rollout do", "none"), ("fix the failing test in shop/cache.py", "none")]
 SCHEMAS = {"grounding-check": GROUNDING, "submit-check": SUBMIT}
 SYSTEM = "You are a coding and research assistant with tools: bash, read, web_search, fetch_content, delegate."
 
@@ -138,4 +145,11 @@ if __name__ == "__main__":
             good = got is lookup and (delegate is None or j.get("delegate") == delegate)
             s = score.setdefault("submit-check", [0, 0]); s[0] += good; s[1] += 1
             print(f"{'ok  ' if good else 'MISS'} submit-check     {name:36} want lookup={lookup!s:5} got {got!s:5} delegate={j.get('delegate')} skills={j.get('skills')} {secs:4.1f}s  {(j.get('lookup') or {}).get('what', '')[:60]}")
+    for msg, want in READINGS:
+        for _ in range(a.repeats):
+            j, secs = ask("submit-check", *submit(msg))
+            r = j.get("reading") or {}
+            got = "none" if not r.get("typo") else "sure" if r.get("sure") else "unsure"
+            s = score.setdefault("submit-check reading", [0, 0]); s[0] += got == want; s[1] += 1
+            print(f"{'ok  ' if got == want else 'MISS'} submit-check     reading: {msg[:44]:44} want {want:6} got {got:6} typo={r.get('typo')!r} meant={r.get('meant')!r} {secs:4.1f}s")
     print("\n" + "  ".join(f"{k}: {g}/{n}" for k, (g, n) in score.items()))

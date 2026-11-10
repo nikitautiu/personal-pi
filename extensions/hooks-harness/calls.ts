@@ -1,7 +1,7 @@
 // hooks-harness/calls: the side calls hooks can use. A call is a card (config/agents/<card>.md: the question), a
 // pre-check in code that decides whether it runs at all, the input it gets, and the shape of its answer (a JSON
 // schema the server enforces). One call can feed several hooks: `submit-check` answers three questions about the
-// user's message in one request (which skills, a helper or not, a lookup or not).
+// user's message in one request (which skills, a helper or not, a lookup or not, a word that may be a typo).
 // Answers are decisions, not prose: enums, booleans and short capped strings. The hook's text() writes the note.
 import type { Run, SkillInfo } from "./hooks.ts";
 
@@ -29,7 +29,8 @@ export const CALLS: Record<string, CallDef> = {
     // not for helpers (they have their brief), not for an empty prompt or a skill the user expanded themselves
     when: (prompt, run) => run.main && !!prompt.trim() && !prompt.includes("<skill name="),
     input: (prompt, run) => submitInput(run.skills, run.loaded, prompt),
-    schema: (run) => ({ type: "object", required: ["skills", "delegate", "lookup"], properties: {
+    schema: (run) => ({ type: "object", required: ["skills", "delegate", "lookup", "reading"], properties: {
+      reading: { type: "object", required: ["typo", "meant", "sure"], properties: { typo: { type: "string", maxLength: 40 }, meant: { type: "string", maxLength: 60 }, sure: { type: "boolean" } } },
       skills: { type: "array", maxItems: 2, items: { type: "string", enum: [...run.skills.map((s) => s.name), "none"] } },
       delegate: { type: "string", enum: ["scout", "answer", "none"] },
       lookup: { type: "object", required: ["needed", "what"], properties: { needed: { type: "boolean" }, what: { type: "string", maxLength: 100 } } } } }),

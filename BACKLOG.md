@@ -106,10 +106,6 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - **Thinking stubs on by default** (`COMPACT_STUB_THINKING`): the benchmark's `long` task showed no effect either way
   (148 s vs 147-190 s for the same config without it; one of three runs failed its first answer, as did one run of
   another arm). Trigger: thinking > ~25% of context in long real sessions (H4's trigger), then A/B on those.
-- **Thinking-loop abort leaves the model with nothing** (seen 2026-11-10: a test that contradicted its spec, my
-  fixture bug; the model saw the conflict, went round it three times, thinking-harness aborted and the run just
-  ended). A capped continuation like toolcall-harness's ("your thinking repeated itself: state the conflict or
-  decide and act") would let it report the conflict. Trigger: a second abort in a real session.
 - **`pi -p` never exits after a background spawn** (seen 2026-11-10 in the benchmark): the run settled, the answer
   child was gone without a report, pi waited until killed. Print mode only; the benchmark runs without the
   delegate hint. Check before using `pi -p` for scheduled work (the "dream" ideas under Memory).
@@ -317,6 +313,24 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- After the first sessions on the hooks engine (2026-11-10, same day):
+  - `retract` mode (user's idea; tried live in the TUI): an answer given without the lookup that was asked for
+    becomes a thinking block and the note says "Previous message retracted". Shipped mode of `lookup-skipped`
+    stays `note`; try with `HOOKS_MODE="lookup-first=shadow,lookup-skipped=retract"`.
+  - `unverified-label`: a label instead of a lookup gets one push to search (the user's session: a wrong 2019 name
+    marked "(from memory, unverified)" after a search for 1994 only).
+  - `precheck: filter`: drops an "unsupported" claim whose names and numbers the session has shown (the user's
+    session: "nothing supports Rowan Atkinson voices Zazu" with the search result naming him; one wasted turn).
+  - submit-check: no lookup when the user asks for an answer from memory; `unsure-reading` + a rule line for typos
+    ("Kion king" read as The Lion Guard, "obslisks" as ostriches). Spike: the call fixes easy typos and the model
+    does too; on the hard ones it guesses wrong but says it is unsure, so the note names the word and never the
+    guess. Live after the rule line: `Reading "Kion king" as "Lion King"`, right answer.
+  - thinking-loop abort: one continuation per prompt after the aborted run has settled (the "Waiting" item; it
+    killed 2 of 6 `multifile` runs). Unit-tested only: no live loop to try it on.
+  - Lookup hint on vs off, hard tasks + web-zazu, 2 repeats: web-zazu 2/2 vs 0/2; the rest equal apart from one
+    thinking-loop abort. The hint also fired on coding tasks ("look up the existing structure of rules.ts").
+  - Benchmark: `conflict` without the printed correction and with a repeated wrong figure, `misleading` with the
+    cause four modules from the traceback (a format-version constant); not yet run against the model.
 - Hooks engine (2026-11-10, user: "make it into hooks"; the submit-event unification of the handoff, pulled forward):
   `nudges-harness` is `hooks-harness`, and the router moved into it from `skills-harness`. A hook = predicate on a
   trigger (submit / tool result / run end / before delegate) + `text()`; a call = card + `when()` + answer schema

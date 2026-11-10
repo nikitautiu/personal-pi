@@ -20,7 +20,10 @@
 // after a mechanical trigger or at a pause, never every turn.
 // config `precheck` (grounding hooks): shadow = the answer's numbers and names are looked up as plain strings in
 // what the session saw; the missing ones are named to the call and logged (`missing: n` / `verbatim: "ok"`), the
-// call runs as before. skip = with none missing there is no call (logged as mode "verbatim-ok"). off = no lookup.
+// call runs as before. filter = shadow, plus: a claim the call tags "unsupported" whose own names and numbers were
+// all shown in the session is dropped (logged `dropped: n`; seen: "nothing supports Rowan Atkinson voices Zazu" with
+// the search result naming him), and a flag left with no claims counts as ok. "contradicted" claims always stay.
+// skip = filter, plus: with none missing there is no call (logged as mode "verbatim-ok"). off = no lookup.
 // Logged as `hooks-harness:<hook id>` {mode: note | shadow | capped | judged-ok | no-verdict | yielded | quiet, ...};
 // submit hooks also log `said`, and at the run's end `did {hook, said, did}` (what the model then did).
 // No exit cues in the texts ("report now" only where it really means stop).
@@ -95,6 +98,15 @@ export default function (pi: ExtensionAPI) {
     else if (call && how !== "capped" && how !== "yielded" && typeof values.evidence === "string") {
       const evidence = pre?.length ? `${values.evidence}\nNot found verbatim in any tool result: ${pre.slice(0, 8).join("; ")}` : values.evidence;
       const v = await judge(pi, ctx, call.card, evidence, { timeoutMs: call.timeoutMs, widget: atEnd, label: call.label, schema: call.schema(run) });
+      if (v && !v.ok && cfg.precheck !== "shadow" && typeof values.shown === "function" && Array.isArray(v.json?.claims)) {
+        const keep = v.json.claims.filter((c: any) => c?.kind !== "unsupported" || !(values.shown as (t: string) => boolean)(String(c?.text ?? "")));
+        if (keep.length < v.json.claims.length) {
+          log.dropped = v.json.claims.length - keep.length;
+          v.json = { ...v.json, claims: keep };
+          v.reason = keep.map((c: any) => String(c?.text ?? "")).join("; ");
+          if (!keep.length) v.ok = true;
+        }
+      }
       log.judge = v ? (v.ok ? "ok" : "flag") : "none";
       if (v) { log.ms = v.ms; if (!v.ok) log.reason = v.reason; }
       if (hook.verify!.gate && how === "note") {

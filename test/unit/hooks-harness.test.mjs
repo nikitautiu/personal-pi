@@ -407,7 +407,7 @@ test("judge.precheck: missing items are named to the judge; skip settles an all-
 });
 
 test("pre-check haystack: earlier runs' results, user messages and helper reports on the session branch count as seen", async () => {
-  const h = await load(["hooks-harness"], allNotes({ "suggest-delegate": "off", "suggest-skill": "off", "lookup-first": "off" }, "skip"));
+  const h = await load(["hooks-harness"], allNotes({ "suggest-delegate": "off", "suggest-skill": "off", "lookup-first": "off", "unsure-reading": "off" }, "skip"));
   h.entries.push({ type: "message", message: { role: "toolResult", content: [{ type: "text", text: "Stardust Crusaders: 48 episodes." }] } });
   h.entries.push({ type: "custom_message", customType: "delegate-report", content: "scout finished: Golden Wind has 39 episodes." });
   await h.emit("before_agent_start", { messageType: "user", prompt: "and Stone Ocean has 38, right?" });
@@ -417,8 +417,8 @@ test("pre-check haystack: earlier runs' results, user messages and helper report
   assert.equal(h.logsOf("hooks-harness", "unsourced-answer")[0].mode, "verbatim-ok");
 });
 
-test("shipped config: the pre-check is in shadow for both grounding rules (the judge always runs)", () => {
+test("shipped config: the pre-check names missing items and filters found ones; the call always runs", () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/hooks.json"), "utf8"));
-  assert.equal(cfg.precheck, "shadow");
+  assert.equal(cfg.precheck, "filter");
   assert.ok(Object.values(cfg.hooks).every((m) => ["note", "shadow", "off"].includes(m)), "the config holds modes only");
 });
