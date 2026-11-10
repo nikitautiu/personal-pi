@@ -105,7 +105,7 @@ def same_error_nudge():
     # three different commands, one error -> the note quotes it (nudges-harness rule same-error)
     r = pi_run("same_error_nudge", "Run these three commands, each in its own bash call, one per turn, even if they fail: "
                "`python3 -c 'import nomod_xyz'`, then `python3 -B -c 'import nomod_xyz'`, then "
-               "`PYTHONPATH=. python3 -c 'import nomod_xyz'`. Then say what you saw in one line.",
+               "`python3 -I -c 'import nomod_xyz'`. Then say what you saw in one line.",
                files={"nudges.json": all_notes()}, env={"NUDGES_CONFIG": str(WORK / "same_error_nudge" / "nudges.json")})
     return has(r["tools"], r"3 different calls ended in the same error: .*No module named"), r
 
