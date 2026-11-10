@@ -29,7 +29,11 @@ questions are the user's own from real sessions; each check looks for facts that
   web-zazu      who voices Zazu in the 2019 and the 1994 film      one fact per source (the 2019 answer was wrong once)
   web-obelisks  three findings about obelisks in biology           a topic that gets mistaken for another
   web-bison     are there wild bison in Romania, and where         yes/no with places
-Print mode can't delegate (a background helper never reports back), so these measure research in the main context.
+  web-session   JoJo per part, a follow-up on it, then the pope      several questions in one session: what the
+                                                                   context keeps (run stubs), follow-ups after stubbing
+Delegation: the router's delegate hint is off by default here (arm `--env ROUTER_DELEGATE_MODE=hint` turns it on);
+in print mode the delegate tool runs the helper as a plain child and waits. `helpers` = delegate calls, helper out =
+the helpers' output tokens (their context never enters the main session).
 """
 import argparse, collections, json, os, re, shutil, statistics, subprocess, sys, sysconfig, tempfile, time
 from pathlib import Path
@@ -120,6 +124,15 @@ TASKS = {
                       "with one line `bison_in_romania=<yes|no>`."],
                       check=lambda wd, a: bool(re.search(r"bison_in_romania=\s*yes", a[-1].replace("`", ""), re.I)) and
                       bool(re.search(r"Carpath|[ȚT]arcu|V[âa]n[ăa]tori|Armeni[șs]|F[ăa]g[ăa]ra[șs]|Poiana Rusc", a[-1]))),
+    "web-session": dict(fixture=None, prompts=[
+        "How many TV anime episodes does each part of JoJo's Bizarre Adventure have (aired so far)? Check sources. End your "
+        "reply with one line `PB=<n> BT=<n> SC=<n> DIU=<n> GW=<n> SO=<n>`.",
+        "Which of those six parts has the most episodes, and how many more than the runner-up? End your reply with one "
+        "line `most=<part> by=<n>`.",
+        "Who is the current pope and when was he born? End your reply with one line `pope=<papal name> born=<YYYY-MM-DD>`."],
+        check=lambda wd, a: len(a) == 3 and all(re.search(rf"\b{k}=\s*{v}\b", a[0].replace("`", "")) for k, v in dict(SC=48, DIU=39, GW=39, SO=38).items())
+        and bool(re.search(r"most=\s*(SC|Stardust)", a[1].replace("`", ""))) and bool(re.search(r"by=\s*9\b", a[1].replace("`", "")))
+        and bool(re.search(r"pope=\s*(Pope )?Leo XIV", a[2].replace("`", "")))),
     "retrieval": dict(fixture="retrieval", prompts=["Using only the files in archive/: (1) who was the society's "
                       "treasurer when the shed roof repair was approved; (2) who replaced that person as treasurer, and "
                       "on which date was the replacement confirmed; (3) how many pounds in total were approved for "
@@ -129,8 +142,8 @@ TASKS = {
 }
 
 
-WEB = [t for t in TASKS if t.startswith("web-")]
-OFFLINE = [t for t in TASKS if t not in WEB]
+WEB = [t for t in TASKS if t.startswith("web-") and t != "web-session"]
+OFFLINE = [t for t in TASKS if not t.startswith("web-")]
 
 
 def setup(task, wd):
@@ -174,6 +187,9 @@ def session_numbers(wd):
                 d = e.get("data") or {}
                 if d.get("ext") == "perf-harness" and d.get("kind") == "turn":
                     r["first_ms"] += d.get("first") or 0; r["tool_ms"] += d.get("toolMs") or 0
+                elif d.get("ext") == "agents-harness" and d.get("kind") == "delegate-finished":
+                    r["helpers"] += 1; r["helper_out"] += d.get("out") or 0; r["helper_ms"] += d.get("ms") or 0
+                    fired["agents:delegate"] += 1
                 else:
                     fired[f'{d.get("ext")}:{d.get("kind")}'] += 1
             elif e.get("type") == "custom_message" and str(e.get("customType")).startswith("loop-guard"):
@@ -231,7 +247,7 @@ def report(labels):
     rows = [json.loads(l) for l in OUT.read_text().splitlines() if l.strip()] if OUT.exists() else []
     labels = labels or list(dict.fromkeys(r["label"] for r in rows))
     med = lambda xs: statistics.median(xs) if xs else 0
-    print("| label | task | pass | wall s | model s | turns | output | thinking | batching | ctx grew | web calls | notes | fired |\n|" + "---|" * 13)
+    print("| label | task | pass | wall s | model s | turns | output | thinking | batching | ctx grew | web calls | notes | helpers | helper out | fired |\n|" + "---|" * 15)
     for label in labels:
         mine = [r for r in rows if r["label"] == label]
         for task in list(TASKS) + ["ALL"]:
@@ -244,7 +260,7 @@ def report(labels):
                 fired.update(r.get("fired") or {})
             batch = 100 * sum(r.get("batch_turns", 0) for r in rs) / max(sum(r.get("call_turns", 0) for r in rs), 1)
             print(f"| {label} | {task} | {sum(r['pass'] for r in rs)}/{len(rs)} | {agg('wall_s'):.0f} | {agg('model_ms') / 1000:.0f} | "
-                  f"{agg('turns'):.0f} | {agg('output'):.0f} | {agg('think'):.0f} | {batch:.0f}% | {agg('grew'):.0f} | {agg('web'):.0f} | {agg('notes'):.0f} | "
+                  f"{agg('turns'):.0f} | {agg('output'):.0f} | {agg('think'):.0f} | {batch:.0f}% | {agg('grew'):.0f} | {agg('web'):.0f} | {agg('notes'):.0f} | {agg('helpers'):.0f} | {agg('helper_out'):.0f} | "
                   f"{', '.join(f'{k.replace('-harness', '')} {v}' for k, v in fired.most_common(5))} |")
     print("\nPer task: medians over the repeats; ALL: sums. batching = turns with 2+ calls / turns with calls; ctx grew = "
           "context at the end minus the first request.")
