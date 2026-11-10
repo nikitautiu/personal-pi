@@ -29,6 +29,15 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
+- [ ] **Harness round 2 is on branch `harness-round-2`, not merged** (2026-11-10): look at the report below (Done),
+      then merge or ask for changes. Skills (brainstorm / design-before-build first) and memory are the next phases.
+- [ ] **New nudge rules: shadow -> note** (`config/nudges.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
+      The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
+      >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
+- [ ] **Checkpoint only in runs that already edited** (your call; I kept it for all runs). It counts per run now, so a
+      session of several reading questions gets one per long question: 18 firings on the two reading tasks of the
+      benchmark, and of 83 earlier firings the model just carried on 70 times. Against: it is the only strategy-level
+      note a research loop gets while `same-error` and `cycle` are in shadow.
 ## Ideas to pick up (designed, not approved)
 - **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
   generic one: a card declares its event (`on: user-prompt | run-end | tool-result | before-compact ...`), input
@@ -40,7 +49,22 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
 - **Truncated-reply resume note** (harness critic #8): a reply cut at max output (`stopReason: "length"`) that pi did
   not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
-  sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3.
+  sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3. The tool-call case
+  (a call lost at the limit) is done: toolcall-harness `cut-at-limit` (2026-11-10).
+- **Thinking stubs on by default** (`COMPACT_STUB_THINKING`): the benchmark's `long` task showed no effect either way
+  (148 s vs 147-190 s for the same config without it; one of three runs failed its first answer, as did one run of
+  another arm). Trigger: thinking > ~25% of context in long real sessions (H4's trigger), then A/B on those.
+- **Thinking-loop abort leaves the model with nothing** (seen 2026-11-10: a test that contradicted its spec, my
+  fixture bug; the model saw the conflict, went round it three times, thinking-harness aborted and the run just
+  ended). A capped continuation like toolcall-harness's ("your thinking repeated itself: state the conflict or
+  decide and act") would let it report the conflict. Trigger: a second abort in a real session.
+- **`pi -p` never exits after a background spawn** (seen 2026-11-10 in the benchmark): the run settled, the answer
+  child was gone without a report, pi waited until killed. Print mode only; the benchmark runs without the
+  delegate hint. Check before using `pi -p` for scheduled work (the "dream" ideas under Memory).
+- **A failing command made to "succeed" by rewriting it** (benchmark `deploy`, 2 of 9 runs: asked to make
+  `./deploy.sh` succeed, the model replaced its error exit with a success message and reported the deploy as
+  fixed). The rules say report after two failures; nothing says the thing you were asked to run is not yours to
+  rewrite. Candidate: half a rule line, or the end-of-run claim check. Trigger: seen once in a real session.
 - **Secret scan of outgoing remote payloads** (mask or block before a request leaves for OpenRouter). Trigger: a key,
   token or password seen in a remote session's payload (ZDR + workspace guardrail are the protection until then).
 - **Remote thinking cap as a hard token budget**: OpenRouter turns `reasoning.max_tokens` into an effort level for
@@ -241,6 +265,22 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Harness round 2, branch `harness-round-2` (2026-11-10; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
+  - nudges-harness is one engine: `history.ts` (per-run call history), `rules.ts` (the table), `config/nudges.json`
+    (mode note/shadow/off, cap per run 2, texts). Old nudges unchanged in trigger and text, counted per run (user
+    prompt); log kinds are rule ids. New rules in shadow: `cycle`, `repeat`, `same-error` (Gemini CLI / Qwen Code /
+    OpenHands signatures), `batch`. pi-death-loop-guard stays the hard block for identical calls.
+  - toolcall-harness: a tool call lost at the output limit gets "write the file in parts" instead of "send it
+    again" (cause `cut-at-limit`).
+  - compaction-harness: optional thinking stubs in a stub batch (`COMPACT_STUB_THINKING=1`, off).
+  - `test/bench/run.py`: 7 tasks x repeats x arms against the live model. Run of 2026-11-10 on `swift-160k`, 3
+    repeats, arms interleaved: medium 20/21 passed, 1,167 s model time, 86.6K output (35.5K thinking); **high**
+    19/21, 1,405 s (+20%), 108.8K output (+26%), 53.8K thinking (+52%): medium stays the default. All new nudges on:
+    21/21, 1,174 s; none of the three loop rules fired on these tasks (so: silent on normal work, effect unproven).
+    Two identical configs differed by 0.6% in total model time and by up to 3x on a single task: read totals.
+  - Live: exttest `same_error_nudge`, `batch_nudge` pass; an interactive session on a real task (a `--perf-json`
+    flag + test in a clone of this repo) finished in 13 turns with its test passing, and showed the batch note
+    landing on a write result (fixed: only on a further lookup).
 - perf-harness (2026-11-10, branch harness-round-2; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
   cache-harness renamed, new part `turns` (one log per model turn: tokens, duration, time to the first token, tool
   time, biggest tool-call argument); `sessionstats.py --perf` (time split, depth bands, slow turns by cause,
