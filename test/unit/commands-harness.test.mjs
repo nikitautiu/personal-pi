@@ -102,3 +102,26 @@ test("/memory-init: .agent/ created and git-excluded, one user message", async (
   assert.match(fs.readFileSync(path.join(d, ".git/info/exclude"), "utf8"), /^\.agent\/$/m);
   assert.match(user(h)[0], /at most 10 one-line facts/);
 });
+
+test("/harness: one screen of what the harness did this session, from its log entries", async () => {
+  const h = await load(["commands-harness"]);
+  const log = (ext, kind, extra = {}) => h.entries.push({ type: "custom", customType: "harness-log", data: { ext, kind, ...extra } });
+  log("perf-harness", "turn", { out: 600, think: 300, ms: 9000 }); log("perf-harness", "turn", { out: 400, think: 100, ms: 3000 });
+  log("nudges-harness", "checkpoint", { mode: "note" }); log("nudges-harness", "checkpoint", { mode: "note" });
+  log("nudges-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", reason: "DIU=39 not shown in any tool result" });
+  log("nudges-harness", "brief-check", { mode: "shadow", judge: "ok" });
+  log("agents-harness", "delegate-started", { agent: "scout" }); log("agents-harness", "delegate-finished", {}); log("agents-harness", "delegate-report-sent", { via: "run" });
+  log("compaction-harness", "stub", { freed: 12400 }); log("toolcall-harness", "resend", { cause: "cut-at-limit" }); log("perf-harness", "cache-break", { expected: true });
+  await h.commands.harness.handler("", h.ctx());
+  assert.equal(h.notes.at(-1), [
+    "harness, this session",
+    "turns: 2, model time 12 s, thinking 40% of 1000 output tokens",
+    "notes sent to the model: checkpoint x2",
+    "logged only (shadow or over the cap): ungrounded-claim, brief-check",
+    "judge verdicts: flag, ok",
+    "  flagged: ungrounded-claim: DIU=39 not shown in any tool result",
+    "helpers: started scout; finished 1; reports delivered run",
+    "context: 1 stub batch(es), ~12K freed; 0 summaries; prefix breaks not caused by those: 0",
+    "tool calls: resent cut-at-limit; blocked by guards 0",
+  ].join("\n"));
+});

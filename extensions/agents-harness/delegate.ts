@@ -92,14 +92,14 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
   pi.registerTool({
     name: "delegate",
     label: "Delegate",
-    description: "Hand a task to a helper agent that works in its own context and reports back. The helper knows only " +
-      "your brief. It runs in the background: end your turn after the call; the report arrives as a message.",
+    description: "Hand a task to a helper agent with its own context. It knows only your brief and runs in the " +
+      "background: end your turn after the call; its report arrives as a message.",
     promptSnippet: "delegate: hand a task to a helper agent (its own context); the report comes back as a message",
     parameters: Type.Object({
-      agent: Type.String({ enum: names, description: "Agent type (see Spawned agents in your instructions)" }),
-      brief: Type.String({ minLength: 20, description: "All the helper will know: goal, what is ruled out, guesses marked unverified, where to look, done-when" }),
-      mode: Type.Optional(Type.String({ enum: ["fresh", "fork"], description: "fork = the helper continues this whole conversation; only when it truly needs it (default fresh)" })),
-      worktree: Type.Optional(Type.Boolean({ description: "run in its own git worktree" })),
+      agent: Type.String({ enum: names, description: "Agent type" }),
+      brief: Type.String({ minLength: 20, description: "Goal, what is ruled out, unverified guesses marked, where to look, done-when" }),
+      mode: Type.Optional(Type.String({ enum: ["fresh", "fork"], description: "fork = continue this whole conversation in the helper" })),
+      worktree: Type.Optional(Type.Boolean()),
     }),
     async execute(_id: string, p: any, signal: any, onUpdate: any, ctx: any) {
       const agent = String(p.agent), fork = p.mode === "fork", brief = String(p.brief ?? "");

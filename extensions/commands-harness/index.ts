@@ -38,6 +38,29 @@ function changes(cwd: string) {
 }
 const fence = (cmd: string, out: string) => `$ ${cmd}\n${out || "(empty)"}`;
 
+/** /harness: what the harness did in this session, from its own log entries (never sent to the model). */
+export function harnessSummary(entries: any[]): string {
+  const logs = entries.filter((e) => e?.type === "custom" && e.customType === "harness-log").map((e) => e.data ?? {});
+  const of = (ext: string, kind?: string | RegExp) => logs.filter((d) => d.ext === ext && (!kind || (typeof kind === "string" ? d.kind === kind : kind.test(String(d.kind)))));
+  const tally = (items: string[]) => { const c = new Map<string, number>(); for (const x of items) c.set(x, (c.get(x) ?? 0) + 1); return [...c].map(([k, n]) => (n > 1 ? `${k} x${n}` : k)).join(", ") || "none"; };
+  const turns = of("perf-harness", "turn");
+  const out = turns.reduce((n, d) => n + (d.out ?? 0), 0), think = turns.reduce((n, d) => n + (d.think ?? 0), 0);
+  const nudges = of("nudges-harness");
+  const judged = nudges.filter((d) => d.judge);
+  const flags = judged.filter((d) => d.judge === "flag").map((d) => `${d.kind}: ${String(d.reason ?? "").slice(0, 70)}`);
+  const stubs = of("compaction-harness", "stub");
+  const lines = [
+    `turns: ${turns.length}, model time ${Math.round(turns.reduce((n, d) => n + (d.ms ?? 0), 0) / 1000)} s, thinking ${out ? Math.round((100 * think) / out) : 0}% of ${out} output tokens`,
+    `notes sent to the model: ${tally(nudges.filter((d) => d.mode === "note").map((d) => String(d.kind)))}`,
+    `logged only (shadow or over the cap): ${tally(nudges.filter((d) => d.mode !== "note").map((d) => String(d.kind)))}`,
+    `judge verdicts: ${tally(judged.map((d) => String(d.judge)))}${flags.length ? `\n  flagged: ${flags.slice(-3).join("\n  flagged: ")}` : ""}`,
+    `helpers: started ${tally(of("agents-harness", "delegate-started").map((d) => String(d.agent)))}; finished ${of("agents-harness", "delegate-finished").length}; reports delivered ${tally(of("agents-harness", "delegate-report-sent").map((d) => String(d.via)))}`,
+    `context: ${stubs.length} stub batch(es), ~${Math.round(stubs.reduce((n, d) => n + (d.freed ?? 0), 0) / 1000)}K freed; ${entries.filter((e) => e?.type === "compaction").length} summaries; prefix breaks not caused by those: ${of("perf-harness", "cache-break").filter((d) => !d.expected).length}`,
+    `tool calls: resent ${tally(of("toolcall-harness", "resend").map((d) => String(d.cause)))}; blocked by guards ${of("pi-guard", "block").length + of("edit-harness", /block$/).length + of("agents-harness", /blocked$|-nudge$|^nudge$/).length}`,
+  ];
+  return `harness, this session\n${lines.join("\n")}`;
+}
+
 export default function (pi: ExtensionAPI) {
   if (disabled("COMMANDS", "CODING")) return;
   let doneWhen: string | null = null, rounds = 0, gaveUp = false;
@@ -130,6 +153,13 @@ export default function (pi: ExtensionAPI) {
           `Fix the cause, then continue.` }],
       continue: true,
     };
+  });
+
+  pi.registerCommand("harness", {
+    description: "What the harness did in this session: notes sent, shadow rules, judge verdicts, helpers, stubs, resent tool calls",
+    handler: async (_args: string, ctx: any) => {
+      try { ctx.ui?.notify?.(harnessSummary(ctx.sessionManager?.getEntries?.() ?? []), "info"); } catch {}
+    },
   });
 
   pi.registerCommand("memory-init", {

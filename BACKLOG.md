@@ -29,13 +29,25 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       or the router said scout/answer and the model did none. Too much = scouts for 1-3-call lookups, thin or wrong
       reports, the parent redoing a child's work. Move the AGENTS.md line + router card toward aggressive (any
       exploration beyond one known file) or conservative accordingly.
-- [ ] **Harness round 2 is on branch `harness-round-2`, not merged** (2026-11-10): look at the report below (Done),
-      then merge or ask for changes. Skills (brainstorm / design-before-build first) and memory are the next phases.
+- [ ] **Harness round 3 is on branch `harness-round-3`, not merged** (2026-11-10; round 2 is on main). Report in
+      Done below. Open decisions: remove the run stubs (see Waiting)? widen the `batch` rule to bash lookups?
+- [ ] **Harder benchmark tasks** (user 2026-11-10): the current ones are easy and noisy (the same JoJo question:
+      126 s and 364 s). Add multi-file changes in a real-sized codebase, a debugging task with a misleading first
+      clue, research that must reconcile conflicting sources; score the content of answers, not only a final line.
 - [ ] **New nudge rules: shadow -> note** (`config/nudges.json`): `cycle`, `repeat`, `same-error`, `batch` log only.
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
-- **Checklist after harness round 2** (2026-11-10, proposed order; nothing approved yet):
+- **`batch` rule misses most lookups** (analysis 2026-11-10): pi has no grep/find/ls tool active and describes bash
+  as "Execute bash commands (ls, grep, find, etc.)", so at least a third of 889 bash calls are lookups (a third of
+  bash output); `cat`/`head` reads are 5%. Cheapest fix: count bash commands starting with grep/rg/ls/find/cat/head
+  and no redirect as lookups in the rule. Not: activating pi's separate lookup tools (schema tokens, no clear gain).
+- **interactive shell comforts** (2026-11-10): nothing to gain by config alone. It has `/attach` (picker), Ctrl+B
+  background, Ctrl+T transfer to the main agent, Ctrl+Q menu, Alt+Shift+F focus. Gaps that need code: one key to
+  open the newest helper, Esc to return. `defer: true` would keep its 1.5K-token definition out of the prompt, but
+  delegate calls it underneath: check that a deferred tool stays callable before trying.
+- **Checklist after harness round 2** (2026-11-10, proposed order; items 1 and 3 are done in round 3, item 2 = run
+  stubs, built and questioned):
   1. *Run-end gate*: a run that ends with edits after its last passing check gets one continuation ("you changed X
      after your last check: run it, or say it is unchecked"). nudges-harness already tracks checks and edits; Claude
      Code's Stop hooks are the prior art; `/done-when` stays for explicit checks. Evidence: benchmark `deploy` 2 of 9
@@ -70,6 +82,13 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   not recover with its own compact-and-retry gets "you were cut off, continue where you stopped". Signal: the
   sessionstats line "length stops: N (M not recovered)" (0 of 0 on 2026-11-09). Trigger: M >= 3. The tool-call case
   (a call lost at the limit) is done: toolcall-harness `cut-at-limit` (2026-11-10).
+- **Run stubs (`COMPACT_RUN_STUB`, built, off)**: stage 1 with a third trigger (a finished run that wrote notes).
+  Never fired in the benchmark (no run wrote notes), its "wrote notes" test is only a path check, and it adds cache
+  breaks to save tokens that have not hurt yet. My recommendation: remove the code, keep this entry. Trigger to
+  revisit: research outputs push a session past ~64K before stage 1 reaches them; then first lower the idle
+  stage-1 threshold (a number), and only then a judge for "the answer or notes hold what these outputs were for".
+- **Off the table / parked by the user (2026-11-10)**: desktop on the iGPU (not possible with this setup);
+  Qwen3.8-27B-pi (quantize and try later, a free improvement afterwards).
 - **Thinking stubs on by default** (`COMPACT_STUB_THINKING`): the benchmark's `long` task showed no effect either way
   (148 s vs 147-190 s for the same config without it; one of three runs failed its first answer, as did one run of
   another arm). Trigger: thinking > ~25% of context in long real sessions (H4's trigger), then A/B on those.
@@ -284,6 +303,23 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Harness round 3, branch `harness-round-3` (2026-11-10; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
+  - `delegate({agent, brief, mode?})` (agents-harness): through interactive_shell with a UI (background; attach,
+    input, archive stay), a plain child without one; a finished helper's report arrives as one message (in the run
+    the notice starts, steered in, or starting a run itself when the notice is lost). Live: 3 main turns per
+    delegation in the TUI (was 4-5 plus a report-file read).
+  - Rule engine: run-end and pre-delegate events, judge stage (`_lib/judge.ts`, `config/agents/judge-*.md`,
+    `{ok, reason}`); `unchecked-edit` (note), `ungrounded-claim` and `brief-check` (shadow, judged), `judge-stuck`
+    on the loop rules. `test/bench/judges.py`: 13 of 13 constructed cases, 0.2-1.1 s.
+  - `/harness`; `sessionstats`: judged rules, delegate lines; benchmark: web tasks, `web-session`, helper columns.
+  - Benchmark, same day, 2 repeats (web) / 1 (offline): offline 8/8, no slowdown. Web **direct** 10/10, 321 s model
+    time, +53K main context; **delegate hint on** 9/10, helpers used in 5 of 10 runs (both JoJo, both obelisks, one
+    pope), +19K main context (-64%; JoJo 15.6K -> 3.4K), wall time 707 s -> 1,092 s (+54%: a helper took 211-273 s
+    on JoJo against ~100 s of model time direct). The one failure was a direct answer from memory (Zazu 1994).
+    So: delegation buys context with time, as judged before; the hint is now followed (5 of 5 research runs that
+    got it, against 5 of 17 before the tool).
+  - In shadow the grounding judge flagged 4 of 22 answers (a count taken from memory, one from a headline, wrong
+    line numbers twice) and passed a wrong one whose source was wrong (Stone Ocean "12 episodes" was on a page).
 - Harness round 2, branch `harness-round-2` (2026-11-10; plan `~/.claude/plans/ok-actually-i-ll-leave-soft-globe.md`):
   - nudges-harness is one engine: `history.ts` (per-run call history), `rules.ts` (the table), `config/nudges.json`
     (mode note/shadow/off, cap per run 2, texts). Old nudges unchanged in trigger and text, counted per run (user

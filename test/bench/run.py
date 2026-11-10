@@ -204,7 +204,7 @@ def run(label, task, n, provider, thinking, env_extra):
     setup(task, wd)
     # no delegate hint: in print mode a background helper never reports back and `pi -p` does not exit (seen
     # 2026-11-10: the run settled, the answer child was gone without a report, pi waited until killed)
-    env = dict(os.environ, PI_OFFLINE="1", PI_TELEMETRY="0", ROUTER_DELEGATE_MODE="shadow", **spec.get("env", {}), **env_extra)
+    env = {**os.environ, "PI_OFFLINE": "1", "PI_TELEMETRY": "0", "ROUTER_DELEGATE_MODE": "shadow", **spec.get("env", {}), **env_extra}
     answers, rc, t0 = [], 0, time.time()
     for i, prompt in enumerate(spec["prompts"]):
         cmd = [PI, "-p", "--mode", "json", "--provider", provider, "--model", "qwen3.8-27b", "--thinking", thinking,
