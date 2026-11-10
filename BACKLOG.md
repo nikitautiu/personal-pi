@@ -35,6 +35,29 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
+- **Checklist after harness round 2** (2026-11-10, proposed order; nothing approved yet):
+  1. *Run-end gate*: a run that ends with edits after its last passing check gets one continuation ("you changed X
+     after your last check: run it, or say it is unchecked"). nudges-harness already tracks checks and edits; Claude
+     Code's Stop hooks are the prior art; `/done-when` stays for explicit checks. Evidence: benchmark `deploy` 2 of 9
+     runs reported a rewritten script as a successful deploy.
+  2. *Notes, then stub early*: once a research run has written its notes file, its page and search outputs are dead
+     weight (web-jojo: 23K of context growth, the notes file is 1K). Stub that run's tool outputs when the run ends
+     (today stage 1 waits for 0.5 S = 65K on the 160K tier). Gets most of a scout's context saving with no child, no
+     brief and one small re-read; helps every run the model does not delegate.
+  3. *Benchmark driver for interactive mode* (tmux): print mode cannot delegate, so "direct vs scout" on the web
+     tasks is untested. Needed before moving the delegation threshold either way.
+  4. *bash vs read*: 889 bash calls against 132 read and 3 grep; lookups through bash bypass the read guards and the
+     batch rule. Find out why before changing anything.
+  5. Skills phase: brainstorm / design-before-build; web-research gets the notes pattern (facts + source, then a
+     consistency line) that the live JoJo run produced on its own after the checkpoint note.
+  6. Memory phase: the router side call at message submit proposes a line when the message states a preference or a
+     correction; you approve.
+- **Delegation for research: keep moderate** (judged 2026-11-10 on 31 scout runs + 28 direct research runs): a scout
+  reads ~10K (median peak 16K, p90 35K), takes ~60 s of model time and returns ~0.5K; a simple lookup done directly
+  costs ~2K and 11-17 s, so a scout loses there; on a wide question (JoJo per part) it keeps 15-20K out of the main
+  context for about the same GPU time. Locally that context saving is the only gain (no parallelism, same model),
+  and it has four seen failure modes (wrong-topic brief, primed guess x2, lost notice). So: not more aggressive;
+  item 2 above first; remote scouts are the one case with a real time gain.
 - **Hook mechanism for side calls** (user 2026-11-09): the router lives inside skills-harness today. Refactor into a
   generic one: a card declares its event (`on: user-prompt | run-end | tool-result | before-compact ...`), input
   builder, JSON schema and action (`log` = shadow, `hint` = tagged message, later `block`/`ask`), with the mode per
@@ -267,7 +290,9 @@ Your decisions (parked)
     prompt); log kinds are rule ids. New rules in shadow: `cycle`, `repeat`, `same-error` (Gemini CLI / Qwen Code /
     OpenHands signatures), `batch`. pi-death-loop-guard stays the hard block for identical calls.
   - checkpoint reworded for any kind of task (user 2026-11-10): "N turns of reading with nothing written down" ->
-    plan or `.agent/notes/<task>.md`; same trigger (a notes file is a write). Replaces the open question of
+    plan or a notes file under `.agent/tmp/`; same trigger (a notes file is a write). Live: the model wrote its
+    findings to `.agent/tmp/` right after the note (it chose the rules' scratch place over the `.agent/notes/` the first
+    wording named, so the wording now says tmp). Replaces the open question of
     restricting it to runs that already edited.
   - toolcall-harness: a tool call lost at the output limit gets "write the file in parts" instead of "send it
     again" (cause `cut-at-limit`).

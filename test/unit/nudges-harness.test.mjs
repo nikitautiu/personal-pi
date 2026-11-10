@@ -18,7 +18,7 @@ test("6 turns without an edit or write -> one tagged checkpoint note, no exit cu
   const h = await load(["nudges-harness"]);
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
-  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or \`.agent/notes/<task>.md\` (facts with their source, what is ruled out), then continue. ` +
+  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue. ` +
     `If the rest is more reading across files or pages, hand it to a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.deepEqual(h.logsOf("nudges-harness").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
@@ -29,7 +29,7 @@ test("in a spawned child the checkpoint note has no scout pointer (children can'
   const h = await load(["nudges-harness"], { env: { PI_SPAWNED: "1" } });
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `c${t}-`);
-  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or \`.agent/notes/<task>.md\` (facts with their source, what is ruled out), then continue.`);
+  assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue.`);
   delete process.env.PI_SPAWNED;
 });
 
