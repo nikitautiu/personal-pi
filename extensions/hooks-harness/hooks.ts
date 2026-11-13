@@ -297,7 +297,11 @@ export function makeHooks(run: Run): Hook[] {
     { id: "unverified-label", cap: 1,
       end(r) {
         if (skipped || run.noted.has("ungrounded-claim") || run.noted.has("unsourced-answer")) return null;
-        const m = /[^.\n]*\b(from memory|unverified|not verified|could ?n[o']t verify|unconfirmed)\b[^.\n]*/i.exec(r.answer);
+        // not inside code or an identifier (seen 2026-11-13: an answer listing the hook `unverified-label` got the note):
+        // matched on a copy with code blanked out (same length), quoted from the answer itself
+        const m = /[^.\n]*(?<![\w-])(from memory|unverified|not verified|could ?n[o']t verify|unconfirmed)(?![\w-])[^.\n]*/i
+          .exec(r.answer.replace(/```[\s\S]*?```|`[^`\n]*`/g, (c) => c.replace(/[^\n]/g, "_")));
+        if (m) m[0] = r.answer.slice(m.index, m.index + m[0].length);
         return m ? { claim: m[0].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) } : null;
       },
       text: (v) => `you marked this as unverified: "${v.claim}". If you have not searched for it yet, do that now (one search or read) and answer from what you find; if you did and found nothing, keep the label.` },

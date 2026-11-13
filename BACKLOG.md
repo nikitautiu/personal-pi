@@ -46,6 +46,14 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
+- **Pin the upstream provider in a remote session** (seen 2026-11-13): OpenRouter moves requests between upstream
+  providers of the same model (InferenceNet, StepFun), and each has its own prompt cache and price: in 2 short
+  live runs 1 of 3 parent-mode side calls and 1 main request were billed fully uncached (9.9K tokens, $0.003 vs
+  $0.0004 cached). Idea: remember the `provider` of the session's last response and send it as `provider.order`
+  (fallbacks still allowed) on main requests and side calls. Needs the response's provider name (pi does not keep
+  it; a raw-response hook or the generation API) and a look at what it does to availability. Not approved.
+- **recap-harness in remote sessions**: still local only; after 3 idle minutes the remote cache may be gone, so a
+  recap could bill the whole context uncached. Decide with the pinning item.
 - **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
   the newest `~/models/plans/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
   arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
@@ -326,6 +334,13 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Side calls in remote sessions (2026-11-13; the user saw "hooks harness encountered an error" in a `pi-remote`
+  session). Cause: `_lib/side-call.ts` was local only, so every submit hook logged `mode: error` and the grounding
+  judge gave no verdict on DeepSeek/GLM. Now a card runs on the session's own model (user: fine when the session is
+  remote); a card on a remote preset in a local session asks once per session (user). Live in real `pi-remote -p`
+  runs: submit-check and grounding-check answer on DeepSeek, GLM answers the same bodies; `reasoning: minimal`
+  because `none` lost the cached prefix. Same round: `unverified-label` no longer fires on the word inside code or
+  an identifier (it fired on a list of hook names that contained `unverified-label`).
 - Grounded answers, after the post-mortem of the FMA session (2026-11-10, evening). Frame: a claim is observed this
   session, derived from that, recalled or guessed; a hallucination is a claim presented as better sourced than it is
   (catalog family in `docs/improvement-loop.md`). Tested by replaying two prompts ("Who voices the guy in FMA

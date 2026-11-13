@@ -7,19 +7,14 @@
 // - A provider other than remote-* talking to openrouter.ai: logged once per session + a UI notice to the user.
 // - Every remote reply: harness-log kind "call" {provider, model, input, cacheRead, output, cost, fromProvider}
 //   (cost = what OpenRouter billed when pi got it from the response); tools/sessionstats.py sums them.
+//   Side calls of a remote session (_lib/side-call.ts) never pass these hooks: they add the same routing block
+//   themselves (`remoteRouting`, _lib/agents.ts) and log their own cost as `side-call:call`.
 // Second layer: the OpenRouter workspace guardrail (ZDR, model allowlist, budget). Env: REMOTE_DISABLE=1 (alias REMOTE_GUARD_DISABLE).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { LOG, disabled } from "../_lib/harness.ts";
-import { agentModels } from "../_lib/agents.ts";
+import { isOpenRouter, remoteRouting } from "../_lib/agents.ts";
 
-const FLOOR = { zdr: true, data_collection: "deny" };
-const isOpenRouter = (m: any) => String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
-
-export function routing(): Record<string, unknown> {
-  const r: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(agentModels().routing ?? {})) if (!k.startsWith("_")) r[k] = v;
-  return { ...r, ...FLOOR };
-}
+export const routing = (): Record<string, unknown> => remoteRouting();
 
 export default function (pi: ExtensionAPI) {
   if (disabled("REMOTE", "REMOTE_GUARD")) return;

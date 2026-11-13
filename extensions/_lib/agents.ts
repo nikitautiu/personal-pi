@@ -18,6 +18,15 @@ export const AGENTS_DIR = (): string =>
 
 const LIST = new Set(["tools", "disallowedTools", "skills", "modes"]);
 
+/** A model that talks to OpenRouter (any provider name). */
+export const isOpenRouter = (m: any): boolean => String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
+/** The routing block every OpenRouter request carries: models.json "routing" with the ZDR floor always on top. */
+export function remoteRouting(dir = AGENTS_DIR()): Record<string, unknown> {
+  const r: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(agentModels(dir).routing ?? {})) if (!k.startsWith("_")) r[k] = v;
+  return { ...r, zdr: true, data_collection: "deny" };
+}
+
 export function agentModels(dir = AGENTS_DIR()): any {
   try { return JSON.parse(readFileSync(join(dir, "models.json"), "utf8")); } catch { return { limits: { local: 2, remote: 2 }, models: {} }; }
 }

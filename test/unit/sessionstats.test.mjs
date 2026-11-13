@@ -87,7 +87,13 @@ test("skills loaded: model read of SKILL.md, bash cat, user /skill: expansion", 
 test("side calls: per card, tokens and cached tokens", () => {
   const dir = session([user(), log("side-call", "call", { card: "skill-judge", ok: true, ms: 400, prompt: 900, cached: 0, completion: 8 }),
     log("side-call", "call", { card: "skill-judge", ok: false, ms: 200, prompt: 900, cached: 800, completion: 2 }), reply(10, 0, 1)]);
-  assert.match(run(dir), /\| skill-judge \| 2 \| 1 \| 300 \| 1,800 \| 800 \| 10 \|/);
+  assert.match(run(dir), /\| skill-judge \| 2 \| 1 \| 300 \| 1,800 \| 800 \| 10 \| - \|/);
+});
+
+test("side calls of a remote session: how many ran remote and what they cost", () => {
+  const dir = session([user(), log("side-call", "call", { card: "submit-check", ok: true, ms: 500, prompt: 9000, cached: 8900, completion: 20, where: "remote", model: "deepseek/x", cost: 0.0004 }),
+    log("side-call", "call", { card: "submit-check", ok: true, ms: 700, prompt: 9100, cached: 9000, completion: 20, where: "remote", model: "deepseek/x", cost: 0.0006 }), reply(10, 0, 1)]);
+  assert.match(run(dir), /\| submit-check \| 2 \| 2 \| 600 \| 18,100 \| 17,900 \| 40 \| 2 \(\$0\.0010\) \|/);
 });
 
 test("delegation: spawn runs by type (fork:, old key pi = general), reading tokens per run with/without edits; router said -> did", () => {

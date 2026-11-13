@@ -63,7 +63,8 @@ note_chars = collections.Counter()                   # harness-note chars per no
 other_errors = collections.Counter()                 # tool-error:other by first line
 approvals = []                                       # pi-guard one-time/session allows: the command
 precheck = collections.defaultdict(collections.Counter)     # grounding rule -> found / missing, split by what the judge said
-side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion
+side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion, remote
+side_cost = collections.Counter()                           # card -> what OpenRouter billed for its remote calls
 # Old log names count under the current ones. Extensions were renamed/merged to <subject>-harness on 2026-11-09:
 # RENAMED_EXT maps whole extensions; MOVED_LOGS maps single (ext, kind) pairs that moved elsewhere or changed kind.
 RENAMED_EXT = {"bash-cap": "bash-harness", "bash-hints": "bash-harness", "context-guard": "read-harness",
@@ -291,6 +292,7 @@ for d in a.dirs:
                     sc = side_calls[str(dd.get("card"))]
                     sc["calls"] += 1; sc["ok"] += bool(dd.get("ok")); sc["ms"] += int(dd.get("ms") or 0)
                     for fld in ("prompt", "cached", "completion"): sc[fld] += int(dd.get(fld) or 0)
+                    sc["remote"] += dd.get("where") == "remote"; side_cost[str(dd.get("card"))] += float(dd.get("cost") or 0)
                 if dd.get("ext") == "pi-guard" and dd.get("kind") == "decision" and "allow" in str(dd.get("choice", "")).lower():
                     approvals.append(str(dd.get("what", "")))
                 if dd.get("ext") == "hooks-harness" and ("verbatim" in dd or "missing" in dd):   # the verbatim pre-check
@@ -406,9 +408,10 @@ print("| what fired | count | sessions |\n|---|---|---|")
 for k, n in kinds.most_common():
     print(f"| {k} | {n} | {sum(1 for x in per_session if x['fired'][k])} |")
 if side_calls:
-    print("\n## Side calls\n| card | calls | ok | mean ms | prompt | cached | completion |\n|---|---|---|---|---|---|---|")
+    print("\n## Side calls\n| card | calls | ok | mean ms | prompt | cached | completion | remote (cost) |\n|---|---|---|---|---|---|---|---|")
     for card, c in sorted(side_calls.items()):
-        print(f"| {card} | {c['calls']} | {c['ok']} | {c['ms'] // max(c['calls'], 1)} | {c['prompt']:,} | {c['cached']:,} | {c['completion']:,} |")
+        print(f"| {card} | {c['calls']} | {c['ok']} | {c['ms'] // max(c['calls'], 1)} | {c['prompt']:,} | {c['cached']:,} | {c['completion']:,} | "
+              + (f"{c['remote']} (${side_cost[card]:.4f})" if c["remote"] else "-") + " |")
 if skill_loads:
     files = {x["file"] for x in per_session}
     print("\n## Skills loaded\n| skill | how | loads | sessions |\n|---|---|---|---|")

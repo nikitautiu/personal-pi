@@ -1,0 +1,127 @@
+// _lib/side-call.ts, where a call runs: the session's own model (local, or OpenRouter in a pi-remote session); a card
+// that names a remote preset asks once in a local session. Remote bodies: ZDR routing, minimal thinking, response_format.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { Harness, NM, ROOT, tmpdir } from "../harness.mjs";
+const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
+
+const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
+const SC = await jiti.import(path.join(ROOT, "extensions/_lib/side-call.ts"));
+
+const DEEPSEEK = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+const GLM = { provider: "remote-256k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+const registry = (key = "sk-test") => ({
+  find: (p, id) => [DEEPSEEK, GLM].find((m) => m.id === id && (m.provider === p || true)),
+  getApiKeyAndHeaders: async () => (key ? { ok: true, apiKey: key } : { ok: false, error: "no key" }),
+});
+const SCHEMA = { type: "object", properties: { a: { type: "number" } } };
+/** A fetch that records requests and answers from a list of [status, body]. */
+function net(...answers) {
+  const seen = [];
+  const impl = async (url, init) => {
+    seen.push({ url, headers: init.headers, body: JSON.parse(init.body) });
+    const [status, body] = answers[Math.min(seen.length - 1, answers.length - 1)];
+    return { ok: status < 400, status, json: async () => body };
+  };
+  return { seen, impl };
+}
+const OK = [200, { choices: [{ message: { content: '{"a": 1}' } }], usage: { prompt_tokens: 900, completion_tokens: 8, cost: 0.00012, prompt_tokens_details: { cached_tokens: 850 } } }];
+const remember = (h, payload) => { globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload }; };
+const forget = () => {
+  for (const s of ["last-payload", "remote-allowed"]) delete globalThis[Symbol.for(`pi-config.side-call.${s}`)];
+};
+/** A card dir with the real models.json and one extra side card on a remote preset. */
+function withRemoteCard(fn) {
+  const dir = path.join(tmpdir("agents-"), "agents");
+  fs.cpSync(path.join(ROOT, "config/agents"), dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "far-check.md"), "---\nname: far-check\ndescription: x\nmodel: deepseek\nmodes: side\nsystemPrompt: replace\nmaxTokens: 40\n---\nAnswer JSON.");
+  const saved = process.env.PI_AGENTS_DIR; process.env.PI_AGENTS_DIR = dir;
+  return fn().finally(() => { if (saved === undefined) delete process.env.PI_AGENTS_DIR; else process.env.PI_AGENTS_DIR = saved; });
+}
+
+test("toRemote: local-only fields out, ZDR routing on top of a weaker block, minimal thinking with room, schema as response_format", () => {
+  const b = SC.toRemote({ model: "x", max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, json_schema: {}, max_completion_tokens: 9,
+    provider: { zdr: false, order: ["A"] }, messages: [{ role: "user", content: "q" }] }, "deepseek/x", SCHEMA);
+  assert.equal(b.model, "deepseek/x");
+  assert.equal(b.chat_template_kwargs, undefined); assert.equal(b.json_schema, undefined); assert.equal(b.max_completion_tokens, undefined);
+  assert.equal(b.provider.zdr, true); assert.equal(b.provider.data_collection, "deny"); assert.deepEqual(b.provider.order, ["A"]);
+  assert.deepEqual(b.reasoning, { effort: "minimal" }); assert.equal(b.max_tokens, 1120);
+  assert.deepEqual(b.response_format, { type: "json_schema", json_schema: { name: "answer", strict: true, schema: SCHEMA } });
+  assert.equal(SC.toRemote({ max_tokens: 120, messages: [] }, "z-ai/glm").response_format, undefined);
+});
+
+test("remote session: a `model: local` card runs on the session's model, on its prefix, nothing asked; cost logged", async () => {
+  const h = new Harness(); let asked = 0;
+  const parent = { model: DEEPSEEK.id, stream: true, provider: { zdr: true }, reasoning: { effort: "medium" }, tools: [{ t: 1 }],
+    messages: [{ role: "system", content: "S" }, { role: "user", content: "U" }] };
+  remember(h, parent);
+  const n = net(OK);
+  try {
+    const ctx = h.ctx({ model: DEEPSEEK, modelRegistry: registry(), hasUI: true, ui: { confirm: async () => { asked++; return true; } } });
+    const r = await SC.sideCall(h.pi, ctx, "submit-check", "the message", { fetchImpl: n.impl, schema: SCHEMA, widget: true });
+    assert.equal(r.ok, true); assert.deepEqual(r.json, { a: 1 }); assert.equal(asked, 0);
+    const q = n.seen[0];
+    assert.equal(q.url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(q.headers.Authorization, "Bearer sk-test");
+    assert.deepEqual(q.body.messages.slice(0, 2), parent.messages, "the session's prefix");
+    assert.deepEqual(q.body.tools, parent.tools);
+    assert.equal(q.body.model, DEEPSEEK.id); assert.equal(q.body.stream, false);
+    assert.deepEqual(q.body.reasoning, { effort: "minimal" }, "minimal keeps the session's cached prefix; none does not");
+    assert.equal(q.body.provider.zdr, true); assert.equal(q.body.provider.data_collection, "deny");
+    assert.equal(q.body.response_format.type, "json_schema"); assert.equal(q.body.json_schema, undefined);
+    const log = h.logsOf("side-call", "call")[0];
+    assert.equal(log.where, "remote"); assert.equal(log.model, DEEPSEEK.id); assert.equal(log.cost, 0.00012); assert.equal(log.cached, 850);
+  } finally { forget(); }
+});
+
+test("remote session, no key: the call fails with the reason, nothing sent", async () => {
+  const h = new Harness(); const n = net(OK);
+  try {
+    const r = await SC.sideCall(h.pi, h.ctx({ model: DEEPSEEK, modelRegistry: registry("") }), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
+    assert.equal(r.ok, false); assert.match(r.error, /no key for remote-1m/); assert.equal(n.seen.length, 0);
+  } finally { forget(); }
+});
+
+test("local session: local cards stay local (Tabby body, no routing); a session on another provider is refused", async () => {
+  const h = new Harness(); const n = net(OK);
+  try {
+    const r = await SC.sideCall(h.pi, h.ctx(), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true, schema: SCHEMA });
+    assert.equal(r.ok, true);
+    assert.equal(n.seen[0].url, "http://127.0.0.1:1/v1/chat/completions");
+    assert.deepEqual(n.seen[0].body.json_schema, SCHEMA); assert.equal(n.seen[0].body.provider, undefined); assert.equal(n.seen[0].body.reasoning, undefined);
+    assert.equal(h.logsOf("side-call", "call")[0].where, undefined);
+    const o = await SC.sideCall(h.pi, h.ctx({ model: { provider: "anthropic", id: "c", baseUrl: "https://api.anthropic.com" } }), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
+    assert.match(o.error, /unsupported provider \(anthropic\)/); assert.equal(n.seen.length, 1);
+  } finally { forget(); }
+});
+
+test("local session + a card on a remote preset: asked once per session; no = refused, nothing sent; no UI = refused", () => withRemoteCard(async () => {
+  const h = new Harness(); const n = net(OK); const asked = [];
+  try {
+    const ui = { confirm: async (title, text) => { asked.push(text); return false; } };
+    const ctx = h.ctx({ hasUI: true, ui, modelRegistry: registry() });
+    for (let i = 0; i < 2; i++) {
+      const r = await SC.sideCall(h.pi, ctx, "far-check", "q", { fetchImpl: n.impl });
+      assert.equal(r.error, "remote side call not allowed in this local session");
+    }
+    assert.equal(asked.length, 1); assert.match(asked[0], /far-check.*deepseek-v4\.1.*its question/s); assert.equal(n.seen.length, 0);
+    forget();
+    const quiet = await SC.sideCall(h.pi, h.ctx({ modelRegistry: registry() }), "far-check", "q", { fetchImpl: n.impl });
+    assert.equal(quiet.error, "remote side call not allowed in this local session"); assert.equal(n.seen.length, 0);
+  } finally { forget(); }
+}));
+
+test("local session + a card on a remote preset, allowed: goes to OpenRouter with the preset's model, asked once", () => withRemoteCard(async () => {
+  const h = new Harness(); const n = net(OK); let asked = 0;
+  try {
+    const ctx = h.ctx({ hasUI: true, ui: { confirm: async () => { asked++; return true; } }, modelRegistry: registry() });
+    for (let i = 0; i < 2; i++) assert.equal((await SC.sideCall(h.pi, ctx, "far-check", "q", { fetchImpl: n.impl })).ok, true);
+    assert.equal(asked, 1); assert.equal(n.seen.length, 2);
+    assert.equal(n.seen[0].url, "https://openrouter.ai/api/v1/chat/completions");
+    assert.equal(n.seen[0].body.model, DEEPSEEK.id); assert.equal(n.seen[0].body.provider.zdr, true);
+    assert.equal(n.seen[0].body.chat_template_kwargs, undefined);
+    assert.equal(h.logsOf("side-call", "call")[0].where, "remote");
+  } finally { forget(); }
+}));

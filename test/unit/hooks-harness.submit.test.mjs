@@ -221,6 +221,15 @@ test("unverified-label: a label instead of a lookup gets one push to search; not
   assert.equal(r2.continue, false, "the grounding note asked for that label");
 });
 
+test("unverified-label: the word inside code or an identifier is not a label (2026-11-13: a list of hook names)", async () => {
+  const h = await load(["hooks-harness"], modes({ "ungrounded-claim": "off" }));
+  await h.toolResult("read", { path: "config/hooks.json" }, "{}");
+  const listed = "- Live now (mode note): suggest-delegate, checkpoint, unchecked-edit, unverified-label, ungrounded-claim\n- `unverified` is one of the words it looks for\n```\nfrom memory\n```";
+  assert.equal((await settle(h, listed)).continue, false);
+  const r = await settle(h, "The hook `unverified-label` is live; the cap of 3 is unverified.");
+  assert.match(r.note, /you marked this as unverified: "The hook unverified-label is live; the cap of 3 is unverified"/);
+});
+
 test("unsure-reading: a probable typo the call can't resolve is named to the model, without the call's guess; a sure one is only logged", async () => {
   const h = await load(["hooks-harness"]);
   const r = await ask(h, "Who voices Zazu in Kion king?", { reading: { typo: "Kion king", meant: "The Lion Guard", sure: false } });

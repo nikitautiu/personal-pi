@@ -5,7 +5,20 @@
 //                            prewarm sends it) + one user message (card body + input). Only the question and the
 //                            answer are new tokens while the server still holds that prefix.
 // Thinking off (enable_thinking false in chat_template_kwargs; the other kwargs are kept so the rendered prefix
-// stays the same), output capped by the card's maxTokens, reply parsed as JSON. Local providers only for now.
+// stays the same), output capped by the card's maxTokens, reply parsed as JSON.
+// Where a call runs (user 2026-11-13: remote side calls are fine in a remote session; a local session asks first):
+//   card `model: local` / `inherit` -> the session's own model, so the call rides on the session's prefix: the local
+//     server in a local session, the session's OpenRouter model in a remote one (pi-remote). No question asked.
+//   card `model: <remote preset>`   -> that model. In a remote session it just runs; in a local session the user
+//     is asked once per session (the conversation or the question would leave the machine); no UI or "no" = the
+//     call fails with "remote side call not allowed in this local session".
+// Remote requests (`toRemote`): the ZDR routing floor of remote-harness on every body, `reasoning: {effort:
+// "minimal"}` with 1000 tokens of room, the schema as `response_format`, the key from pi's model registry. Minimal,
+// not "none" (live 2026-11-13): "none" renders a different prompt start, so a parent-mode call missed the session's
+// cached prefix on DeepSeek (9.9K tokens billed uncached; with minimal 6.6K of 6.7K were cache reads), and GLM-5.3
+// refuses it ("Reasoning is mandatory"); both answer minimal with 0 reasoning tokens. OpenRouter may still send a
+// call to another upstream provider than the session's last request (cold there): theirs to balance, seen on main
+// requests too. Logged with `where: "remote"`, the model and the cost OpenRouter billed.
 // Every call is logged as `side-call:call` (card, mode, ms, prompt/cached/completion tokens, ok), so it shows up in
 // the session file next to the normal requests (sessionstats counts it).
 // While a call runs, the label ("Judging..." by default) and a preview (e.g. the user's message) show in pi's own
@@ -20,7 +33,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentsByName, type AgentType } from "./agents.ts";
+import { agentModels, agentsByName, isOpenRouter, remoteRouting, type AgentType } from "./agents.ts";
 import { LOG } from "./harness.ts";
 
 const LAST = Symbol.for("pi-config.side-call.last-payload");
@@ -91,44 +104,101 @@ export function buildBody(card: AgentType, input: string, ctx: any, parent: any 
   return body;
 }
 
+/** A side-call body for OpenRouter (exported for tests): local-only fields out, routing floor, minimal thinking. */
+export function toRemote(body: any, model: string, schema?: any): any {
+  const b: any = { ...body, model, provider: { ...(body.provider ?? {}), ...remoteRouting() }, reasoning: { effort: "minimal" } };
+  for (const k of ["chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning_effort"]) delete b[k];
+  b.max_tokens = (b.max_tokens ?? 200) + 1000;
+  if (schema) b.response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema } };
+  return b;
+}
+
+const ALLOWED = Symbol.for("pi-config.side-call.remote-allowed");     // session id -> the user's answer
+const store = <T>(sym: symbol, make: () => T): T => ((globalThis as any)[sym] ??= make());
+
+interface Target { where: "local" | "remote"; base: string; model: string; headers: Record<string, string> }
+
+/** Where this card's call goes from this session (see the header); `error` when it may not run. */
+async function target(ctx: any, card: AgentType, parentMode: boolean): Promise<Target | { error: string }> {
+  const provider = String(ctx?.model?.provider ?? "");
+  const sessionLocal = provider.startsWith("local-");
+  if (!sessionLocal && !isOpenRouter(ctx?.model)) return { error: `session on an unsupported provider (${provider || "none"})` };
+  let model = ctx.model;
+  if (card.location !== "local") {
+    const preset = agentModels().models?.[card.model] ?? {};
+    model = ctx.modelRegistry?.find?.(sessionLocal ? preset.provider : provider, preset.model)
+      ?? ctx.modelRegistry?.find?.(preset.provider, preset.model);
+    if (!model) return { error: `remote preset ${card.model} is not a configured model` };
+    if (sessionLocal) {
+      const asked: Map<string, boolean> = store(ALLOWED, () => new Map());
+      const id = sessionOf(ctx);
+      if (!asked.has(id)) {
+        let yes = false;
+        if (ctx?.hasUI !== false && typeof ctx?.ui?.confirm === "function") {
+          try {
+            yes = await ctx.ui.confirm("Remote side call", `The harness check \`${card.name}\` runs on ${model.id} (OpenRouter, ZDR only). It would send ${
+              parentMode ? "this session's conversation" : "its question (parts of your message or of the answer)"} there. Allow remote side calls for this session?`);
+          } catch {}
+        }
+        asked.set(id, yes);
+      }
+      if (!asked.get(id)) return { error: "remote side call not allowed in this local session" };
+    }
+  }
+  if (model === ctx.model && sessionLocal) {
+    const key = apiKey();
+    return { where: "local", model: String(model.id), base: String(model.baseUrl ?? "http://127.0.0.1:8183/v1").replace(/\/$/, ""),
+      headers: key ? { Authorization: `Bearer ${key}` } : {} };
+  }
+  let auth: any;
+  try { auth = await ctx.modelRegistry?.getApiKeyAndHeaders?.(model); } catch (e: any) { auth = { ok: false, error: String(e?.message ?? e) }; }
+  if (!auth?.ok || !auth.apiKey) return { error: `no key for ${model.provider}: ${auth?.error ?? "none configured"}` };
+  return { where: "remote", model: String(model.id), base: String(auth.baseUrl ?? model.baseUrl ?? "").replace(/\/$/, ""),
+    headers: { ...(auth.headers ?? {}), Authorization: `Bearer ${auth.apiKey}` } };
+}
+
 export interface SideResult {
   ok: boolean; json?: any; text: string; ms: number; error?: string;
-  prompt?: number; cached?: number | null; completion?: number;
+  prompt?: number; cached?: number | null; completion?: number; cost?: number;
 }
 
 export async function sideCall(pi: any, ctx: any, cardName: string, input: string,
   opts: { timeoutMs?: number; fetchImpl?: typeof fetch; label?: string; preview?: string; fallbackLean?: boolean; schema?: any; widget?: boolean } = {}): Promise<SideResult> {
   const t0 = Date.now();
+  let to: Target | undefined;
   const done = (r: Omit<SideResult, "ms">, mode: string): SideResult => {
     const out = { ...r, ms: Date.now() - t0 };
     LOG(pi, "side-call", "call", { card: cardName, mode, ms: out.ms, ok: out.ok, prompt: out.prompt, cached: out.cached,
-      completion: out.completion, ...(out.error ? { error: out.error.slice(0, 200) } : {}) });
+      completion: out.completion, ...(to?.where === "remote" ? { where: "remote", model: to.model, cost: out.cost ?? 0 } : {}),
+      ...(out.error ? { error: out.error.slice(0, 200) } : {}) });
     return out;
   };
   const card = agentsByName().get(cardName);
   if (!card || !card.modes.includes("side")) return done({ ok: false, text: "", error: `no side card ${cardName}` }, "?");
   let mode = card.systemPrompt === "replace" ? "lean" : "parent";
-  if (card.location !== "local") return done({ ok: false, text: "", error: "remote side calls not supported yet" }, mode);
-  if (!String(ctx?.model?.provider ?? "").startsWith("local-")) return done({ ok: false, text: "", error: "session not on a local provider" }, mode);
   const parent = mode === "parent" ? lastPayload(ctx) : undefined;
   if (mode === "parent" && !parent) {
     if (!opts.fallbackLean) return done({ ok: false, text: "", error: "no parent request yet" }, mode);
     mode = "lean";
   }
-  const base = String(ctx.model.baseUrl ?? "http://127.0.0.1:8183/v1").replace(/\/$/, "");
-  const key = apiKey();
+  const t = await target(ctx, card, mode === "parent");
+  if ("error" in t) return done({ ok: false, text: "", error: t.error }, mode);
+  to = t;
+  const plain = buildBody(card, input, ctx, parent, mode === "lean");
   const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview, opts.widget);
   try {
-    const r = await (opts.fetchImpl ?? fetch)(`${base}/chat/completions`, {
+    const r = await (opts.fetchImpl ?? fetch)(`${t.base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
-      headers: { "content-type": "application/json", ...(key ? { Authorization: `Bearer ${key}` } : {}) },
-      body: JSON.stringify({ ...buildBody(card, input, ctx, parent, mode === "lean"), ...(opts.schema ? { json_schema: opts.schema } : {}) }),
+      headers: { "content-type": "application/json", ...t.headers },
+      body: JSON.stringify(t.where === "remote" ? toRemote(plain, t.model, opts.schema)
+        : { ...plain, ...(opts.schema ? { json_schema: opts.schema } : {}) }),
     });
     const j: any = await r.json();
     if (!r.ok) return done({ ok: false, text: "", error: `HTTP ${r.status}: ${JSON.stringify(j).slice(0, 150)}` }, mode);
     const msg = j?.choices?.[0]?.message ?? {};
     const u = j?.usage ?? {};
-    const usage = { prompt: u.prompt_tokens, cached: u.prompt_tokens_details?.cached_tokens ?? null, completion: u.completion_tokens };
+    const usage = { prompt: u.prompt_tokens, cached: u.prompt_tokens_details?.cached_tokens ?? null, completion: u.completion_tokens,
+      ...(typeof u.cost === "number" ? { cost: u.cost } : {}) };
     if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) return done({ ok: false, text: "", error: "tool call instead of an answer", ...usage }, mode);
     const text = String(msg.content ?? "");
     const json = parseJson(text);
