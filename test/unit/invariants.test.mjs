@@ -82,7 +82,7 @@ const SWITCHES = [
   ["agents-harness", ["AGENTS", "SPAWN_GUARD"]], ["remote-harness", ["REMOTE", "REMOTE_GUARD"]],
   ["compaction-harness", ["COMPACTION", "COMPACT_MANAGER"]], ["perf-harness", ["PERF"]],
   ["perf-harness/cache", ["PERF_CACHE", "CACHE", "PREFIX_AUDIT"]], ["perf-harness/turns", ["PERF_TURNS"]],
-  ["memory-harness", ["MEMORY"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
+  ["memory-harness", ["MEMORY"]], ["plate-harness", ["PLATE"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
   ["commands-harness", ["COMMANDS", "CODING"]], ["shell-archive-harness", ["SHELL_ARCHIVE"]],
   ["recap-harness", ["RECAP"]],
 ];

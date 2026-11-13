@@ -16,7 +16,7 @@ const DEFAULT_TIMEOUT = Number(process.env.BASH_DEFAULT_TIMEOUT ?? 300);
 type Card = { id: string; match: (out: string) => RegExpExecArray | boolean | null; text: (m: any) => string };
 export const CARDS: Card[] = [
   { id: "pip-managed", match: (o) => /externally-managed-environment/.test(o),
-    text: () => "pip refused: this Python is managed by the system. Use a venv (python3 -m venv .venv, then .venv/bin/pip install ...), or ask the user." },
+    text: () => "pip refused: this Python is managed by the system. Use uv: `uv venv .venv` then `uv pip install ...` (or `python3 -m venv .venv` if uv is absent), or ask the user." },
   { id: "python3", match: (o) => /\bpython: (command )?not found\b/.test(o),
     text: () => "there is no `python` here: use python3." },
   { id: "port-in-use", match: (o) => /EADDRINUSE|address already in use/i.test(o),

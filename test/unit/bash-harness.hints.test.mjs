@@ -11,7 +11,7 @@ const fail = (out, code = 1) => `${out}\n\nCommand exited with code ${code}`;
 test("fix cards fire on a failed command with their signature (one hint, logged)", async () => {
   const h = await load(["bash-harness/hints"]);
   const cases = [
-    ["pip install requests", fail("error: externally-managed-environment\n\n× This environment is externally managed"), /Use a venv/, "pip-managed"],
+    ["pip install requests", fail("error: externally-managed-environment\n\n× This environment is externally managed"), /Use uv: `uv venv \.venv`/, "pip-managed"],
     ["python x.py", fail("bash: line 1: python: command not found", 127), /use python3/, "python3"],
     ["npm run dev", fail("Error: listen EADDRINUSE: address already in use :::3000"), /port is already in use.*don't kill a process you didn't start/, "port-in-use"],
     ["python3 train.py", fail("loading...\nKilled", 137), /killed \(exit 137, usually out of memory\)/, "killed"],
