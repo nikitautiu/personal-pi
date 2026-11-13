@@ -38,6 +38,7 @@
 //                     recent): look it up before answering (seen: "2019=Beyoncé" from memory, no tool call)
 //   unsure-reading    submit-check sees a probable typo and is not sure what was meant: name the word, don't guess
 //   lookup-skipped    lookup-first was said and the run looked nothing up: one continuation, no judge call
+//   grounding-recheck the answer given after a grounding note is judged again (shadow: for the log)
 //   unverified-label  the answer labels a claim as unverified or from memory: one push to look it up first
 //   brief-check       a judge compares a helper's brief with the user's words and with what is established
 //                     (seen: obelisks briefed as ostriches; a guess briefed as fact and reported back as consensus)
@@ -83,7 +84,8 @@ const SPECIFIC = /\d|[A-Z][a-z]+ [A-Z][a-z]+/;      // a number, or something sh
 // Verbatim pre-check (before the grounding judge): the numbers and names of an answer that appear as plain strings
 // in what the session has seen need no judgement about where they came from; the ones that don't are what the
 // judge should look at first. It cannot tell a right token in a wrong relation (Seth Rogen was on the page, as
-// Pumbaa), so "all found" is not "all supported": config decides whether that skips the judge (judge.precheck).
+// Pumbaa), so "all found" is not "all supported": the judge still runs (sessionstats "Verbatim pre-check" counts
+// what skipping it would save and lose).
 const LEAD = new Set(["The", "A", "An", "In", "On", "At", "For", "From", "This", "That", "These", "It", "Its", "No", "Yes", "But", "And", "Or", "So", "If", "As", "By", "To", "Of", "With", "Not", "Now", "Then", "Here", "There", "Both", "Only", "Also", "Why", "What", "How", "When", "Where", "Who", "Which", "I", "You", "We", "They", "He", "She", "Is", "Are", "Was", "Were", "Use", "Try", "See", "Note", "Check", "Source", "Sources"]);
 const flat = (t: string) => t.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "").replace(/[*_`]/g, "").replace(/[’‘]/g, "'").replace(/\s+/g, " ").toLowerCase();
 /** Numbers and capitalised multi-word names of an answer, in order, each once. URLs and list numbering are left out. */
@@ -305,6 +307,13 @@ export function makeHooks(run: Run): Hook[] {
         return m ? { claim: m[0].replace(/[*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 160) } : null;
       },
       text: (v) => `you marked this as unverified: "${v.claim}". If you have not searched for it yet, do that now (one search or read) and answer from what you find; if you did and found nothing, keep the label.` },
+    // the answer that follows a grounding note of this run, judged again (seen: the correction kept the wrong name
+    // as a "newer dub", or only relabelled it). Shadow = how often that happens, for the log; note = a second push.
+    // Listed before the two hooks it follows: in the pass that sends their note it has not seen that note yet.
+    { id: "grounding-recheck", cap: 1, verify: GROUNDING,
+      end: (r) => ((run.noted.has("ungrounded-claim") || run.noted.has("unsourced-answer")) && SPECIFIC.test(r.answer) ? grounding(r) : null),
+      text: (v) => groundingText(v, "still no tool result in this session supports"),
+    },
     { id: "ungrounded-claim", cap: 1, verify: GROUNDING,
       on(c) { if (SOURCE.has(c.tool) && !c.isError) sources++; return null; },
       end: (r) => (sources > 0 && SPECIFIC.test(r.answer) ? grounding(r) : null),

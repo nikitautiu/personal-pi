@@ -18,15 +18,16 @@
 // (_lib/judge.ts) looks at the hook's evidence: gate = the note goes out only when the call flags it, and its
 // structured answer fills the text; without a verdict (timeout, busy GPU) a gated note is skipped. Calls run only
 // after a mechanical trigger or at a pause, never every turn.
-// config `precheck` (grounding hooks): shadow = the answer's numbers and names are looked up as plain strings in
-// what the session saw; the missing ones are named to the call and logged (`missing: n` / `verbatim: "ok"`), the
-// call runs as before. filter = shadow, plus: a claim the call tags "unsupported" whose own names and numbers were
-// all shown in the session is dropped (logged `dropped: n`; seen: "nothing supports Rowan Atkinson voices Zazu" with
-// the search result naming him), and a flag left with no claims counts as ok. "contradicted" claims always stay.
-// skip = filter, plus: with none missing there is no call (logged as mode "verbatim-ok"). off = no lookup.
-// config `recheck` (run-end hooks with a call): shadow = once a hook's cap is reached, the next answer of that run
-// still goes to the call and the verdict is logged with mode "capped" (`judge: flag | ok | none`); nothing is sent
-// to the model. off = a capped firing is logged without a call.
+// What a hook is made of lives with the hook (hooks.ts), not in the config: its predicate, its text, its cap, the
+// call that verifies it, and any deterministic check of its own. The grounding hooks bring one, the verbatim
+// pre-check: their values carry `missing` (the answer's numbers and names found nowhere in what the session saw;
+// named to the call as its first suspects, logged as `missing: n` / `verbatim: "ok"`) and `shown` (a claim the call
+// tags "unsupported" whose own names and numbers were all shown is dropped, logged `dropped: n`; seen: "nothing
+// supports Rowan Atkinson voices Zazu" with the search result naming him; a flag left with no claims counts as ok;
+// "contradicted" claims always stay). The engine applies both to any hook that returns them.
+// Which calls run follows from the modes alone: a call runs when a hook that names it fired and is in note or
+// shadow (shadow = the verdict is logged, nothing is sent). A hook at its cap is logged without a call. Judging the
+// answer that follows a grounding note is therefore a hook of its own, `grounding-recheck` (shadow).
 // Logged as `hooks-harness:<hook id>` {mode: note | shadow | capped | judged-ok | no-verdict | yielded | quiet, ...};
 // submit hooks also log `said`, and at the run's end `did {hook, said, did}` (what the model then did).
 // No exit cues in the texts ("report now" only where it really means stop).
@@ -57,7 +58,7 @@ function config(): any {
   if (env.SKILL_JUDGE_MODE && OLD[env.SKILL_JUDGE_MODE.toLowerCase()]) hooks["suggest-skill"] = OLD[env.SKILL_JUDGE_MODE.toLowerCase()];
   if (env.ROUTER_DELEGATE_MODE && OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()]) hooks["suggest-delegate"] = OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()];
   for (const kv of (env.HOOKS_MODE ?? "").split(",")) { const [k, v] = kv.split("="); if (k?.trim() && v?.trim()) hooks[k.trim()] = v.trim(); }
-  return { hooks, precheck: String(hooks.precheck ?? cfg.precheck ?? "off"), recheck: String(hooks.recheck ?? cfg.recheck ?? "off") };
+  return { hooks };
 }
 const textOf = (m: any): string =>
   typeof m?.content === "string" ? m.content
@@ -93,17 +94,15 @@ export default function (pi: ExtensionAPI) {
       : hook.after && run.noted.has(hook.after) ? "yielded" : "note";
     const log: Values = { n, ...extra };
     const call = hook.verify ? CALLS[hook.verify.call] : undefined;
-    // verbatim pre-check (hooks that return `missing`): the items of the answer found nowhere in what the session saw
-    // go to the call as its first suspects; with none missing, precheck "skip" settles it without a call
-    const pre = cfg.precheck !== "off" && Array.isArray(values.missing) ? (values.missing as string[]) : null;
+    // a hook's own deterministic check (hooks that return `missing`): the items of the answer found nowhere in what
+    // the session saw go to the call as its first suspects
+    const pre = Array.isArray(values.missing) ? (values.missing as string[]) : null;
     if (pre) log[pre.length ? "missing" : "verbatim"] = pre.length || "ok";
-    if (pre && !pre.length && cfg.precheck === "skip" && how !== "capped") how = how === "shadow" ? "shadow" : "verbatim-ok";
-    // recheck "shadow": the answer given after a capped run-end note is judged too, for the log only (how often is
-    // the correction still wrong?); the answer is already on screen and no note follows
-    else if (call && (how !== "capped" || (atEnd && cfg.recheck === "shadow")) && how !== "yielded" && typeof values.evidence === "string") {
+    // the hook's call: only for a firing that is note or shadow (not at the cap, not yielded to another hook's note)
+    if (call && how !== "capped" && how !== "yielded" && typeof values.evidence === "string") {
       const evidence = pre?.length ? `${values.evidence}\nNot found verbatim in any tool result: ${pre.slice(0, 8).join("; ")}` : values.evidence;
       const v = await judge(pi, ctx, call.card, evidence, { timeoutMs: call.timeoutMs, widget: atEnd, label: call.label, schema: call.schema(run) });
-      if (v && !v.ok && cfg.precheck !== "shadow" && typeof values.shown === "function" && Array.isArray(v.json?.claims)) {
+      if (v && !v.ok && typeof values.shown === "function" && Array.isArray(v.json?.claims)) {
         const keep = v.json.claims.filter((c: any) => c?.kind !== "unsupported" || !(values.shown as (t: string) => boolean)(String(c?.text ?? "")));
         if (keep.length < v.json.claims.length) {
           log.dropped = v.json.claims.length - keep.length;

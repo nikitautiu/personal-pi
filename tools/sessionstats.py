@@ -455,7 +455,7 @@ if precheck:
     for rule, c in sorted(precheck.items()):
         print(f"| {rule} | {c['found'] + c['missing']} | {c['found']} | {c['found:flag']} / {c['found:ok']} / {c['found:skipped']} | "
               f"{c['missing']} | {c['missing:flag']} / {c['missing:ok']} |")
-    print("all found + judge flag = what `precheck: skip` would lose; all found + ok = the judge calls it would save.")
+    print("all found + judge flag = what skipping the judge on an all-found answer would lose; all found + ok = the judge calls it would save.")
 if routes:
     print("\n## Submit hooks: said -> did (what submit-check predicted, and what the run then did)\n| hook | said | did | runs |\n|---|---|---|---|")
     for (hook, said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], x[0][1], -x[1])):

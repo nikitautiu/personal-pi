@@ -329,6 +329,13 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- `config/hooks.json` is modes only again (2026-11-13, user: note and shadow only say what to do with a hook; which
+  calls run follows from them; a deterministic check is part of its hook). The `recheck` switch became the hook
+  `grounding-recheck` (shadow: the answer after a grounding note is judged again for the log; logged under its own
+  id, no longer as `ungrounded-claim` mode `capped` with a verdict). The `precheck` switch is gone: the verbatim
+  check and its filter belong to the two grounding hooks in `hooks.ts`, at the behaviour that was shipped
+  (`filter`); the variants `shadow`, `skip` and `off` are no longer settings. Engine rule: a call runs when a hook
+  that names it fired and is in note or shadow; a hook at its cap is logged without a call.
 - Remote checks run with thinking off (2026-11-13; second "hook harness error" the same day, the user's idea: turn
   thinking off, it will be cached anyway). With `reasoning: minimal` DeepSeek still thought: 150-1000 output tokens
   and 3-16 s a check, and past ~115K of context 7 of 16 checks failed (cap hit before any JSON 4, a tool call

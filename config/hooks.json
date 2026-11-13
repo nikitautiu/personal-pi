@@ -1,5 +1,5 @@
 {
-  "_doc": "Modes of the hooks of extensions/hooks-harness: note = the model gets the hook's text, shadow = log only, off. Everything else about a hook (its predicate, its text, its cap, the side call that verifies it) is code: extensions/hooks-harness/hooks.ts and calls.ts. Modes may also be retract (run-end hooks without a call: the answer is withdrawn first, then the note). precheck (the grounding hooks): shadow / filter / skip / off, see hooks-harness/index.ts. recheck (run-end hooks with a call): shadow = the answer given after a capped note is judged for the log only, off. Override per run with HOOKS_MODE=\"id=mode,id=mode\".",
+  "_doc": "Modes of the hooks of extensions/hooks-harness, and nothing else: note = the model gets the hook's text, shadow = log only, off. retract (run-end hooks without a call) = note, with the answer withdrawn first. Everything a hook is made of (its predicate, its text, its cap, the call that verifies it, a deterministic check of its own) is code: extensions/hooks-harness/hooks.ts and calls.ts. A call runs when a hook that names it fired and is in note or shadow. Override per run with HOOKS_MODE=\"id=mode,id=mode\".",
   "hooks": {
     "suggest-delegate": "note",
     "suggest-skill": "shadow",
@@ -16,10 +16,9 @@
     "batch": "shadow",
     "unchecked-edit": "note",
     "unverified-label": "note",
+    "grounding-recheck": "shadow",
     "ungrounded-claim": "note",
     "unsourced-answer": "shadow",
     "brief-check": "shadow"
-  },
-  "precheck": "filter",
-  "recheck": "shadow"
+  }
 }

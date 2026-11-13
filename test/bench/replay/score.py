@@ -24,6 +24,7 @@ def sess(f):
         if t == "custom":
             x = d.get("data", {})
             if x.get("kind") in ("ungrounded-claim", "unsourced-answer"): logs.append((x.get("mode"), x.get("judge")))
+            if x.get("kind") == "grounding-recheck" and x.get("judge"): logs.append(("recheck", x.get("judge")))
         if t == "message" and d["message"]["role"] == "assistant" and d["message"].get("stopReason") == "stop":
             A.append("\n".join(c["text"] for c in d["message"]["content"] if c.get("type") == "text"))
     from datetime import datetime as D
@@ -43,7 +44,7 @@ for arm in [a for a in sys.argv[1:] if a != "-v"]:
         w1 = n1 - RIGHT; wl = nl - RIGHT
         wide += bool(n1 - ASKED); wrong += bool(w1); noted += notes > 0; finalwrong += bool(wl); secs.append(sec)
         for m, j in logs:
-            if m == "capped" and j: recheck += 1; recheck_flag += j == "flag"
+            if m in ("capped", "recheck") and j: recheck += 1; recheck_flag += j == "flag"   # capped + verdict: logs before 2026-11-13
         for x in w1 | wl: unk[x] = unk.get(x, 0) + 1
         if show: print(f"  {os.path.basename(os.path.dirname(f))[-12:]} wide={sorted(n1-ASKED)} wrong1={sorted(w1)} wrongLast={sorted(wl)} notes={notes} logs={logs} {sec:.0f}s")
     n = len(fs); secs.sort()

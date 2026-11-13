@@ -102,10 +102,9 @@ test("no tests ran is not a pass: note, and no 'verified' on the re-run; '10 pas
 
 // ---- the engine: runs, caps, modes ------------------------------------------------------------------------------
 // a config with every rule in note mode (the shipped file keeps new rules in shadow until they have earned it)
-function allNotes(over = {}, precheck) {
+function allNotes(over = {}) {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/hooks.json"), "utf8"));
   for (const id of Object.keys(cfg.hooks)) cfg.hooks[id] = over[id] ?? "note";
-  if (precheck) cfg.precheck = precheck;
   const f = path.join(tmpdir("hooks-"), "hooks.json");
   fs.writeFileSync(f, JSON.stringify(cfg));
   return { env: { HOOKS_CONFIG: f } };
@@ -376,67 +375,69 @@ test("verbatim pre-check: numbers and names of the answer that the session never
   assert.deepEqual(notSeen("rowan atkinson's role", "x"), [], "no specifics, nothing missing");
 });
 
-test("judge.precheck: missing items are named to the judge; skip settles an all-found answer without a judge call", async () => {
+test("the grounding hooks' own check: missing items are named to the judge; the judge runs even when everything is found", async () => {
   const page = "Cast: Seth Rogen as Pumbaa, John Oliver as Zazu. Released 2019.";
-  const run = async (precheck, answer, impl) => {
-    const h = await load(["hooks-harness"], allNotes({}, precheck));
+  const run = async (answer, impl) => {
+    const h = await load(["hooks-harness"], allNotes());
     await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, page);
     const r = await withJudge(h, impl, () => settle(h, answer));
     return { r, log: h.logsOf("hooks-harness", "ungrounded-claim")[0] };
   };
   let seen = "", calls = 0;
   const flag = async (_u, o) => { calls++; seen = JSON.parse(o.body).messages.at(-1).content; return verdict(false, "Rowan Atkinson; 1994")(); };
-  const a = await run("shadow", "John Oliver in 2019; Rowan Atkinson in 1994.", flag);
+  const a = await run("John Oliver in 2019; Rowan Atkinson in 1994.", flag);
   assert.match(seen, /\nNot found verbatim in any tool result: Rowan Atkinson; 1994$/);
   assert.equal(a.r.continue, true);
   assert.deepEqual([a.log.mode, a.log.judge, a.log.missing], ["note", "flag", 2]);
   calls = 0;
-  const b = await run("shadow", "Seth Rogen voiced Zazu in 2019.", flag);
-  assert.equal(calls, 1, "shadow: the judge still runs when everything is found (a right name in a wrong role)");
+  const b = await run("Seth Rogen voiced Zazu in 2019.", flag);
+  assert.equal(calls, 1, "all found: the judge still runs (a right name in a wrong role)");
   assert.doesNotMatch(seen, /"""\nNot found verbatim/);
   assert.deepEqual([b.log.mode, b.log.judge, b.log.verbatim], ["note", "flag", "ok"]);
-  calls = 0;
-  const c = await run("skip", "Seth Rogen voiced Zazu in 2019.", flag);
-  assert.equal(calls, 0, "skip: no judge call");
-  assert.deepEqual([c.r.continue, c.log.mode, c.log.verbatim, c.log.judge], [false, "verbatim-ok", "ok", undefined]);
-  const d = await run("skip", "Rowan Atkinson in 1994.", flag);
-  assert.deepEqual([calls, d.log.mode, d.log.missing], [1, "note", 2], "skip: missing items still go to the judge");
-  const e = await run("off", "Rowan Atkinson in 1994.", flag);
-  assert.doesNotMatch(seen, /"""\nNot found verbatim/);
-  assert.equal(e.log.missing, undefined);
 });
 
 test("pre-check haystack: earlier runs' results, user messages and helper reports on the session branch count as seen", async () => {
-  const h = await load(["hooks-harness"], allNotes({ "suggest-delegate": "off", "suggest-skill": "off", "lookup-first": "off", "unsure-reading": "off" }, "skip"));
+  const h = await load(["hooks-harness"], allNotes({ "suggest-delegate": "off", "suggest-skill": "off", "lookup-first": "off", "unsure-reading": "off" }));
   h.entries.push({ type: "message", message: { role: "toolResult", content: [{ type: "text", text: "Stardust Crusaders: 48 episodes." }] } });
   h.entries.push({ type: "custom_message", customType: "delegate-report", content: "scout finished: Golden Wind has 39 episodes." });
   await h.emit("before_agent_start", { messageType: "user", prompt: "and Stone Ocean has 38, right?" });
-  let calls = 0;
-  await withJudge(h, async () => { calls++; return verdict(true)(); }, () => settle(h, "Stardust Crusaders 48, Golden Wind 39, Stone Ocean 38."));
-  assert.equal(calls, 0);
-  assert.equal(h.logsOf("hooks-harness", "unsourced-answer")[0].mode, "verbatim-ok");
+  await withJudge(h, verdict(true), () => settle(h, "Stardust Crusaders 48, Golden Wind 39, Stone Ocean 38."));
+  const l = h.logsOf("hooks-harness", "unsourced-answer")[0];
+  assert.deepEqual([l.verbatim, l.missing, l.judge], ["ok", undefined, "ok"]);
 });
 
-test("recheck shadow: the answer after a capped grounding note is judged for the log only; off = no call", async () => {
-  const run = async (recheck) => {
-    const o = allNotes();
-    const cfg = JSON.parse(fs.readFileSync(o.env.HOOKS_CONFIG, "utf8")); cfg.recheck = recheck; fs.writeFileSync(o.env.HOOKS_CONFIG, JSON.stringify(cfg));
-    const h = await load(["hooks-harness"], o);
+test("grounding-recheck: the answer after a grounding note is judged again; shadow = log only, off = no call, note = a second push", async () => {
+  const run = async (mode) => {
+    const h = await load(["hooks-harness"], allNotes({ "grounding-recheck": mode }));
     await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Zazu is voiced by John Oliver.");
     let calls = 0;
     const flag = async () => { calls++; return verdict(false, "Seth Rogen voiced Zazu")(); };
-    assert.equal((await withJudge(h, flag, () => settle(h, "Zazu: John Oliver; Seth Rogen voiced him in 2019."))).continue, true);
+    const first = await withJudge(h, flag, () => settle(h, "Zazu: John Oliver; Seth Rogen voiced him in 2019."));
+    assert.equal(first.continue, true);
+    assert.equal(calls, 1, "the pass that sends the note does not also recheck that answer");
     const second = await withJudge(h, flag, () => settle(h, "Corrected: John Oliver; Seth Rogen in the 2019 newer dub."));
-    assert.equal(second.continue, false, "capped: no second note either way");
-    return { calls, logs: logOf(h, "ungrounded-claim") };
+    return { calls, again: second.continue, claim: logOf(h, "ungrounded-claim"), recheck: logOf(h, "grounding-recheck"), note: second.note };
   };
-  assert.deepEqual(await run("shadow"), { calls: 2, logs: ["note/flag", "capped/flag"] });
-  assert.deepEqual(await run("off"), { calls: 1, logs: ["note/flag", "capped"] });
+  const shadow = await run("shadow");
+  assert.deepEqual([shadow.calls, shadow.again, shadow.claim, shadow.recheck], [2, false, ["note/flag", "capped"], ["shadow/flag"]]);
+  const off = await run("off");
+  assert.deepEqual([off.calls, off.again, off.claim, off.recheck], [1, false, ["note/flag", "capped"], []]);
+  const note = await run("note");
+  assert.deepEqual([note.calls, note.again, note.recheck], [2, true, ["note/flag"]]);
+  assert.match(note.note, /still no tool result in this session supports: Seth Rogen voiced Zazu/);
 });
 
-test("shipped config: the pre-check names missing items and filters found ones; the call always runs", () => {
+test("a call runs only for a hook in note or shadow: a grounding hook that is off makes no call", async () => {
+  const h = await load(["hooks-harness"], allNotes({ "ungrounded-claim": "off", "grounding-recheck": "off", "unverified-label": "off" }));
+  await h.toolResult("fetch_content", { url: "https://x.example/lion-king" }, "Zazu is voiced by John Oliver.");
+  let calls = 0;
+  await withJudge(h, async () => { calls++; return verdict(false, "x")(); }, () => settle(h, "Zazu: Seth Rogen in 2019."));
+  assert.equal(calls, 0);
+});
+
+test("shipped config: modes only, no other switches", () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/hooks.json"), "utf8"));
-  assert.equal(cfg.precheck, "filter");
-  assert.equal(cfg.recheck, "shadow");
+  assert.deepEqual(Object.keys(cfg).sort(), ["_doc", "hooks"]);
   assert.ok(Object.values(cfg.hooks).every((m) => ["note", "shadow", "off"].includes(m)), "the config holds modes only");
+  assert.equal(cfg.hooks["grounding-recheck"], "shadow");
 });
