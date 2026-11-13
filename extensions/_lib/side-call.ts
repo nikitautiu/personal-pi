@@ -12,15 +12,17 @@
 //   card `model: <remote preset>`   -> that model. In a remote session it just runs; in a local session the user
 //     is asked once per session (the conversation or the question would leave the machine); no UI or "no" = the
 //     call fails with "remote side call not allowed in this local session".
-// Remote requests (`toRemote`): the ZDR routing floor of remote-harness on every body, `reasoning: {effort:
-// "minimal"}` with 1000 tokens of room, the schema as `response_format`, the key from pi's model registry. Minimal,
-// not "none" (live 2026-11-13): "none" renders a different prompt start, so a parent-mode call missed the session's
-// cached prefix on DeepSeek (9.9K tokens billed uncached; with minimal 6.6K of 6.7K were cache reads), and GLM-5.3
-// refuses it ("Reasoning is mandatory"); both answer minimal with 0 reasoning tokens. OpenRouter may still send a
-// call to another upstream provider than the session's last request (cold there): theirs to balance, seen on main
-// requests too. Logged with `where: "remote"`, the model and the cost OpenRouter billed.
-// Every call is logged as `side-call:call` (card, mode, ms, prompt/cached/completion tokens, ok), so it shows up in
-// the session file next to the normal requests (sessionstats counts it).
+// Remote requests (`toRemote`): the ZDR routing floor of remote-harness on every body, thinking off
+// (`reasoning: {effort: "none"}`), the schema as `response_format`, the key from pi's model registry.
+// Thinking off renders a different prompt start than the session's own requests, so the checks keep a prompt cache
+// of their own at the provider: the first check of a session (and the first after a pause or a summary) is billed
+// in full, each later one only for what the conversation gained since the previous check (live 2026-11-13, DeepSeek
+// on DeepInfra, a session growing 1.4K a turn: 6.8K of 8.3K, 8.2K of 9.7K, 9.5K of 11K cached; 0.8-2 s, 0 reasoning
+// tokens). "minimal" kept the session's cache but still thought: 150-1000 tokens and 3-16 s a check in a real
+// session, and from ~115K of context 7 of 16 checks failed (the 1160-token cap hit before any JSON, or a tool call).
+// A model that refuses thinking off (GLM-5.3: 400 "Reasoning is mandatory") is retried once with "minimal" and 1000
+// tokens of room, remembered per model. `tool_choice: none` is not used: the provider then drops the tool list from
+// the prompt and the whole conversation after it is uncached. Logged with `where: "remote"`, the model and the cost.
 // While a call runs, the label ("Judging..." by default) and a preview (e.g. the user's message) show in pi's own
 // working indicator (where "Working/thinking" shows): pi counts the run as active from before_agent_start on, so
 // setWorkingVisible(true) draws it early; the default message is restored after. Without it the screen showed
@@ -104,16 +106,17 @@ export function buildBody(card: AgentType, input: string, ctx: any, parent: any 
   return body;
 }
 
-/** A side-call body for OpenRouter (exported for tests): local-only fields out, routing floor, minimal thinking. */
-export function toRemote(body: any, model: string, schema?: any): any {
-  const b: any = { ...body, model, provider: withRouting(body.provider), reasoning: { effort: "minimal" } };
+/** A side-call body for OpenRouter (exported for tests): local-only fields out, routing floor, thinking off (or minimal). */
+export function toRemote(body: any, model: string, schema?: any, effort: "none" | "minimal" = "none"): any {
+  const b: any = { ...body, model, provider: withRouting(body.provider), reasoning: { effort } };
   for (const k of ["chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning_effort"]) delete b[k];
-  b.max_tokens = (b.max_tokens ?? 200) + 1000;
+  if (effort !== "none") b.max_tokens = (b.max_tokens ?? 200) + 1000;
   if (schema) b.response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema } };
   return b;
 }
 
 const ALLOWED = Symbol.for("pi-config.side-call.remote-allowed");     // session id -> the user's answer
+const MINIMAL = Symbol.for("pi-config.side-call.reasoning-mandatory"); // model ids that refuse effort "none"
 const store = <T>(sym: symbol, make: () => T): T => ((globalThis as any)[sym] ??= make());
 
 interface Target { where: "local" | "remote"; base: string; model: string; headers: Record<string, string> }
@@ -187,13 +190,20 @@ export async function sideCall(pi: any, ctx: any, cardName: string, input: strin
   const plain = buildBody(card, input, ctx, parent, mode === "lean");
   const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview, opts.widget);
   try {
-    const r = await (opts.fetchImpl ?? fetch)(`${t.base}/chat/completions`, {
+    const mandatory: Set<string> = store(MINIMAL, () => new Set());
+    const send = (effort: "none" | "minimal") => (opts.fetchImpl ?? fetch)(`${t.base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
       headers: { "content-type": "application/json", ...t.headers },
-      body: JSON.stringify(t.where === "remote" ? toRemote(plain, t.model, opts.schema)
+      body: JSON.stringify(t.where === "remote" ? toRemote(plain, t.model, opts.schema, effort)
         : { ...plain, ...(opts.schema ? { json_schema: opts.schema } : {}) }),
     });
-    const j: any = await r.json();
+    let r = await send(mandatory.has(t.model) ? "minimal" : "none");
+    let j: any = await r.json();
+    if (t.where === "remote" && r.status === 400 && !mandatory.has(t.model) && /reasoning/i.test(JSON.stringify(j))) {
+      mandatory.add(t.model);
+      r = await send("minimal");
+      j = await r.json();
+    }
     if (!r.ok) return done({ ok: false, text: "", error: `HTTP ${r.status}: ${JSON.stringify(j).slice(0, 150)}` }, mode);
     const msg = j?.choices?.[0]?.message ?? {};
     const u = j?.usage ?? {};

@@ -1,5 +1,5 @@
 // _lib/side-call.ts, where a call runs: the session's own model (local, or OpenRouter in a pi-remote session); a card
-// that names a remote preset asks once in a local session. Remote bodies: ZDR routing, minimal thinking, response_format.
+// that names a remote preset asks once in a local session. Remote bodies: ZDR routing, thinking off, response_format.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -30,7 +30,7 @@ function net(...answers) {
 const OK = [200, { choices: [{ message: { content: '{"a": 1}' } }], usage: { prompt_tokens: 900, completion_tokens: 8, cost: 0.00012, prompt_tokens_details: { cached_tokens: 850 } } }];
 const remember = (h, payload) => { globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload }; };
 const forget = () => {
-  for (const s of ["last-payload", "remote-allowed"]) delete globalThis[Symbol.for(`pi-config.side-call.${s}`)];
+  for (const s of ["last-payload", "remote-allowed", "reasoning-mandatory"]) delete globalThis[Symbol.for(`pi-config.side-call.${s}`)];
 };
 /** A card dir with the real models.json and one extra side card on a remote preset. */
 function withRemoteCard(fn) {
@@ -41,15 +41,16 @@ function withRemoteCard(fn) {
   return fn().finally(() => { if (saved === undefined) delete process.env.PI_AGENTS_DIR; else process.env.PI_AGENTS_DIR = saved; });
 }
 
-test("toRemote: local-only fields out, ZDR routing on top of a weaker block, minimal thinking with room, schema as response_format", () => {
+test("toRemote: local-only fields out, ZDR routing on top of a weaker block, thinking off, schema as response_format", () => {
   const b = SC.toRemote({ model: "x", max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, json_schema: {}, max_completion_tokens: 9,
     provider: { zdr: false, order: ["A"] }, messages: [{ role: "user", content: "q" }] }, "deepseek/x", SCHEMA);
   assert.equal(b.model, "deepseek/x");
   assert.equal(b.chat_template_kwargs, undefined); assert.equal(b.json_schema, undefined); assert.equal(b.max_completion_tokens, undefined);
   assert.equal(b.provider.zdr, true); assert.equal(b.provider.data_collection, "deny"); assert.deepEqual(b.provider.order, ["A"]);
-  assert.deepEqual(b.reasoning, { effort: "minimal" }); assert.equal(b.max_tokens, 1120);
+  assert.deepEqual(b.reasoning, { effort: "none" }); assert.equal(b.max_tokens, 120);
   assert.deepEqual(b.response_format, { type: "json_schema", json_schema: { name: "answer", strict: true, schema: SCHEMA } });
-  assert.equal(SC.toRemote({ max_tokens: 120, messages: [] }, "z-ai/glm").response_format, undefined);
+  const m = SC.toRemote({ max_tokens: 120, messages: [] }, "z-ai/glm", undefined, "minimal");
+  assert.deepEqual(m.reasoning, { effort: "minimal" }); assert.equal(m.max_tokens, 1120); assert.equal(m.response_format, undefined);
 });
 
 test("remote session: a `model: local` card runs on the session's model, on its prefix, nothing asked; cost logged", async () => {
@@ -68,7 +69,8 @@ test("remote session: a `model: local` card runs on the session's model, on its 
     assert.deepEqual(q.body.messages.slice(0, 2), parent.messages, "the session's prefix");
     assert.deepEqual(q.body.tools, parent.tools);
     assert.equal(q.body.model, DEEPSEEK.id); assert.equal(q.body.stream, false);
-    assert.deepEqual(q.body.reasoning, { effort: "minimal" }, "minimal keeps the session's cached prefix; none does not");
+    assert.deepEqual(q.body.reasoning, { effort: "none" }, "thinking off: the checks keep their own prompt cache");
+    assert.equal(q.body.tool_choice, undefined, "tool_choice none would drop the tool list and the cache behind it");
     assert.equal(q.body.provider.zdr, true); assert.equal(q.body.provider.data_collection, "deny");
     assert.equal(q.body.response_format.type, "json_schema"); assert.equal(q.body.json_schema, undefined);
     const log = h.logsOf("side-call", "call")[0];
@@ -81,6 +83,20 @@ test("remote session, no key: the call fails with the reason, nothing sent", asy
   try {
     const r = await SC.sideCall(h.pi, h.ctx({ model: DEEPSEEK, modelRegistry: registry("") }), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
     assert.equal(r.ok, false); assert.match(r.error, /no key for remote-1m/); assert.equal(n.seen.length, 0);
+  } finally { forget(); }
+});
+
+test("a model that refuses thinking off (GLM: 400 'Reasoning is mandatory') is retried once with minimal, remembered after", async () => {
+  const h = new Harness();
+  const n = net([400, { error: { message: "Reasoning is mandatory for this endpoint and cannot be disabled." } }], OK);
+  try {
+    const ctx = h.ctx({ model: GLM, modelRegistry: registry() });
+    const r = await SC.sideCall(h.pi, ctx, "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
+    assert.equal(r.ok, true);
+    assert.deepEqual(n.seen.map((q) => q.body.reasoning.effort), ["none", "minimal"]);
+    assert.equal(n.seen[1].body.max_tokens, n.seen[0].body.max_tokens + 1000);
+    await SC.sideCall(h.pi, ctx, "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
+    assert.equal(n.seen.length, 3); assert.equal(n.seen[2].body.reasoning.effort, "minimal");
   } finally { forget(); }
 });
 

@@ -49,10 +49,6 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - **recap-harness in remote sessions**: still local only; after 3 idle minutes the remote cache may be gone, so a
   recap could bill the whole context uncached. The upstream pin (done 2026-11-13) does not change how long a
   provider keeps its cache.
-- **submit-check is slow on the pinned provider?** (seen 2026-11-13, 4 runs): the lean submit call took 3.7-9.7 s on
-  DeepInfra, against 1.3-4.2 s in the 3 unpinned runs before; the parent-mode grounding call 0.8-3.2 s. Too few
-  runs to tell provider from noise. Trigger: `sessionstats` "Side calls" mean ms for submit-check above ~3 s over a
-  week of remote sessions -> try InferenceNet first in `routing.order`, or a parent-mode submit call.
 - **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
   the newest `~/models/plans/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
   arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
@@ -333,6 +329,15 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Remote checks run with thinking off (2026-11-13; second "hook harness error" the same day, the user's idea: turn
+  thinking off, it will be cached anyway). With `reasoning: minimal` DeepSeek still thought: 150-1000 output tokens
+  and 3-16 s a check, and past ~115K of context 7 of 16 checks failed (cap hit before any JSON 4, a tool call
+  instead of an answer 3). Thinking off has a different prompt start, so the checks keep their own cache: only the
+  first check of a session is billed in full, later ones for what was added since (simulated growing session and 2
+  real `pi-remote -p` runs: submit-check 0.7 s, grounding-check 1.0-1.3 s, 11-46 output tokens, $0.00008 cached,
+  $0.001 for the first on 10K). GLM refuses thinking off and falls back to minimal. Not yet seen: whether the
+  tool-call replies stop at 120K+ of context. Trigger to look again: `side-call` errors "tool call instead of an
+  answer" in a remote session after this date.
 - Upstream provider pinned in remote sessions (2026-11-13; user: no preference among providers, price best, a
   static order so the cache is not invalidated). `routing.order` in `config/agents/models.json` = DeepInfra,
   InferenceNet, Novita, Morph: DeepSeek lands on DeepInfra, GLM on Novita (the others don't serve it at fp8+ and are
