@@ -718,6 +718,12 @@
             "fp16",
             "fp32"
           ],
+          "order": [
+            "DeepInfra",
+            "InferenceNet",
+            "Novita",
+            "Morph"
+          ],
           "allow_fallbacks": true
         }
       },
@@ -772,6 +778,12 @@
             "bf16",
             "fp16",
             "fp32"
+          ],
+          "order": [
+            "DeepInfra",
+            "InferenceNet",
+            "Novita",
+            "Morph"
           ],
           "allow_fallbacks": true
         }

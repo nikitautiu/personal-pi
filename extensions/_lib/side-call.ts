@@ -33,7 +33,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { agentModels, agentsByName, isOpenRouter, remoteRouting, type AgentType } from "./agents.ts";
+import { agentModels, agentsByName, isOpenRouter, withRouting, type AgentType } from "./agents.ts";
 import { LOG } from "./harness.ts";
 
 const LAST = Symbol.for("pi-config.side-call.last-payload");
@@ -106,7 +106,7 @@ export function buildBody(card: AgentType, input: string, ctx: any, parent: any 
 
 /** A side-call body for OpenRouter (exported for tests): local-only fields out, routing floor, minimal thinking. */
 export function toRemote(body: any, model: string, schema?: any): any {
-  const b: any = { ...body, model, provider: { ...(body.provider ?? {}), ...remoteRouting() }, reasoning: { effort: "minimal" } };
+  const b: any = { ...body, model, provider: withRouting(body.provider), reasoning: { effort: "minimal" } };
   for (const k of ["chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning_effort"]) delete b[k];
   b.max_tokens = (b.max_tokens ?? 200) + 1000;
   if (schema) b.response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema } };

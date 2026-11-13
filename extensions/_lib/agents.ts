@@ -26,6 +26,12 @@ export function remoteRouting(dir = AGENTS_DIR()): Record<string, unknown> {
   for (const [k, v] of Object.entries(agentModels(dir).routing ?? {})) if (!k.startsWith("_")) r[k] = v;
   return { ...r, zdr: true, data_collection: "deny" };
 }
+/** A request's own routing block under ours: our block wins, except `order` (the upstream pin is a default: a request
+ *  that names its own providers keeps them). */
+export function withRouting(own: any, dir = AGENTS_DIR()): Record<string, unknown> {
+  const ours = remoteRouting(dir);
+  return { ...(own ?? {}), ...ours, ...(Array.isArray(own?.order) && own.order.length ? { order: own.order } : {}) };
+}
 
 export function agentModels(dir = AGENTS_DIR()): any {
   try { return JSON.parse(readFileSync(join(dir, "models.json"), "utf8")); } catch { return { limits: { local: 2, remote: 2 }, models: {} }; }

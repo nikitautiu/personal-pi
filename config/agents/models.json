@@ -23,6 +23,13 @@
       "fp16",
       "fp32"
     ],
+    "order": [
+      "DeepInfra",
+      "InferenceNet",
+      "Novita",
+      "Morph"
+    ],
+    "_order": "Upstream providers in this order, so a session stays on one provider and keeps its prompt cache (unpinned, OpenRouter moved between InferenceNet and StepFun and billed some requests fully uncached). One list for every model; a provider that does not serve the model at these quantizations is skipped: DeepSeek -> DeepInfra, then InferenceNet; GLM -> Novita, then Morph. Picked 2026-11-13 by price with a warm cache (https://openrouter.ai/api/v1/models/<id>/endpoints lists providers and prices). allow_fallbacks stays true: any other ZDR provider if all of these are down.",
     "allow_fallbacks": true
   },
   "models": {

@@ -16,6 +16,14 @@ test("openrouter-bound requests always carry ZDR routing, overriding a weaker bl
   assert.equal(h.logsOf("remote-harness", "foreign-provider").length, 0);
 });
 
+test("a request without its own order gets the pinned upstream providers (one provider per session = its prompt cache kept)", async () => {
+  const h = await load(["remote-harness"]);
+  const out = await h.payload(P({ provider: { zdr: true } }), h.ctx({ model: OR }));
+  assert.deepEqual(out.provider.order, ["DeepInfra", "InferenceNet", "Novita", "Morph"]);
+  assert.equal(out.provider.allow_fallbacks, true, "another ZDR provider if all of them are down");
+  assert.equal(out.provider._order, undefined, "the note in models.json is not sent");
+});
+
 test("local requests are untouched", async () => {
   const h = await load(["remote-harness"]);
   const out = await h.payload(P());

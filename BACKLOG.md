@@ -46,14 +46,13 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
       The benchmark never triggered the first three (its tasks are too easy), so real sessions decide: per rule,
       >= 3 `nudges-harness:<rule>` shadow firings you agree with -> `mode: note`; a rule that misfires -> `off`.
 ## Ideas to pick up (designed, not approved)
-- **Pin the upstream provider in a remote session** (seen 2026-11-13): OpenRouter moves requests between upstream
-  providers of the same model (InferenceNet, StepFun), and each has its own prompt cache and price: in 2 short
-  live runs 1 of 3 parent-mode side calls and 1 main request were billed fully uncached (9.9K tokens, $0.003 vs
-  $0.0004 cached). Idea: remember the `provider` of the session's last response and send it as `provider.order`
-  (fallbacks still allowed) on main requests and side calls. Needs the response's provider name (pi does not keep
-  it; a raw-response hook or the generation API) and a look at what it does to availability. Not approved.
 - **recap-harness in remote sessions**: still local only; after 3 idle minutes the remote cache may be gone, so a
-  recap could bill the whole context uncached. Decide with the pinning item.
+  recap could bill the whole context uncached. The upstream pin (done 2026-11-13) does not change how long a
+  provider keeps its cache.
+- **submit-check is slow on the pinned provider?** (seen 2026-11-13, 4 runs): the lean submit call took 3.7-9.7 s on
+  DeepInfra, against 1.3-4.2 s in the 3 unpinned runs before; the parent-mode grounding call 0.8-3.2 s. Too few
+  runs to tell provider from noise. Trigger: `sessionstats` "Side calls" mean ms for submit-check above ~3 s over a
+  week of remote sessions -> try InferenceNet first in `routing.order`, or a parent-mode submit call.
 - **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
   the newest `~/models/plans/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
   arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
@@ -334,6 +333,14 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Upstream provider pinned in remote sessions (2026-11-13; user: no preference among providers, price best, a
+  static order so the cache is not invalidated). `routing.order` in `config/agents/models.json` = DeepInfra,
+  InferenceNet, Novita, Morph: DeepSeek lands on DeepInfra, GLM on Novita (the others don't serve it at fp8+ and are
+  skipped), fallbacks stay allowed. Chosen from OpenRouter's endpoint list by price with a warm cache; each
+  candidate passed ZDR and cached when tried alone. Before: OpenRouter moved between InferenceNet and StepFun and
+  billed 1 of 3 main follow-up requests and 2 of 3 parent-mode side calls uncached. After, 4 real `pi-remote -p`
+  runs: 8 of 8 follow-up requests and 4 of 4 grounding calls were cache reads (a 9.8K-token grounding call
+  $0.00008-0.0001, was $0.0004-0.003). A request that names its own `order` keeps it.
 - Side calls in remote sessions (2026-11-13; the user saw "hooks harness encountered an error" in a `pi-remote`
   session). Cause: `_lib/side-call.ts` was local only, so every submit hook logged `mode: error` and the grounding
   judge gave no verdict on DeepSeek/GLM. Now a card runs on the session's own model (user: fine when the session is
