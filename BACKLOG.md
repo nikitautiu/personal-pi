@@ -329,6 +329,11 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Spawn cap 3 per location and the cap is a question, not a wall (2026-11-13, user: "make the cap an accept/reject action"):
+  `limits.local` and `limits.remote` went 2 -> 3, and above the limit a UI session gets one `confirm` per call ("3 local
+  helpers are already running (max 3). Start \"worker\" anyway?"): yes starts it and logs `max-approved`, no or a
+  dismissed dialog keeps the old `max-blocked` note. A run without a UI (`pi -p`, the delegate child lane) never asks and
+  stays blocked: nobody is there to answer. Text in `spawn.max_ask` (`config/agents/models.json`).
 - `config/hooks.json` is modes only again (2026-11-13, user: note and shadow only say what to do with a hook; which
   calls run follows from them; a deterministic check is part of its hook). The `recheck` switch became the hook
   `grounding-recheck` (shadow: the answer after a grounding note is judged again for the log; logged under its own

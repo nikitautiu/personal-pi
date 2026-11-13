@@ -64,9 +64,9 @@ export default function (pi: ExtensionAPI) {
     (LOG(pi, "agents-harness", kind, data), { block: true, reason: `${HT(ctx)} ${text}` });
 
   /** May this type be started this way now? The card's modes and isolation, the fork and full-model notes (once per
-   *  session, the repeat passes) and the per-location limits. Used for interactive_shell spawns and by delegate's
-   *  own child lane (no UI). */
-  function checkSpawn(ctx: any, name: string, forkMode: boolean, worktree: boolean, isSpawnCall = true): Block | undefined {
+   *  session, the repeat passes) and the per-location limits (over the limit a UI session asks once per call). Used
+   *  for interactive_shell spawns and by delegate's own child lane (no UI: the limit blocks). */
+  async function checkSpawn(ctx: any, name: string, forkMode: boolean, worktree: boolean, isSpawnCall = true): Promise<Block | undefined> {
     const block = blocker(ctx);
     if (spawned) return block("child-spawn-blocked", {}, "you are a spawned helper: don't spawn agents. Do it yourself, or say in your report what needs another agent.");
     const cfg = agentModels();
@@ -99,9 +99,17 @@ export default function (pi: ExtensionAPI) {
       return block("nudge", { agent: name }, fill(T.nudge, v));
     }
 
-    const max = Number(cfg.limits?.[location] ?? 2);
+    const max = Number(cfg.limits?.[location] ?? 3);
     const n = liveChildren(location, unlinkSync);
-    if (n >= max) return block("max-blocked", { running: n, location }, fill(T.max, { n, location, max }));
+    if (n < max) return;
+    // over the cap is the user's call, not a hard stop: ask (one question per call), stay blocked when they say no
+    let yes = false;
+    if (ctx?.hasUI !== false && typeof ctx?.ui?.confirm === "function") {
+      try { yes = await ctx.ui.confirm("Spawn over the limit", fill(T.max_ask ?? `{n} {location} helpers are already running (max {max}). Start "{name}" anyway?`,
+        { ...v, n, location, max })); } catch {}
+    }
+    if (!yes) return block("max-blocked", { running: n, location }, fill(T.max, { n, location, max }));
+    LOG(pi, "agents-harness", "max-approved", { running: n, location, agent: name });
   }
 
   delegate(pi, { spawned, forked, checkSpawn });

@@ -43,7 +43,7 @@ export function clip(report: string): { text: string; lines: number; cut: boolea
   return { text, lines: all.length, cut: text.length < report.trim().length };
 }
 
-interface Opts { spawned: boolean; forked: boolean; checkSpawn: (ctx: any, name: string, fork: boolean, worktree: boolean, isSpawnCall?: boolean) => { block: true; reason: string } | undefined }
+interface Opts { spawned: boolean; forked: boolean; checkSpawn: (ctx: any, name: string, fork: boolean, worktree: boolean, isSpawnCall?: boolean) => Promise<{ block: true; reason: string } | undefined> }
 
 export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts) {
   if (disabled("DELEGATE")) return;
@@ -123,7 +123,7 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
       }
       // no UI: check what the interactive_shell guards would have checked, then run it here and wait
       if (spawnable(agentsByName()).get(agent)?.spawn === "ask") return fail(`${HT(ctx)} "${agent}" needs the user's approval, which is not available in this run. Use a type that does not, or do it yourself.`);
-      const blocked = checkSpawn(ctx, agent, fork, !!p.worktree, false);
+      const blocked = await checkSpawn(ctx, agent, fork, !!p.worktree, false);
       if (blocked) return fail(blocked.reason);
       LOG(pi, "agents-harness", "delegate-started", { agent, mode: fork ? "fork" : "fresh", lane: "child", brief: brief.length });
       const t0 = Date.now();

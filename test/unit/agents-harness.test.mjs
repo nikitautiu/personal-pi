@@ -97,6 +97,22 @@ test("limits per location from live pid files; dead pids are cleaned up", async 
   assert.match(r.reason, /3 spawned local agents are already running \(max 3\)/);
 });
 
+test("over the cap: a UI session is asked; yes starts it (logged), no keeps the block; no UI never asks", async () => {
+  const rt = runtime();
+  const h = await load(["agents-harness"]);
+  process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
+  const d = rt.dir("local");
+  for (const pid of [process.pid, process.ppid, 1]) fs.writeFileSync(path.join(d, String(pid)), "worker\n");
+  let asked = 0;
+  const ui = (yes) => h.ctx({ hasUI: true, ui: { ...h.ctx().ui, confirm: async (_t, body) => { asked++; assert.match(body, /3 local helpers are already running \(max 3\). Start "worker" anyway\?/); return yes; } } });
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"), ui(false))).block, true);
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"), ui(true))).block, undefined, "the user allowed one more");
+  assert.deepEqual(h.logsOf("agents-harness", "max-approved").map((l) => [l.agent, l.running]), [["worker", 3]]);
+  assert.equal(asked, 2, "one question per call");
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, true, "no UI: still blocked");
+  assert.equal(asked, 2, "no question without a UI");
+});
+
 test("in a spawned child: no spawning, but monitors and command dispatch still work", async () => {
   const h = await load(["agents-harness"], { env: { PI_SPAWNED: "1" } });
   assert.match((await h.toolCall("interactive_shell", spawn("worker"))).reason, /spawned helper: don't spawn agents/);

@@ -96,6 +96,7 @@
     "mode_blocked": "\"{name}\" can't be started with mode \"{mode}\" (allowed: {modes}).",
     "unknown": "unknown agent type \"{name}\". Only these: {names} (see your instructions).",
     "max": "{n} spawned {location} agents are already running (max {max}). Wait for one to finish (you'll be notified) or do this yourself.",
+    "max_ask": "{n} {location} helpers are already running (max {max}). Start \"{name}\" anyway?",
     "fork_worktree": "a fork can't run in a worktree (the changed directory makes it re-read your whole conversation). Spawn fresh with worktree, or fork without it.",
     "isolation": "\"{name}\" runs in its own git worktree: call again with worktree: true."
   }
