@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """pi on a remote model (OpenRouter, ZDR only): the counterpart of ~/bin/pi-local, same rules and extensions.
 
-    pi-remote [--preset glm|deepseek] [--1m] [--no-think-cap] [--print-argv] [pi args...]
+    pi-remote [--preset glm|deepseek] [--1m|--256k] [--no-think-cap] [--print-argv] [pi args...]
 
 --preset   a remote preset from config/agents/models.json (default: $PI_REMOTE_PRESET, else the first remote one)
---1m       provider remote-1m (the model's full window) instead of remote-256k (= local-256k); both compact
-           32K below the window. Default: $PI_REMOTE_CTX (set for children of a --1m session), else 256k.
+--1m       provider remote-1m (the model's full window); --256k = remote-256k (= local-256k). Both compact 32K
+           below the window. Default: the preset's `provider` in config/agents/models.json (deepseek: remote-1m,
+           glm: remote-256k); a child ($PI_REMOTE_CTX from its parent session) gets 1m under a 1m session, and the
+           parent's 256k when it runs on the parent's preset.
 --no-think-cap  THINK_BUDGET_DISABLE=1: no 8K/4K thinking cap (the default cap is the same as local).
 Exports PI_SESSION_PRESET (spawned `model: inherit` types follow it) and PI_REMOTE_CTX. The key is read per
 request from ~/.config/llm-serve/openrouter.key (models.json apiKey command); providers come from
@@ -24,14 +26,16 @@ def build(args, environ):
     if not presets:
         sys.exit("pi-remote: no remote preset in config/agents/models.json")
     name = environ.get("PI_REMOTE_PRESET") or next(iter(presets))
-    ctx = environ.get("PI_REMOTE_CTX") or "256k"
+    inherited, flag = environ.get("PI_REMOTE_CTX") or "", ""
+    if inherited not in ("", "256k", "1m"):
+        sys.exit(f"pi-remote: PI_REMOTE_CTX must be 256k or 1m, not {inherited!r}")
     env, rest, show = {}, [], False
     it = iter(args)
     for a in it:
         if a == "--preset":
             name = next(it, "")
-        elif a == "--1m":
-            ctx = "1m"
+        elif a in ("--1m", "--256k"):
+            flag = a[2:]
         elif a == "--no-think-cap":
             env["THINK_BUDGET_DISABLE"] = "1"
         elif a == "--print-argv":
@@ -40,8 +44,10 @@ def build(args, environ):
             rest.append(a)
     if name not in presets:
         sys.exit(f"pi-remote: unknown remote preset {name!r} (presets: {', '.join(presets)})")
-    if ctx not in ("256k", "1m"):
-        sys.exit(f"pi-remote: PI_REMOTE_CTX must be 256k or 1m, not {ctx!r}")
+    ctx = "1m" if presets[name].get("provider") == "remote-1m" else "256k"
+    if inherited == "1m" or (inherited and environ.get("PI_SESSION_PRESET") == name):
+        ctx = inherited
+    ctx = flag or ctx
     env.update(PI_SESSION_PRESET=name, PI_REMOTE_CTX=ctx, PI_OFFLINE="1", PI_TELEMETRY="0")
     pi = environ.get("PI_BIN") or os.path.expanduser("~/.local/bin/pi")
     return [pi, "--provider", f"remote-{ctx}", "--model", presets[name]["model"]] + rest, env, show

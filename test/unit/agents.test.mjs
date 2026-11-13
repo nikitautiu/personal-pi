@@ -122,7 +122,16 @@ test("pi-remote: provider by window, preset model, env for children", () => {
   assert.equal(r({}, "--1m").exec[2], "remote-1m");
   assert.equal(r({ PI_REMOTE_CTX: "1m" }).exec[2], "remote-1m", "children of a --1m session");
   assert.equal(r({}, "--no-think-cap").env.THINK_BUDGET_DISABLE, "1");
-  assert.equal(r({}, "--preset", "deepseek").exec[4], "deepseek/deepseek-v4.1-flash-1017", "older preset still selectable");
+  const ds = r({}, "--preset", "deepseek");
+  assert.equal(ds.exec[4], "deepseek/deepseek-v4.1-flash-1017", "older preset still selectable");
+  assert.equal(ds.exec[2], "remote-1m", "deepseek: full window by default (preset provider)");
+  assert.equal(ds.env.PI_REMOTE_CTX, "1m");
+  assert.equal(r({}, "--preset", "deepseek", "--256k").exec[2], "remote-256k", "explicit opt-out");
+  assert.equal(r({ PI_REMOTE_CTX: "256k", PI_SESSION_PRESET: "deepseek" }, "--preset", "deepseek").exec[2], "remote-256k", "child of a --256k deepseek session");
+  assert.equal(r({ PI_REMOTE_CTX: "256k", PI_SESSION_PRESET: "glm" }, "--preset", "deepseek").exec[2], "remote-1m", "deepseek child of a glm session: its own default");
+  assert.equal(r({ PI_REMOTE_CTX: "1m", PI_SESSION_PRESET: "deepseek" }).exec[2], "remote-1m", "glm child of a 1m session");
+  assert.equal(r({ PI_REMOTE_CTX: "1m" }, "--256k").exec[2], "remote-256k", "flag beats the inherited window");
+  assert.throws(() => r({ PI_REMOTE_CTX: "2m" }), /must be 256k or 1m/);
   assert.throws(() => r({}, "--preset", "gpt"), /unknown remote preset/);
 });
 

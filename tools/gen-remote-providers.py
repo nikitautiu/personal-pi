@@ -7,7 +7,7 @@ config/agents/models.json, into config/models.json.template and config/settings.
 
 Same rules as the local tiers (no preferential treatment): remote-256k = window 262,144 and the local-256k compaction
 point (32K below the window, tools/gen-local-providers.py); remote-1m = the model's full window, same 32K headroom.
-pi-remote picks remote-256k unless --1m.
+pi-remote picks the preset's `provider` (deepseek: remote-1m, glm: remote-256k) unless --1m / --256k.
 Privacy: compat.openRouterRouting (ZDR endpoints only, no data collection, fp8 or better) is sent with every
 request; extensions/remote-harness forces the same block on anything bound for openrouter.ai (fail-closed).
 The key is read per request from ~/.config/llm-serve/openrouter.key (mode 600, never in this repo).
