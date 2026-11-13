@@ -87,12 +87,14 @@ test("limits per location from live pid files; dead pids are cleaned up", async 
   const d = rt.dir("local");
   fs.writeFileSync(path.join(d, String(process.pid)), "worker\n");   // alive
   fs.writeFileSync(path.join(d, "999999999"), "worker\n");          // dead
-  assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, undefined, "1 live < 2");
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, undefined, "1 live < 3");
   assert.equal(fs.existsSync(path.join(d, "999999999")), false, "dead pid removed");
   fs.writeFileSync(path.join(d, String(process.ppid)), "worker\n");  // second live one
+  assert.equal((await h.toolCall("interactive_shell", spawn("scout"))).block, undefined, "2 live < 3");
+  fs.writeFileSync(path.join(d, "1"), "worker\n");                  // third live one (init)
   const r = await h.toolCall("interactive_shell", spawn("scout"));
   assert.equal(r.block, true);
-  assert.match(r.reason, /2 spawned local agents are already running \(max 2\)/);
+  assert.match(r.reason, /3 spawned local agents are already running \(max 3\)/);
 });
 
 test("in a spawned child: no spawning, but monitors and command dispatch still work", async () => {
@@ -157,8 +159,10 @@ test("remote cards and inherit-types under a remote parent count against the rem
   const d = rt.dir("remote");
   fs.writeFileSync(path.join(d, String(process.pid)), "remote\n");
   fs.writeFileSync(path.join(d, String(process.ppid)), "remote\n");
+  assert.equal((await h.toolCall("interactive_shell", spawn("remote-worker"))).block, undefined, "2 live < 3");
+  fs.writeFileSync(path.join(d, "1"), "remote\n");
   const r = await h.toolCall("interactive_shell", spawn("remote-worker"));
-  assert.match(r.reason, /2 spawned remote agents are already running/);
+  assert.match(r.reason, /3 spawned remote agents are already running/);
   delete process.env.PI_SESSION_PRESET;
   await h.toolCall("interactive_shell", spawn("general"));                       // nudge
   assert.equal((await h.toolCall("interactive_shell", spawn("general"))).block, undefined, "local parent: general is local");
