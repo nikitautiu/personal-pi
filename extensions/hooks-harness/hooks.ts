@@ -255,7 +255,8 @@ export function makeHooks(run: Run): Hook[] {
         return { said: open.map((s) => s.name), values: open.length ? { skills: open } : null };
       },
       did(r) {
-        const said = (r.said["suggest-skill"] as string[]) ?? [];
+        // a failed or answered-without-values call leaves a string ("error", "none") here, not the skill list
+        const said = Array.isArray(r.said["suggest-skill"]) ? r.said["suggest-skill"] as string[] : [];
         if (!said.length) return "none";
         return said.some((n) => r.loaded.has(n)) ? "followed" : r.noted.has("suggest-delegate") || r.spawns.size ? "delegated" : "missed";
       },

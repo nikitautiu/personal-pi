@@ -77,6 +77,9 @@ test("no call for helpers, empty prompts or with every submit hook off; a failed
   assert.equal(calls, 0);
   assert.equal(await withFetch(() => userStart(h, "hi"), async () => { throw new Error("down"); }), undefined);
   assert.deepEqual(of(h, "suggest-delegate").map((l) => l.mode), ["error"]);
+  // the failed call leaves "error" where a hook expects its answer: did() at the run's end must not throw on it
+  await h.emit("agent_end", { messages: [] });
+  assert.ok(did(h).includes("suggest-skill: error -> none"), did(h).join("; "));
 });
 
 test("no delegate hint in plan mode (spawning is blocked there); back after plan mode off", async () => {
