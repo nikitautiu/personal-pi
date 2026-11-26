@@ -273,10 +273,14 @@
         "spawn:default": "allow",
         "spawn:answer": "allow",
         "spawn:general": "ask",
-        "spawn:remote": "ask",
-        "spawn:remote-worker": "ask",
         "spawn:scout": "allow",
-        "spawn:worker": "allow"
+        "spawn:worker": "allow",
+        "spawn:general.deepseek": "ask",
+        "spawn:general.glm": "ask",
+        "spawn:scout.deepseek": "ask",
+        "spawn:scout.glm": "ask",
+        "spawn:worker.deepseek": "ask",
+        "spawn:worker.glm": "ask"
       }
     }
   }

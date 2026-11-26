@@ -93,15 +93,33 @@ test("pi-child alias = worker, spawned", () => {
 const rargv = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-agent"), ...a, "--print-argv"],
   { PI_AGENT_LAUNCHER: "/x/pi-local", PI_AGENT_REMOTE_LAUNCHER: "/x/pi-remote", PI_SESSION_PRESET: "", ...env }));
 
-test("remote cards launch through pi-remote with their preset, same flags as the local twin", () => {
-  const { exec, env } = rargv({}, "remote-worker", "--spawned", "fix it");
+test("<type>.<preset> launches the same card through pi-remote on that preset", () => {
+  const { exec, env } = rargv({}, "worker.deepseek", "--spawned", "fix it");
   assert.equal(exec[0], "/x/pi-remote");
-  assert.deepEqual(exec.slice(1, 5), ["--preset", "glm", "--thinking", "medium"]);
+  assert.deepEqual(exec.slice(1, 5), ["--preset", "deepseek", "--thinking", "medium"]);
   assert.equal(env.PI_AGENT_LOCATION, "remote");
+  assert.equal(env.PI_AGENT_TYPE, "worker", "the card (turn cap, fork tools) stays the type's");
   const local = argv("worker", "--spawned", "fix it").exec;
   assert.deepEqual(exec.slice(3), local.slice(1), "same card flags as worker");
-  const fork = rargv({}, "remote", "--spawned", "--fork", "/s/p.jsonl", "x").exec;
+  assert.deepEqual(rargv({}, "scout.glm", "x").exec.slice(1, 3), ["--preset", "glm"]);
+  const fork = rargv({}, "general.glm", "--spawned", "--fork", "/s/p.jsonl", "x").exec;
   assert.deepEqual(fork.slice(1, 5), ["--preset", "glm", "--fork", "/s/p.jsonl"], "fork: only the preset added");
+  assert.equal(rargv({ PI_SESSION_PRESET: "glm" }, "general.deepseek", "x").exec[2], "deepseek", "the named model beats the parent's");
+  assert.throws(() => rargv({}, "worker.gpt", "x"), /'gpt' is not a remote preset/);
+  assert.throws(() => rargv({}, "worker.local", "x"), /'local' is not a remote preset/);
+  assert.throws(() => rargv({}, "answer.deepseek", "x"), /answer can't run on a remote model/);
+});
+
+test("generated start keys: every type that may run remotely x every remote preset, all ask", () => {
+  const shell = JSON.parse(fs.readFileSync(path.join(ROOT, "desktop/pi/interactive-shell.json"), "utf8")).spawn;
+  const rules = JSON.parse(fs.readFileSync(path.join(ROOT, "config/settings.json"), "utf8")).guard.rules.interactive_shell;
+  for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek", "glm"]) {
+    assert.deepEqual(shell.defaultArgs[`${t}.${p}`], [`${t}.${p}`, "--spawned"]);
+    assert.equal(rules[`spawn:${t}.${p}`], "ask");
+  }
+  assert.equal(shell.commands["answer.deepseek"], undefined, "remote: false");
+  assert.equal(rules["spawn:answer.deepseek"], undefined);
+  assert.match(fs.readFileSync(path.join(ROOT, "config/AGENTS.md"), "utf8"), /`model: "deepseek"` \(DeepSeek V4\.1 Flash\) or `model: "glm"`/);
 });
 
 test("model: inherit follows a remote parent (PI_SESSION_PRESET), local otherwise", () => {

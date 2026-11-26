@@ -90,14 +90,11 @@
   - `general`: A full copy of your setup (same model, thinking, tools, skills): hard reasoning, design, research
     synthesis. Not for scoped edits (worker), lookups (scout) or anything you can brief in a few lines for a cheaper
     type. Your model, your effort, fresh or fork; needs the user's approval.
-  - `remote`: The general helper on GLM-5.3 (remote: OpenRouter, ZDR, billed per token): hard reasoning, design,
-    research synthesis, or a second opinion from another model. Model glm (remote), your effort, fresh or fork; needs
-    the user's approval.
-  - `remote-worker`: The worker on GLM-5.3 (remote: OpenRouter, ZDR, billed per token): implements a scoped task from
-    a brief, e.g. when the local slots are busy. Model glm (remote), effort medium, fresh only; needs the user's
-    approval.
   - `scout`: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not
     for anything that edits files or lookups you can do in 1-3 calls. Model local, effort medium, fresh or fork.
+- `model: "deepseek"` (DeepSeek V4.1 Flash) or `model: "glm"` (GLM-5.3) in the call runs a `worker`, `general` or
+  `scout` on that remote model (OpenRouter, ZDR, billed per token) instead of its own: work that should run next to
+  yours when the local slots are busy, or a second opinion from another model. Needs the user's approval.
 - The helper runs in the background: end your turn, its report arrives as a message. Don't poll it.
   `mode: "fork"` continues this whole conversation in the helper as that type: only when it truly
   needs this conversation.

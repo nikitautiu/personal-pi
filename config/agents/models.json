@@ -1,11 +1,11 @@
 {
-  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). location local = the local Qwen at the tier window. The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-256k or remote-1m = the full window; pi-remote --1m / --256k override it), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). A start can name a remote preset instead (delegate's `model` option, start key `<type>.<preset>`): same card, that model, always with the user's approval; a card with `remote: false` is left out. location local = the local Qwen at the tier window. The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-256k or remote-1m = the full window; pi-remote --1m / --256k override it), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
   "limits": {
     "local": 3,
     "remote": 3
   },
   "turns": {
-    "_doc": "maxTurns for spawned children (card field maxTurns overrides default; 0 = no cap). A turn = one model response plus its tool calls. Counted in the brief's run only (a user takeover is not capped). At max - min(warn_before, max/3) the child gets the warn note; from max on every tool call is blocked with the stop note; after grace more turns it is aborted and its last answer is written as the report. Defaults from past children (2026-11-09): scout <= 12 turns, worker 27-93, remote-worker up to 102.",
+    "_doc": "maxTurns for spawned children (card field maxTurns overrides default; 0 = no cap). A turn = one model response plus its tool calls. Counted in the brief's run only (a user takeover is not capped). At max - min(warn_before, max/3) the child gets the warn note; from max on every tool call is blocked with the stop note; after grace more turns it is aborted and its last answer is written as the report. Defaults from past children (2026-11-09): scout <= 12 turns, worker 27-93, a worker on a remote model up to 102.",
     "default": 100,
     "warn_before": 5,
     "grace": 2,
@@ -95,6 +95,7 @@
     "nudge": "\"{name}\" is the full model ({description}). Do you really need it? Lookups: scout; scoped edits and checks: worker. If you do, call again (the user will be asked to approve).",
     "mode_blocked": "\"{name}\" can't be started with mode \"{mode}\" (allowed: {modes}).",
     "unknown": "unknown agent type \"{name}\". Only these: {names} (see your instructions).",
+    "model_blocked": "\"{name}\" can't run on model \"{model}\". Remote models: {models}; types that take one: {names}. Leave `model` out for the type's own.",
     "max": "{n} spawned {location} agents are already running (max {max}). Wait for one to finish (you'll be notified) or do this yourself.",
     "max_ask": "{n} {location} helpers are already running (max {max}). Start \"{name}\" anyway?",
     "fork_worktree": "a fork can't run in a worktree (the changed directory makes it re-read your whole conversation). Spawn fresh with worktree, or fork without it.",

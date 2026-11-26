@@ -3,10 +3,14 @@
     "commands": {
       "answer": "/home/nikita/bin/pi-agent",
       "general": "/home/nikita/bin/pi-agent",
-      "remote-worker": "/home/nikita/bin/pi-agent",
-      "remote": "/home/nikita/bin/pi-agent",
       "scout": "/home/nikita/bin/pi-agent",
-      "worker": "/home/nikita/bin/pi-agent"
+      "worker": "/home/nikita/bin/pi-agent",
+      "general.deepseek": "/home/nikita/bin/pi-agent",
+      "general.glm": "/home/nikita/bin/pi-agent",
+      "scout.deepseek": "/home/nikita/bin/pi-agent",
+      "scout.glm": "/home/nikita/bin/pi-agent",
+      "worker.deepseek": "/home/nikita/bin/pi-agent",
+      "worker.glm": "/home/nikita/bin/pi-agent"
     },
     "defaultAgent": "worker",
     "defaultArgs": {
@@ -18,20 +22,36 @@
         "general",
         "--spawned"
       ],
-      "remote-worker": [
-        "remote-worker",
-        "--spawned"
-      ],
-      "remote": [
-        "remote",
-        "--spawned"
-      ],
       "scout": [
         "scout",
         "--spawned"
       ],
       "worker": [
         "worker",
+        "--spawned"
+      ],
+      "general.deepseek": [
+        "general.deepseek",
+        "--spawned"
+      ],
+      "general.glm": [
+        "general.glm",
+        "--spawned"
+      ],
+      "scout.deepseek": [
+        "scout.deepseek",
+        "--spawned"
+      ],
+      "scout.glm": [
+        "scout.glm",
+        "--spawned"
+      ],
+      "worker.deepseek": [
+        "worker.deepseek",
+        "--spawned"
+      ],
+      "worker.glm": [
+        "worker.glm",
         "--spawned"
       ]
     }

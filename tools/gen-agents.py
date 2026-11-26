@@ -5,8 +5,10 @@
     tools/gen-agents.py --check  exit 1 if any generated part is out of date (unit test)
 
 1. desktop/pi/interactive-shell.json: spawn.commands.<name> = ~/bin/pi-agent, defaultArgs.<name> = [<name>, --spawned],
+   and the same for every <name>.<preset> (a type on a remote model: delegate's `model` option),
    defaultAgent = worker, handsFreeMaxTotalChars 20000 (install.sh copies it to ~/.pi/agent on the desktop).
-2. pi-guard rules interactive_shell spawn:<name> = allow|ask (patch 0010; remote types always ask; spawn:default =
+2. pi-guard rules interactive_shell spawn:<name> = allow|ask (patch 0010; remote types and every <name>.<preset>
+   always ask; spawn:default =
    the default type's rule, for a spawn without agent), in both places rules live:
    extensions/pi-guard/local/guard-config.json (template, tests) and config/settings.json "guard" (what install.sh
    installs; it also carries rules you approved "everywhere", so it is edited, not replaced).
@@ -31,8 +33,9 @@ def shell_config(defs, cur):
     cfg = dict(cur)
     spawn = dict(cfg.get("spawn", {}))
     spawn["defaultAgent"] = DEFAULT
-    spawn["commands"] = {n: LAUNCHER for n in defs}
-    spawn["defaultArgs"] = {n: [n, "--spawned"] for n in defs}
+    keys = list(defs) + list(agents.variants(defs))
+    spawn["commands"] = {n: LAUNCHER for n in keys}
+    spawn["defaultArgs"] = {n: [n, "--spawned"] for n in keys}
     cfg["spawn"] = spawn
     cfg["handsFreeMaxTotalChars"] = 20000
     return json.dumps(cfg, indent=2) + "\n"
@@ -41,6 +44,7 @@ def shell_config(defs, cur):
 def spawn_rules(defs):
     rules = {"spawn:default": defs[DEFAULT]["spawn"]}
     rules.update({f"spawn:{n}": defs[n]["spawn"] for n in sorted(defs)})
+    rules.update({f"spawn:{k}": "ask" for k in sorted(agents.variants(defs))})      # remote: always asked
     return rules
 
 
@@ -78,6 +82,14 @@ def rules_block(defs):
         default = " (default)" if n == DEFAULT else ""
         item = f"- `{n}`{default}: {a['description']} {model.capitalize()}, {effort}, {modes}{extra}."
         lines += textwrap.wrap(item, 118, initial_indent="  ", subsequent_indent="    ")
+    presets = agents.models()["models"]
+    remote = [f'`model: "{p}"` ({presets[p].get("label", p)})' for p in agents.remote_presets(presets)]
+    takers = [f"`{n}`" for n in order if defs[n]["remote"]]
+    if remote and takers:
+        item = (f"- {' or '.join(remote)} in the call runs a {', '.join(takers[:-1])} or {takers[-1]} on that remote model "
+                "(OpenRouter, ZDR, billed per token) instead of its own: work that should run next to yours when the "
+                "local slots are busy, or a second opinion from another model. Needs the user's approval.")
+        lines += textwrap.wrap(item, 118, initial_indent="", subsequent_indent="  ")
     lines += ["- The helper runs in the background: end your turn, its report arrives as a message. Don't poll it.",
               "  `mode: \"fork\"` continues this whole conversation in the helper as that type: only when it truly",
               "  needs this conversation.",

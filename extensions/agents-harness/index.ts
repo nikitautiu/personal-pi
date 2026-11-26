@@ -7,6 +7,8 @@
 //   blocked); a raw pi command must be pi-child (= worker, spawned)
 // - the start mode must be in the card's `modes` (fresh = "spawn"); a fork can't use a worktree; a card with
 //   `isolation: worktree` must be spawned with worktree: true
+// - a start key `<type>.<preset>` (delegate's `model` option) runs the card on that remote preset: counted and
+//   noted as remote; unknown presets and `remote: false` cards are blocked
 // - per-location limits (models.json "limits") counted from the pid files tools/pi-agent writes
 // - strong fork nudge before the first fork per session (fork.nudge; fork.nudge_remote for a remote model)
 // - nudge (soft block, repeat to pass) before the first spawn of a `nudge: true` type per session
@@ -28,7 +30,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir, disabled } from "../_lib/harness.ts";
-import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, spawnedDir, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
 import delegate from "./delegate.ts";
 
 const DEFAULT_TYPE = "worker";
@@ -65,20 +67,29 @@ export default function (pi: ExtensionAPI) {
 
   /** May this type be started this way now? The card's modes and isolation, the fork and full-model notes (once per
    *  session, the repeat passes) and the per-location limits (over the limit a UI session asks once per call). Used
-   *  for interactive_shell spawns and by delegate's own child lane (no UI: the limit blocks). */
-  async function checkSpawn(ctx: any, name: string, forkMode: boolean, worktree: boolean, isSpawnCall = true): Promise<Block | undefined> {
+   *  for interactive_shell spawns and by delegate's own child lane (no UI: the limit blocks). `key` is a type name
+   *  or `<type>.<preset>` (the type on a remote model). */
+  async function checkSpawn(ctx: any, key: string, forkMode: boolean, worktree: boolean, isSpawnCall = true): Promise<Block | undefined> {
     const block = blocker(ctx);
     if (spawned) return block("child-spawn-blocked", {}, "you are a spawned helper: don't spawn agents. Do it yourself, or say in your report what needs another agent.");
     const cfg = agentModels();
     const T = { ...(cfg.spawn ?? {}) }, F = { ...(cfg.fork ?? {}) };
     const types = spawnable(agentsByName());
-    if (!types.has(name)) return block("agent-blocked", { agent: name }, fill(T.unknown, { name, names: [...types.keys()].join(", ") }));
+    const { name, preset } = splitAgent(key);
+    if (!types.has(name)) return block("agent-blocked", { agent: key }, fill(T.unknown, { name: key, names: [...types.keys()].join(", ") }));
     const type = types.get(name)!;
+    const remotes = remotePresets(cfg);
+    if (preset && (!remotes.includes(preset) || type.remote === false)) {
+      return block("model-blocked", { agent: name, model: preset },
+        fill(T.model_blocked ?? `"{name}" can't run on model "{model}".`, { name, model: preset, models: remotes.join(", "),
+          names: [...types.values()].filter((a) => a.remote !== false).map((a) => a.name).join(", ") }));
+    }
     const parentPreset = process.env.PI_SESSION_PRESET ?? "";
-    const inheritRemote = type.model === "inherit" && agentModels().models?.[parentPreset]?.location === "remote";
-    const location = inheritRemote ? "remote" : (type?.location ?? "local");
+    const inherited = type.model === "inherit" && remotes.includes(parentPreset) ? parentPreset : "";
+    const remotePreset = preset || inherited;
+    const location = remotePreset ? "remote" : (type?.location ?? "local");
     const mode = forkMode ? "fork" : "spawn";
-    const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: inheritRemote ? parentPreset : type.model };
+    const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: remotePreset || type.model };
 
     if (!type.modes.includes(mode)) return block("mode-blocked", { agent: name, mode }, fill(T.mode_blocked, v));
     if (mode === "fork" && worktree) return block("fork-worktree", { agent: name }, fill(T.fork_worktree, v));
@@ -147,7 +158,7 @@ export default function (pi: ExtensionAPI) {
       }
       name = DEFAULT_TYPE;
     }
-    if (sp && !event.parentToolCallId && types.has(name)) LOG(pi, "agents-harness", "direct-spawn", { agent: name });   // the old form, not through delegate
+    if (sp && !event.parentToolCallId && types.has(splitAgent(name).name)) LOG(pi, "agents-harness", "direct-spawn", { agent: name });   // the old form, not through delegate
     return checkSpawn(ctx, name, sp?.mode === "fork", !!sp?.worktree, !!sp);
   });
 

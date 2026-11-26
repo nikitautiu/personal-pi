@@ -2,8 +2,11 @@
 """Start pi as an agent type from config/agents/<name>.md, through ~/bin/pi-local (server wait + tier provider), or
 through tools/pi-remote for a remote preset (also `model: inherit` under a remote parent: PI_SESSION_PRESET).
 
-    pi-agent <name> [--spawned] [--print-argv] [pi args... [--fork <session>] [brief]]
+    pi-agent <name>[.<preset>] [--spawned] [--print-argv] [pi args... [--fork <session>] [brief]]
     pi-child [pi args...]          = pi-agent worker --spawned (old name, kept as an alias)
+
+<name>.<preset> (delegate's `model` option, e.g. scout.deepseek) runs the card on that remote preset instead of
+its own model; the card's effort, tools, skills, prompt and turn cap stay. Not for a card with `remote: false`.
 
 Fresh start: the card becomes flags: effort -> --thinking, tools/disallowedTools -> --tools/--exclude-tools,
 skills -> --no-skills --skill ..., body -> --append-system-prompt (systemPrompt: replace -> --system-prompt),
@@ -40,6 +43,7 @@ def fork_message(a, texts, brief):
 
 def build(name, spawned, rest):
     defs = agents.spawnable(agents.load_all())
+    name, override = agents.split(name)
     a = defs.get(name)
     if not a:
         sys.exit(f"pi-agent: unknown agent type {name!r} (types: {', '.join(defs)})")
@@ -49,6 +53,12 @@ def build(name, spawned, rest):
     if preset == "inherit":     # a remote parent (pi-remote exports PI_SESSION_PRESET) keeps its children remote
         parent = os.environ.get("PI_SESSION_PRESET", "")
         preset = parent if presets.get(parent, {}).get("location") == "remote" else "local"
+    if override:
+        if override not in agents.remote_presets(presets):
+            sys.exit(f"pi-agent: {override!r} is not a remote preset (presets: {', '.join(agents.remote_presets(presets))})")
+        if not a["remote"]:
+            sys.exit(f"pi-agent: {name} can't run on a remote model (remote: false)")
+        preset = override
     location = presets.get(preset, {}).get("location", "local")
     a = {**a, "location": location}
     rest = list(rest)

@@ -219,7 +219,8 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   change: >= 3 answers past the hard nudge or "not answered" -> warm forcing (Tabby `banned_strings`/`banned_tokens`
   on `<tool_call>`, untested; leaving the tools out breaks the cache, `tool_choice: none` is not enforced).
 Spawned agents
-- **Remote delegation lane** (parked by the user 2026-11-09): `remote` as the truly parallel helper (keep working,
+- **Remote delegation lane** (parked by the user 2026-11-09): a remote helper (since 2026-11-26: any type with
+  `model: "deepseek"`) as the truly parallel helper (keep working,
   don't wait), maybe per-session approval instead of per call. Revisit after the local delegation threshold check.
 - **Fork STOP nudge vs delegation**: the first fork per session is blocked with a cost warning; local forks are warm
   (same prefix). If the threshold moves to aggressive, soften it to a note. Trigger: fork-nudge followed by a
@@ -329,6 +330,14 @@ Your decisions (parked)
 - Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
+- Remote helpers are a `model` option on delegate, not cards of their own (2026-11-26, user: "remote versions of the
+  agents that start using deepseek", chose the option over more cards): `delegate({agent: "scout", brief, model:
+  "deepseek"})` runs worker, scout or general on a remote preset (`deepseek`, `glm`); prior art: the model override of
+  Claude Code's Agent tool. Start key `<type>.<preset>`, generated into `interactive-shell.json` and the pi-guard
+  rules (always ask); the card stays the type's. Cards `remote` and `remote-worker` (both on GLM) removed: the type
+  list in the prompt is two cards shorter, one line on `model` longer. `answer` has `remote: false` (user: no remote
+  answer). Gone with `remote-worker`: its turn cap of 150 (a remote worker now has the worker's 100; one past run
+  took 102) and its spawn-only mode (a worker on a remote model may fork, with the remote fork note and the ask).
 - Spawn cap 3 per location and the cap is a question, not a wall (2026-11-13, user: "make the cap an accept/reject action"):
   `limits.local` and `limits.remote` went 2 -> 3, and above the limit a UI session gets one `confirm` per call ("3 local
   helpers are already running (max 3). Start \"worker\" anyway?"): yes starts it and logs `max-approved`, no or a

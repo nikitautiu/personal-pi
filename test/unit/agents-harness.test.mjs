@@ -168,17 +168,18 @@ test("the session's model sets PI_SESSION_PRESET/PI_REMOTE_CTX for children; a l
   assert.equal(process.env.PI_SESSION_PRESET, undefined, "only our remote-* providers count");
 });
 
-test("remote cards and inherit-types under a remote parent count against the remote limit", async () => {
+test("a type on a remote model and inherit-types under a remote parent count against the remote limit", async () => {
   const rt = runtime();
   const h = await load(["agents-harness"]);
   process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
   const d = rt.dir("remote");
   fs.writeFileSync(path.join(d, String(process.pid)), "remote\n");
   fs.writeFileSync(path.join(d, String(process.ppid)), "remote\n");
-  assert.equal((await h.toolCall("interactive_shell", spawn("remote-worker"))).block, undefined, "2 live < 3");
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker.deepseek"))).block, undefined, "2 live < 3");
   fs.writeFileSync(path.join(d, "1"), "remote\n");
-  const r = await h.toolCall("interactive_shell", spawn("remote-worker"));
+  const r = await h.toolCall("interactive_shell", spawn("worker.deepseek"));
   assert.match(r.reason, /3 spawned remote agents are already running/);
+  assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, undefined, "the same type locally: its own limit");
   delete process.env.PI_SESSION_PRESET;
   await h.toolCall("interactive_shell", spawn("general"));                       // nudge
   assert.equal((await h.toolCall("interactive_shell", spawn("general"))).block, undefined, "local parent: general is local");
@@ -187,6 +188,24 @@ test("remote cards and inherit-types under a remote parent count against the rem
   const f = await h.toolCall("interactive_shell", spawn("general", { mode: "fork" }));
   assert.match(f.reason, /to deepseek \(remote\)/, "remote fork note names the preset");
   delete process.env.PI_SESSION_PRESET;
+});
+
+test("a start key with a model: unknown presets and remote: false types are blocked; fork gets the remote note", async () => {
+  const rt = runtime();
+  const h = await load(["agents-harness"]);
+  process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
+  delete process.env.PI_SESSION_PRESET;
+  const bad = await h.toolCall("interactive_shell", spawn("scout.gpt"));
+  assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek, glm; types that take one: general, scout, worker\./);
+  assert.match((await h.toolCall("interactive_shell", spawn("scout.local"))).reason, /can't run on model "local"/);
+  assert.match((await h.toolCall("interactive_shell", spawn("answer.deepseek"))).reason, /"answer" can't run on model "deepseek"/);
+  assert.equal(h.logsOf("agents-harness", "model-blocked").length, 3);
+  assert.match((await h.toolCall("interactive_shell", spawn("nope.deepseek"))).reason, /unknown agent type "nope\.deepseek"/);
+  assert.equal((await h.toolCall("interactive_shell", spawn("scout.deepseek"))).block, undefined);
+  const f = await h.toolCall("interactive_shell", spawn("scout.deepseek", { mode: "fork" }));
+  assert.match(f.reason, /to deepseek \(remote\)/, "a fork to a remote model gets the remote fork note");
+  const n = await h.toolCall("interactive_shell", spawn("general.glm"));
+  assert.match(n.reason, /"general" is the full model/, "the type's own nudge still applies");
 });
 
 test("maxTurns: card value parsed, default from models.json, 0 = no cap", async () => {

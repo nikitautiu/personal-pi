@@ -25,6 +25,22 @@ test("with a UI: one nested interactive_shell spawn in the background; the resul
   assert.deepEqual(calls[1][1].spawn, { agent: "general", prompt: BRIEF, mode: "fork", worktree: true });
 });
 
+test("model: the type starts under the key <type>.<preset>; the schema offers the remote presets only", async () => {
+  const h = await load(["agents-harness"], { env: rt() });
+  const calls = [];
+  const ctx = h.ctx({ hasUI: true, tools: [{ name: "interactive_shell" }], executeTool: async (name, args) => { calls.push(args); return dispatched("far-reef"); } });
+  const r = await run(h, { agent: "scout", model: "deepseek", brief: BRIEF }, ctx);
+  assert.deepEqual(calls[0].spawn, { agent: "scout.deepseek", prompt: BRIEF });
+  assert.match(r.content[0].text, /^Started scout\.deepseek "far-reef" in the background/);
+  assert.equal(h.logsOf("agents-harness", "delegate-started")[0].agent, "scout.deepseek");
+  await run(h, { agent: "worker", model: "glm", brief: BRIEF, mode: "fork" }, ctx);
+  assert.deepEqual(calls[1].spawn, { agent: "worker.glm", prompt: BRIEF, mode: "fork" });
+  const p = h.tools.delegate.parameters.properties;
+  assert.deepEqual(p.model.enum, ["deepseek", "glm"]);
+  assert.deepEqual(p.agent.enum.sort(), ["answer", "general", "scout", "worker"]);
+  assert.equal(h.tools.delegate.parameters.required.includes("model"), false);
+});
+
 test("a nested call the guards blocked comes back as the tool's error, reason intact", async () => {
   const h = await load(["agents-harness"], { env: rt() });
   const ctx = h.ctx({ hasUI: true, executeTool: async () => ({ isError: true, content: [{ type: "text", text: `${TAG} STOP: a fork copies your whole conversation` }] }) });
@@ -133,9 +149,10 @@ test("without a UI: the launcher runs as a plain child and its final answer is t
 test("without a UI: the same checks as a spawn (unknown type, approval types), and a failed child is an error", async () => {
   const h = await load(["agents-harness"], { env: { ...rt(), PI_AGENT_BIN: fakeLauncher("echo boom >&2; exit 3") } });
   assert.match((await run(h, { agent: "claude", brief: BRIEF }, h.ctx())).content[0].text, /unknown agent type "claude"/);
-  const remote = await run(h, { agent: "remote", brief: BRIEF }, h.ctx());
+  const remote = await run(h, { agent: "scout", model: "deepseek", brief: BRIEF }, h.ctx());
   assert.equal(remote.isError, true);
-  assert.match(remote.content[0].text, /needs the user's approval, which is not available in this run/);
+  assert.match(remote.content[0].text, /"scout\.deepseek" needs the user's approval, which is not available in this run/);
+  assert.match((await run(h, { agent: "general", brief: BRIEF }, h.ctx())).content[0].text, /"general" needs the user's approval/);
   const r = await run(h, { agent: "scout", brief: BRIEF }, h.ctx());
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, /ended without an answer \(exit 3\)\. boom/);

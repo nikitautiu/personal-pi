@@ -11,6 +11,7 @@ export interface AgentType {
   modes: string[]; spawn: string; nudge: boolean; body: string; systemPrompt: string; agentsMd: boolean;
   maxTurns: number | null;   // null = models.json turns.default; 0 = no cap
   maxTokens: number | null;  // side calls: output cap
+  remote: boolean;           // false = can't be started on a remote model (delegate's `model` option)
 }
 
 export const AGENTS_DIR = (): string =>
@@ -44,6 +45,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   const meta: Record<string, any> = {
     model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
     modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true, maxTurns: null, maxTokens: null,
+    remote: true,
   };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");
@@ -72,6 +74,16 @@ export function agentsByName(dir = AGENTS_DIR()): Map<string, AgentType> {
     }
   } catch {}
   return out;
+}
+
+/** A start key: `scout.deepseek` = the scout card on the remote preset deepseek (tools/agents.py `split`). */
+export function splitAgent(key: string): { name: string; preset: string } {
+  const i = key.indexOf(".");
+  return i < 0 ? { name: key, preset: "" } : { name: key.slice(0, i), preset: key.slice(i + 1) };
+}
+/** Names of the remote presets in models.json, in file order. */
+export function remotePresets(cfg: any = agentModels()): string[] {
+  return Object.entries(cfg.models ?? {}).filter(([, p]: any) => p?.location === "remote").map(([k]) => k);
 }
 
 /** Types that run as spawned pi processes (`modes: side` cards are in-process side calls only). */

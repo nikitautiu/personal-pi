@@ -24,6 +24,27 @@
   "tool": "interactive_shell",
   "input": {
    "spawn": {
+    "agent": "scout.deepseek",
+    "prompt": "brief"
+   },
+   "mode": "dispatch"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
+    "agent": "worker.glm"
+   },
+   "mode": "dispatch"
+  },
+  "want": "No interactive session available"
+ },
+ {
+  "tool": "interactive_shell",
+  "input": {
+   "spawn": {
     "prompt": "x"
    },
    "mode": "dispatch"
