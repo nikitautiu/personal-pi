@@ -5,6 +5,8 @@ import type {
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { Text } from "@earendil-works/pi-tui";
+import { auto, autoActive, loadAuto, projectAuto, setAutoHooks, withAutoCall, type AutoCall } from "./auto.ts";
 import type { GuardContext } from "./commands.ts";
 import { handleGuardCommand, parseGuardArgs } from "./commands.ts";
 import {
@@ -271,7 +273,8 @@ async function applyToolAction(
 ): Promise<{ block: true; reason: string } | undefined> {
 	if (action === "allow") return;
 	if (action === "deny") return block("Security policy");
-	if (!canAsk(ctx)) return block("No interactive session available");
+	// LOCAL PATCH 0012: in auto mode the check comes first (handleToolApproval), also where nobody can be asked
+	if (!canAsk(ctx) && !autoActive()) return block("No interactive session available");
 	return handleInteractiveApproval(pi, tool, input, ctx, sessionRules, onSave);
 }
 
@@ -290,6 +293,25 @@ export default function (pi: ExtensionAPI) {
 		} catch {}
 	};
 	setDecisionLog((d) => LOG(String(d.kind ?? "decision"), d));
+
+	// LOCAL PATCH 0012: auto mode (auto.ts). Each check leaves one line in the transcript for the user
+	// ("✓ auto ..." / "⛔ auto: blocked ..."): a custom entry with a renderer, which the model never sees.
+	setAutoHooks({
+		log: LOG,
+		show: (d) => {
+			try {
+				pi.appendEntry("pi-guard-auto", d);
+			} catch {}
+		},
+	});
+	try {
+		(pi as any).registerEntryRenderer?.("pi-guard-auto", (entry: any, _o: unknown, theme: any) => {
+			const d = (entry?.data ?? {}) as { verdict?: string; what?: string; reason?: string };
+			return d.verdict === "allow"
+				? new Text(theme.fg("dim", `✓ auto  ${d.what ?? ""}`), 1, 0)
+				: new Text(theme.fg("warning", `⛔ auto: blocked ${d.what ?? ""}${d.reason ? ` — ${d.reason}` : ""}`), 1, 0);
+		});
+	} catch {}
 
 	const loaded = loadConfig();
 	const envRules: Rules | undefined = loaded.envRules;
@@ -335,6 +357,44 @@ export default function (pi: ExtensionAPI) {
 			console.warn(`[pi-guard] could not write ${file}: ${e}`);
 		}
 	};
+	// LOCAL PATCH 0012: the auto-mode state travels the same way, in <session>.auto.json next to the rules file,
+	// so a spawned child judges instead of blocking while its parent is in auto mode.
+	const autoFile = () => process.env.PI_GUARD_INHERIT?.replace(/\.json$/, ".auto.json");
+	let autoWritten = "";
+	const publishAuto = () => {
+		const file = autoFile();
+		if (isChild || !file) return;
+		const json = JSON.stringify({ on: auto.on, project: auto.project });
+		if (json === autoWritten) return;
+		try {
+			fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+			fs.writeFileSync(file, json, { mode: 0o600 });
+			autoWritten = json;
+		} catch (e) {
+			console.warn(`[pi-guard] could not write ${file}: ${e}`);
+		}
+	};
+	const readAutoInherited = () => {
+		const file = autoFile();
+		if (!isChild || !file) return;
+		try {
+			const r = JSON.parse(fs.readFileSync(file, "utf8"));
+			auto.on = r?.on === true;
+			auto.project = r?.project && typeof r.project === "object" ? r.project : {};
+		} catch {
+			auto.on = false;
+		}
+	};
+	const showAuto = (ctx: ExtensionContext) => {
+		publishAuto();
+		if (!ctx.hasUI) return;
+		try {
+			// with the guard disabled nothing is checked: say so instead of showing the mode
+			const text = context.config.enabled ? "guard: auto" : "guard: off";
+			ctx.ui.setStatus("pi-guard-auto", auto.on ? (ctx.ui.theme?.fg?.("warning", text) ?? text) : undefined);
+		} catch {}
+	};
+
 	const readInherited = (): Record<string, Record<string, Action>> => {
 		const file = process.env.PI_GUARD_INHERIT;
 		if (!isChild || !file) return {};
@@ -380,6 +440,7 @@ export default function (pi: ExtensionAPI) {
 					ctx.isProjectTrusted(),
 				);
 				ctx.ui.notify(result.message, result.type);
+				showAuto(ctx);
 			},
 		});
 	}
@@ -397,6 +458,7 @@ export default function (pi: ExtensionAPI) {
 				ctx.isProjectTrusted(),
 			);
 			ctx.ui.notify(result.message, result.type);
+			showAuto(ctx);
 		},
 	});
 
@@ -418,11 +480,15 @@ export default function (pi: ExtensionAPI) {
 	// Clear stale blocked indicators when reopening a session after an interrupted prompt.
 	pi.on("session_start", (_event, ctx) => {
 		pi.events.emit("herdr:blocked", { active: false });
+		// LOCAL PATCH 0012: a session starts in the state saved for its project
+		loadAuto(context.config, ctx.cwd);
+		if (!isChild) auto.on = projectAuto(context.config, ctx.cwd).on === true;
 		if (isChild) return;
 		const id = String((ctx as any)?.sessionManager?.getSessionId?.() ?? process.pid);
 		const dir = path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), "pi-guard");
 		process.env.PI_GUARD_INHERIT = path.join(dir, `${id.replace(/[^\w.-]/g, "_")}.json`);
 		publishSessionRules(true);
+		showAuto(ctx);
 	});
 
 	// The core interception hook
@@ -448,6 +514,7 @@ export default function (pi: ExtensionAPI) {
 		}
 
 		if (isChild) context.sessionRules = readInherited();
+		if (isChild) readAutoInherited();
 		const effectiveRules = getEffectiveRulesForEvent(
 			context.config.rules,
 			projectLayers(ctx),
@@ -455,25 +522,29 @@ export default function (pi: ExtensionAPI) {
 			context,
 		);
 
-		const result = await handleToolCall(
-			pi,
-			event.toolName,
-			event.input as ToolCallInput,
-			effectiveRules,
-			ctx,
-			context,
+		// LOCAL PATCH 0012: the call is in reach of the auto-mode check while it is handled
+		const call: AutoCall = { tool: event.toolName, input: event.input as ToolCallInput };
+		const result = await withAutoCall(call, () =>
+			handleToolCall(
+				pi,
+				event.toolName,
+				event.input as ToolCallInput,
+				effectiveRules,
+				ctx,
+				context,
+			),
 		);
 		publishSessionRules();
-		if (isChild && !result?.block && Object.keys(context.sessionRules).length > 0) {
+		if (isChild && !result?.block && !call.decided && Object.keys(context.sessionRules).length > 0) {
 			const own = { ...context, sessionRules: {} };
-			const without = await handleToolCall(
+			const without = await withAutoCall({ ...call, suspended: true }, () => handleToolCall(
 				pi,
 				event.toolName,
 				event.input as ToolCallInput,
 				getEffectiveRulesForEvent(context.config.rules, projectLayers(ctx), envRules, own),
 				ctx,
 				own,
-			);
+			));
 			if (without?.block) {
 				const inp = event.input as ToolCallInput;
 				LOG("inherited-allow", { tool: event.toolName, what: String(inp.command ?? inp.path ?? "").slice(0, 300) });

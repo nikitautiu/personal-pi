@@ -3,6 +3,14 @@ import type {
 	ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { type ParsedScript, parse as parseBash } from "unbash";
+import {
+	autoActive,
+	autoCall,
+	autoDecide,
+	hardStopBash,
+	hardStopCall,
+	judgedCommands,
+} from "./auto.ts";
 import { ApprovalDialog } from "./components/approval-dialog.ts";
 import { extractAllCommandsFromAST } from "./extract.ts";
 import {
@@ -227,7 +235,9 @@ export async function handleBashTool(
 	const unauthorized = Array.from(
 		new Set([...unauthorizedCommands, ...unauthorizedRedirects]),
 	);
-	if (unauthorized.length === 0) return;
+	// LOCAL PATCH 0012: in auto mode, allowed interpreters (python, node, make ...) are judged as well
+	const judged = autoActive() ? judgedCommands(allCommands) : [];
+	if (unauthorized.length === 0 && judged.length === 0) return;
 
 	// LOCAL PATCH 0003: a command matching a "deny" rule is blocked, not offered for approval
 	// (upstream only blocked denied redirects; denied commands still got the approval dialog).
@@ -249,6 +259,38 @@ export async function handleBashTool(
 		}
 	}
 
+	// LOCAL PATCH 0012: auto mode: the judge decides instead of the dialog (auto.ts). sudo & co, PI_GUARD_*
+	// and .pi paths keep the dialog. No verdict -> as without auto mode. Escalation -> the dialog, with the reason.
+	let notice: string | undefined;
+	if (autoActive()) {
+		const hard = hardStopBash(rawCmd, allCommands);
+		if (hard) {
+			decisionLog({ kind: "auto-hard", tool, hit: hard, what: rawCmd.slice(0, 300) });
+		} else {
+			const names = (cs: CommandRef[]) => Array.from(new Set(cs.map(getCommandName))).join(", ");
+			const why = [
+				unauthorizedCommands.length ? `no allow rule for: ${names(unauthorizedCommands)}` : "",
+				unauthorizedRedirects.length
+					? `writes to a path outside the allowed ones: ${getOutputRedirectTargets(unauthorizedRedirects).join(", ")}`
+					: "",
+				judged.length ? `runs code through: ${names(judged)}` : "",
+			].filter(Boolean).join("; ");
+			const d = await autoDecide(pi, ctx, why);
+			if (d === "allow") return;
+			if ("block" in d) return d;
+			notice = d.dialog;
+			if (unauthorized.length === 0 && d.escalated && canAsk(ctx)) {
+				const data = buildApprovalPromptData(allCommands, judged, undefined, expandedWrappers);
+				data.title = `${data.title} — ${notice}`;
+				const choice = await withBlockedUi(pi, "Command approval", ctx, () =>
+					showApprovalDialog(ctx, data, ["Allow", "Reject"]),
+				);
+				return choice === "Allow" ? undefined : blockedByUserRejection();
+			}
+		}
+	}
+	if (unauthorized.length === 0) return; // judged only, and nobody decided: the rules allow it
+
 	if (!canAsk(ctx)) return handleNonInteractiveBash(unauthorized, toolRules);
 
 	return handleInteractiveBash(
@@ -264,6 +306,7 @@ export async function handleBashTool(
 		sessionRules,
 		onSaveBashRules,
 		onSaveWriteRules,
+		notice,
 	);
 }
 
@@ -271,7 +314,8 @@ async function handleBashParseFailure(
 	pi: ExtensionAPI,
 	ctx: ExtensionContext,
 ): Promise<{ block: true; reason: string } | undefined> {
-	if (!canAsk(ctx)) {
+	// LOCAL PATCH 0012: auto mode never opens a dialog for this; the note tells the model to write it plainly
+	if (!canAsk(ctx) || autoActive()) {
 		return {
 			block: true,
 			reason: `[Blocked by pi-guard: Failed to parse command safely]`,
@@ -437,6 +481,7 @@ async function handleInteractiveBash(
 	sessionRules: Record<string, Record<string, Action>>,
 	onSaveBashRules?: SaveFn,
 	onSaveWriteRules?: SaveFn,
+	notice?: string,
 ): Promise<{ block: true; reason: string } | undefined> {
 	return withBlockedUi(pi, "Command approval", ctx, () =>
 		runApprovalLoop(
@@ -451,6 +496,7 @@ async function handleInteractiveBash(
 			sessionRules,
 			onSaveBashRules,
 			onSaveWriteRules,
+			notice,
 		),
 	);
 }
@@ -471,6 +517,7 @@ async function runApprovalLoop(
 	sessionRules: Record<string, Record<string, Action>>,
 	onSaveBashRules?: SaveFn,
 	onSaveWriteRules?: SaveFn,
+	notice?: string,
 ): Promise<{ block: true; reason: string } | undefined> {
 	while (true) {
 		unauthorizedCommands = findUnauthorizedCommands(allCommands, toolRules);
@@ -504,6 +551,7 @@ async function runApprovalLoop(
 			undefined,
 			expandedWrappers,
 		);
+		if (notice) promptData.title = `${promptData.title} — ${notice}`; // LOCAL PATCH 0012
 		const choice = await showApprovalDialog(ctx, promptData, choices);
 
 		if (
@@ -651,6 +699,18 @@ async function handleToolApproval(
 	if (action === "allow") return;
 	if (action === "deny") {
 		return { block: true, reason: "[Blocked by pi-guard: Security policy]" };
+	}
+	// LOCAL PATCH 0012: auto mode (see handleBashTool); writes into a .pi directory keep the dialog
+	if (autoActive()) {
+		const hard = hardStopCall(ctx.cwd);
+		if (hard) {
+			decisionLog({ kind: "auto-hard", tool, hit: hard, what: String(autoCall()?.input.path ?? "").slice(0, 300) });
+		} else {
+			const d = await autoDecide(pi, ctx, `${tool} needs approval${promptData.body ? `: ${promptData.body.replace(/\s+/g, " ").slice(0, 200)}` : ""}`);
+			if (d === "allow") return;
+			if ("block" in d) return d;
+			if (d.dialog) promptData = { ...promptData, title: `${promptData.title} — ${d.dialog}` };
+		}
 	}
 	if (!canAsk(ctx)) {
 		return {

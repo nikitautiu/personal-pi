@@ -29,6 +29,9 @@ export function quoteForeign(text: string, tag: string): string {
 }
 function guardNote(t: string, tag: string): string | null {
   const g = GUARD_RE.exec(t);
+  // pi-guard auto mode (patch 0012): "Auto mode: <the check's reason>"
+  const auto = g && /^Auto mode: (.*)$/.exec(g[1]);
+  if (auto) return `${tag} Blocked by the permission guard: the auto-mode check stopped this call (${auto[1]}). ${NO_WORKAROUND} take a safer route, or tell the user what you need and why.`;
   if (g) return `${tag} Blocked by the permission guard: ${GUARD[g[1]] ?? `${g[1]}. ${NO_WORKAROUND} continue with non-destructive steps, or ask the user.`}`;
   if (LOOP_RE.test(t)) return `${tag} ${t} If you are waiting for something, run it in the background instead (wait-and-watch skill).`;
   return null;

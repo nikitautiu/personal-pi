@@ -5,6 +5,7 @@ L=$(cd "$(dirname "$0")/.." && pwd); X=$(dirname "$L"); R=$HOME/.pi/agent/instal
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/home/.pi/agent" "$T/proj/src" "$T/proj/.git"; cp -r "$X" "$T/pi-guard"; rm -rf "$T/pi-guard/local"
 ln -s "$R/typebox" "$T/pi-guard/node_modules/typebox"; ln -s "$R/@earendil-works" "$T/pi-guard/node_modules/@earendil-works"
+cp -r "$(dirname "$X")/_lib" "$T/_lib"   # patch 0012: src/auto.ts imports ../../_lib (judge, transcript)
 cp "$L/test/run.mjs" "$T/"
 python3 -I -c "
 import json,sys; g=json.load(open(sys.argv[1])); g['rules']['bash']['shred']='deny'

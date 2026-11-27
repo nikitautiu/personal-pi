@@ -58,6 +58,24 @@ const GuardConfigSchema = Type.Object({
 	shortcuts: Type.Optional(Type.Record(Type.String(), Type.String())),
 	projects: Type.Optional(Type.Record(Type.String(), RulesSchema)),
 	denyText: Type.Optional(Type.Array(Type.String())),
+	// LOCAL PATCH 0012: auto mode
+	auto: Type.Optional(
+		Type.Object({
+			judge: Type.Optional(Type.Array(Type.String())),
+			hardStop: Type.Optional(Type.Array(Type.String())),
+		}),
+	),
+	autoProjects: Type.Optional(
+		Type.Record(
+			Type.String(),
+			Type.Object({
+				on: Type.Optional(Type.Boolean()),
+				trusted: Type.Optional(Type.Array(Type.String())),
+				alsoBlock: Type.Optional(Type.Array(Type.String())),
+				alsoAllow: Type.Optional(Type.Array(Type.String())),
+			}),
+		),
+	),
 });
 
 // ── Config validation ──
@@ -90,6 +108,8 @@ export function validateLoadedGuardConfig(input: unknown): LoadedConfigResult {
 	if (cfg.shortcuts) config.shortcuts = cfg.shortcuts;
 	if (cfg.projects) config.projects = cfg.projects;
 	if (cfg.denyText) config.denyText = cfg.denyText;
+	if (cfg.auto) config.auto = cfg.auto;
+	if (cfg.autoProjects) config.autoProjects = cfg.autoProjects;
 	return { config };
 }
 
@@ -376,6 +396,11 @@ export function buildGuardSettings(
 				}),
 			...(config.denyText &&
 				config.denyText.length > 0 && { denyText: config.denyText }),
+			...(config.auto && { auto: config.auto }),
+			...(config.autoProjects &&
+				Object.keys(config.autoProjects).length > 0 && {
+					autoProjects: config.autoProjects,
+				}),
 		},
 	};
 }

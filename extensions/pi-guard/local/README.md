@@ -22,6 +22,8 @@ The guard itself had gaps; patches 0002-0004 and 0007 close the ones that matter
 | 0009 | Background agents (`PI_GUARD_NO_ASK=1`): `!cmd` typed into the child's prompt is refused (`user_bash`), and `/guard toggle/enable/disable/profile` is refused (it would save globally). denyText skips search-query tools (web_search, get_search_content, source_check). |
 | 0010 | Structured `interactive_shell` spawns (`spawn: {agent, mode}`) carry no `command`, so they passed unchecked (`spawn: {agent: "claude"}` started Claude Code). They are checked as the word `spawn:<agent>` with the normal dialog and session/project approvals: `spawn:worker`/`spawn:scout` allow, `spawn:general` asks; a spawn without agent is `spawn:default` (= the default type's rule, generated). |
 | 0011 | Spawned children inherit the parent's **session** approvals ("Temporarily allow ... this session only"). The parent writes them to `$XDG_RUNTIME_DIR/pi-guard/<session>.json` (mode 600) when they change and exports `PI_GUARD_INHERIT`; a child (`PI_GUARD_NO_ASK=1`) reads the file before each call, so later approvals count too. Global denies still win. A call allowed only by an inherited rule is logged `inherited-allow`. Before: about 12 child calls were blocked with "No interactive session available" in 81 sessions. |
+| 0012 | **Auto mode** (`/guard auto [on|off|log]`, saved per project in `guard.autoProjects` of the global settings.json; `src/auto.ts`). While on, a call that would open the dialog is checked by a side call to the session's model (card `config/agents/guard-check.md`: its own prompt, fed only the user's messages and the assistant's tool calls). Allowed: the call runs. Stopped: blocked with the reason (`Auto mode: ...`); after 3 stops in a row or 20 in the session the normal dialog opens instead. Allowed interpreters (`guard.auto.judge`, default python, node, make, npm run, npx, awk, env, printenv ...) are checked too. Always the dialog: `sudo`/`su`/`doas`/`pkexec` (`guard.auto.hardStop`), `PI_GUARD_*`, anything in a `.pi` directory. Deny rules and denyText still come first. `/guard allow-last` lets the last stopped call through once. Children follow the parent (`<session>.auto.json` next to the inherited rules). Logged as `auto-allow`, `auto-block`, `auto-escalate`, `auto-noverdict`, `auto-hard`. |
+| 0013 | The built-in matchers (bash, read, write, edit, grep, find, ls) always apply; `guard.matchers` adds to them. Upstream replaced them with whatever settings.json listed, and `saveConfig` writes only the non-default ones. So after any saved approval the next session had no bash/read/write/edit matcher: every bash command asked ("bash Permission Required"), in-project writes asked, and the deny rules for `read` (`.env`, keys) and for bash commands were not applied. |
 
 Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guard"` (install.sh). Defaults:
 - **Allowed:** reads, writes and edits inside the project and /tmp, `.git/info/exclude`, `~/.pi/agent/memory.md`,
@@ -39,6 +41,32 @@ Config: `guard-config.json` is merged into `~/.pi/agent/settings.json` as `"guar
 
 Approvals made in the dialog are saved into settings.json, not into guard-config.json. Copy them back if you want them
 in the template.
+
+## Auto mode (patch 0012)
+
+`/guard auto` switches it for the session and saves the state for the project; a new session in that project starts
+in it (footer: `guard: auto`). Each check leaves one line in the transcript that the model does not see:
+`✓ auto  <command>` or `⛔ auto: blocked <command> — <reason>`.
+
+- The check reads: the project root, the lines from `guard.autoProjects[<root>]`, the session as `U:` (your
+  messages) and `T:` (tool calls, shortened) lines, why the guard stopped, and the call as JSON. It does not read
+  the assistant's text or tool results, so neither the assistant nor a fetched page can argue with it.
+- Only your messages give permission. If the assistant asks you and you say yes, the next try passes for that
+  reason.
+- No answer from the model (timeout, bad JSON): the normal dialog; in a child the call is blocked. An interpreter
+  the rules allow runs as without auto mode.
+- An allowed call is remembered for the session (same tool, same input); nothing is written to the rules.
+- Per project, in the global settings.json (free text, read by the check):
+
+  ```json
+  "autoProjects": { "/path/to/project": { "on": true,
+    "trusted": ["192.168.1.5 (model server)"], "alsoBlock": ["never touch data/"],
+    "alsoAllow": ["may restart the dev server on :5173"] } }
+  ```
+
+Limits: the check sees inline code (`python -c`, heredocs) and what the session wrote into a file (first 300
+characters), not the contents of an existing script that is run. It is the same model that chose the command.
+It catches overreach and accidents; it is not a sandbox.
 
 Not a sandbox. Allowed interpreters (python, node, awk) can do anything, and rules match words in order, not by
 position. It stops a careless model, not a determined one.

@@ -93,6 +93,8 @@ for k in ("lastChangelogVersion", "extensionChangelogVersions"):          # pi's
     if k in old: s[k] = old[k]
 projects = old.get("guard", {}).get("projects")                         # "always allow in this project"
 if projects: s.setdefault("guard", {})["projects"] = projects
+auto = old.get("guard", {}).get("autoProjects")                         # auto mode per project (/guard auto)
+if auto: s.setdefault("guard", {})["autoProjects"] = auto
 local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "github:", "http:", "https:", "ssh:"))
 s["packages"] = [repo_ref] + [p for p in s.get("packages", []) if not local(p)]
 json.dump(s, open(f"{agent}/settings.json", "w"), indent=2); open(f"{agent}/settings.json", "a").write("\n")

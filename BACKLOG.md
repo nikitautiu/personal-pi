@@ -236,7 +236,8 @@ Spawned agents
   today); the parent's pi-guard shows the normal dialog labelled with the child's type; once / this session (goes
   into the parent's session rules, which patch 0011 already passes to every child) / project / everywhere / reject.
   Claude Code shows a subagent's prompts in the main UI. Trigger: `pi-guard:block` "No interactive session" in
-  children after 0011, >= 3.
+  children after 0011, >= 3. Since 2026-11-27 a child of a parent in auto mode is checked by the model instead
+  of blocked (patch 0012), so count only blocks from sessions without auto mode.
 - **Failure mode: a brief primes the helper with the parent's guess** (2 sessions, 2026-11-08): the parent wrote
   its own unverified memory into the brief ("2023 Part 5 OVA" - doesn't exist; Monster "likely 1950s-1960s" -
   really 1986 + 1995-97). The scout turned the guess into tasks / search terms, kept hits that fit, dropped the one
@@ -257,6 +258,12 @@ Spawned agents
   with `forked: true` and cacheRead < 50% of input).
 - Effort on top in a fork (`models.json` effort.fork_note; medium is our own sentence, not the template's): check
   that forks follow it. Trigger: >= 3 forks with effort != inherit; compare their thinking tokens with fresh spawns.
+- **Auto mode, measure after** (built 2026-11-27): from `sessionstats.py --details pi-guard`: the check's `ms`
+  per call (interpreters are checked on every run; if that drags, shorten `guard.auto.judge`), the share of
+  `auto-block` you would have allowed (`/guard allow-last` uses), and anything it let through that you would not
+  have. Not built, with triggers: `onBlock: dialog` (ask at once while you are present) if blocks cost turns in
+  >= 3 sessions; web fetches checked (they are `allow` today) on the first unwanted upload; a sandbox (bwrap, no
+  network) for what the check can't see: the contents of an existing script that is run.
 - pi-guard `local/test/test.sh` fails 2 cases since before 2026-11-08 (writes to `~/.zshenv` and `~/.bash_aliases`
   allowed); the unit suite passes. Check which rule allows them.
 - guard-config.json (template) and config/settings.json `guard` drifted (template has `curl -d @*`/`-F`/`-T`
@@ -312,14 +319,18 @@ Your decisions (parked)
   Idea: reuse compaction-harness's captured last payload (finalized: stubs + tags), append the question as one user
   message ("side question, no tools"), stream the answer into an overlay, never added to the main conversation;
   follow-ups appended the same way. Only the question + answer are new tokens. ~100 lines; loses btw's tool use.
-- **Investigate `pi-anywhere`** (npm 0.3.2, user 2026-11-05): "native remote mobile web chat for pi via Cloudflare
-  Tunnel" - pi from the phone. Before installing: read the source; it exposes an agent with shell access through a
-  public tunnel, so check the auth (Cloudflare Access? token?), what the web UI can do (approve pi-guard asks?),
-  where it runs, and whether a LAN-only / Tailscale route would do instead of a public tunnel.
 - K-E3 newer TabbyAPI image (changes the pinned digest). K-A4 add-dir tools: kept (2026-11-05).
 - B58 strip a leading `cd <cwd> &&` in pi-guard, B40 git rule pack: vendored/guard config, your call.
 
 ## Rejected (with the reason; re-propose only with new evidence)
+- `pi-anywhere` for remote control (checked 2026-11-27 at 0.6.0): always opens a public Cloudflare quick tunnel,
+  HTTP server on 0.0.0.0, a 12-hex token in the URL, the `cloudflared` dependency downloads a binary at install,
+  and extension dialogs (pi-guard's) are not forwarded. Also out: remote-pi (relay sees the text), pi-remote-control
+  (author's gateway, iOS only), the Telegram packages (third-party cloud). What would work, not built (user:
+  leave remote out): tmux + ssh to the real terminal (every dialog works, nothing to install; Tailscale/WireGuard
+  for outside the LAN), or pi-mobile 0.4.0 (same live session, loopback + `tailscale serve`, per-device encryption;
+  it forwards `select`/`confirm`/`input` but not `custom`, so pi-guard's dialog and pi-plan's picker would need a
+  `select` fallback; new, ~130 downloads a week, read the source first).
 - pi-guard patches that guess approval prefixes or rank rules (0010/0011, reverted): you edit patterns yourself.
 - Multi-agent fan-out and background consolidation agents running on their own: one shared GPU. (LLM
   classifiers / side models were also here until 2026-11-09: re-opened, see Side calls in Next.)
@@ -335,6 +346,15 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **pi-guard auto mode** (2026-11-27, user; patch 0012): `/guard auto`, per project. A call that would ask is
+  checked by the session's model through a lean side card (`guard-check`: your messages + the tool calls, no
+  assistant text, no tool results; Claude Code's auto-mode shape). Stop -> block note; dialog after 3 in a row / 20
+  per session; sudo and `.pi` always ask; allowed interpreters are checked too; children follow the parent.
+  Logs: `pi-guard:auto-allow|auto-block|auto-escalate|auto-noverdict|auto-hard` (with `ms`).
+- **pi-guard lost its built-in matchers after a saved approval** (found 2026-11-27 while building auto mode; patch
+  0013): settings.json kept only `interactive_shell` in `guard.matchers` after a save, and loading replaced the
+  defaults with that list: next session every bash command asked, in-project writes asked, and the `read` / bash
+  deny rules were off (denyText still held). Fixed on load; install.sh had been masking it by rewriting the template.
 - Skills `brainstorm` and `write-skill` (2026-11-27, user: "go"; the essentials of superpowers brainstorming /
   writing-skills and Claude's skill-creator, ~1.8K and ~2.3K): user only (`disable-model-invocation`), checked
   hidden from the model's list; brainstorm tried once on DeepSeek (read first, one question, nothing built).

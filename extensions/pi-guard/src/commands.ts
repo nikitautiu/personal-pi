@@ -5,6 +5,7 @@ import {
 	saveConfig,
 	savedProjectRules,
 } from "./config.ts";
+import { handleAutoCommand } from "./auto.ts";
 import type { Action, GuardConfig, Rules } from "./types.ts";
 
 export interface GuardContext {
@@ -194,7 +195,7 @@ export async function handleGuardCommand(
 	// typed into a /spawn child would otherwise switch the guard off for every session (it saves globally).
 	if (
 		process.env.PI_GUARD_NO_ASK === "1" &&
-		["toggle", "enable", "disable", "profile"].includes(action)
+		["toggle", "enable", "disable", "profile", "auto", "allow-last"].includes(action)
 	) {
 		return {
 			message: "pi-guard settings can't be changed from a background agent (PI_GUARD_NO_ASK).",
@@ -221,8 +222,13 @@ export async function handleGuardCommand(
 		return { message: buildListOutput(context, cwd, trusted), type: "info" };
 	}
 
+	// LOCAL PATCH 0012: auto mode
+	if (action === "auto" || action === "allow-last") {
+		return handleAutoCommand(action, target, context.config, cwd);
+	}
+
 	return {
-		message: "Usage: /guard <toggle|enable|disable|profile|list>",
+		message: "Usage: /guard <toggle|enable|disable|profile|list|auto [on|off|log]|allow-last>",
 		type: "warning",
 	};
 }

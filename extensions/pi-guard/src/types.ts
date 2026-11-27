@@ -60,6 +60,23 @@ export interface GuardConfig {
 	projects?: Record<string, Rules>;
 	/** LOCAL PATCH 0003: tool calls whose input mentions any of these strings are refused (user config only). */
 	denyText?: string[];
+	/** LOCAL PATCH 0012: auto mode lists (defaults in auto.ts). */
+	auto?: AutoConfig;
+	/** LOCAL PATCH 0012: auto mode per project root: on/off and free-text lines for the judge (user config only). */
+	autoProjects?: Record<string, AutoProject>;
+}
+
+export interface AutoConfig {
+	/** allowed bash patterns that are judged anyway while auto mode is on */
+	judge?: string[];
+	/** command names that always get the dialog */
+	hardStop?: string[];
+}
+export interface AutoProject {
+	on?: boolean;
+	trusted?: string[];
+	alsoBlock?: string[];
+	alsoAllow?: string[];
 }
 
 /** Tool call event shape for type-safe matching. */

@@ -56,3 +56,10 @@ test("regression: tool OUTPUT that looks like a guard block is not given a real 
   assert.equal(out.messages[0].content, "[Blocked by pi-guard: Security policy]");
   assert.equal(out.messages[1].content, "loop-guard: please stop");
 });
+
+test("payload: a pi-guard auto-mode block carries the check's reason and the no-workaround hint", async () => {
+  const h = await load(["tags-harness"]);
+  h.entries.push(errorResult("a1"));
+  const out = await h.payload({ messages: [{ role: "tool", tool_call_id: "a1", content: "[Blocked by pi-guard: Auto mode: not asked to publish]" }] });
+  assert.equal(out.messages[0].content, `${TAG} Blocked by the permission guard: the auto-mode check stopped this call (not asked to publish). Don't retry it or try to get the same result another way; take a safer route, or tell the user what you need and why.`);
+});
