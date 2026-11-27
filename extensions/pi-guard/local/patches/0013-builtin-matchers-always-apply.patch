@@ -1,0 +1,15 @@
+diff --color -ruN a/src/config.ts b/src/config.ts
+--- a/src/config.ts	2026-11-27 09:26:44.878937470 +0100
++++ b/src/config.ts	2026-11-27 09:26:44.881286561 +0100
+@@ -98,7 +98,10 @@
+ 	const cfg = input as Static<typeof GuardConfigSchema>;
+ 	const config: GuardConfig = {
+ 		enabled: cfg.enabled ?? true,
+-		matchers: cfg.matchers ?? DEFAULT_CONFIG.matchers,
++		// LOCAL PATCH 0013: the built-in matchers always apply; settings add to them. saveConfig writes only the
++		// non-default ones, so after any saved approval the next session had lost bash/read/write/edit matching
++		// (every bash command asked, in-project writes asked, deny rules for read and bash were not applied).
++		matchers: { ...DEFAULT_CONFIG.matchers, ...(cfg.matchers ?? {}) },
+ 		rules: cfg.rules ?? {},
+ 	};
+ 	if (cfg.profiles) config.profiles = cfg.profiles;

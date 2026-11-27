@@ -80,7 +80,10 @@ export function validateLoadedGuardConfig(input: unknown): LoadedConfigResult {
 	const cfg = input as Static<typeof GuardConfigSchema>;
 	const config: GuardConfig = {
 		enabled: cfg.enabled ?? true,
-		matchers: cfg.matchers ?? DEFAULT_CONFIG.matchers,
+		// LOCAL PATCH 0013: the built-in matchers always apply; settings add to them. saveConfig writes only the
+		// non-default ones, so after any saved approval the next session had lost bash/read/write/edit matching
+		// (every bash command asked, in-project writes asked, deny rules for read and bash were not applied).
+		matchers: { ...DEFAULT_CONFIG.matchers, ...(cfg.matchers ?? {}) },
 		rules: cfg.rules ?? {},
 	};
 	if (cfg.profiles) config.profiles = cfg.profiles;

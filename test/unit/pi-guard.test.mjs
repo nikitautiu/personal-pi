@@ -76,3 +76,23 @@ test("regression: in a background agent (PI_GUARD_NO_ASK) typed !commands and /g
     assert.notEqual(g.guard.enabled, false);
   } finally { process.env.HOME = prev.HOME; if (prev.NO === undefined) delete process.env.PI_GUARD_NO_ASK; else process.env.PI_GUARD_NO_ASK = prev.NO; }
 });
+
+test("regression (patch 0013): settings that list only extra matchers keep the built-in ones (state after any saved approval)", async () => {
+  const S = fakeHome();
+  const file = S + "home/.pi/agent/settings.json";
+  const g = JSON.parse(fs.readFileSync(file, "utf8"));
+  g.guard.matchers = { interactive_shell: g.guard.matchers.interactive_shell };   // what saveConfig writes
+  fs.writeFileSync(file, JSON.stringify(g));
+  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+  const prev = process.env.HOME; process.env.HOME = S + "home";
+  try {
+    const ctx = h.ctx({ cwd: S + "proj", hasUI: false });
+    const got = async (tool, input) => { const r = await h.toolCall(tool, input, ctx); return r.block ? r.reason.replace(/^\[Blocked by pi-guard: |\]$/g, "") : "ALLOW"; };
+    assert.equal(await got("bash", { command: "ls -la" }), "ALLOW");
+    assert.equal(await got("bash", { command: "shred x" }), "Security policy");
+    assert.equal(await got("bash", { command: "rm -rf build" }), "No interactive session available");
+    assert.equal(await got("read", { path: ".env" }), "Security policy");
+    assert.equal(await got("write", { path: "src/a.py", content: "x" }), "ALLOW");
+    assert.equal(await got("write", { path: "/etc/hosts", content: "x" }), "No interactive session available");
+  } finally { process.env.HOME = prev; }
+});
