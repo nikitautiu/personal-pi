@@ -203,9 +203,8 @@ Memory (brainstorm 2026-11-05, Claude Code-inspired; the user wants more automat
   save-trigger rule is measurable. Cheap; do together with the rule.
 - **Why-lines for corrections** (Claude Code's feedback memories carry **Why:** / **How to apply:**): one line
   `- <rule> - why: <reason> (date)` so a later session can judge edge cases instead of following blindly.
-- **/memory-review** (user command, one model turn): the model reads this session's user messages and proposes
-  memory lines; you approve the diff. Claude Code's background "dream" made on demand: no background agent, no regex
-  guessing (B52 rejected).
+- **/memory-review**: built 2026-11-27 as the user-only skill `reflect` (see Done), with the why-lines above for
+  corrections.
 - **Save at handoff**: when you run /handoff, also propose durable facts from the handoff summary as memory lines.
 - **Index + detail files** when memory outgrows ~400 tokens: one index line per topic, detail in
   .agent/notes/<topic>.md read on demand (Claude Code's MEMORY.md + files, without its per-message picker).
@@ -355,6 +354,13 @@ Your decisions (parked)
   0013): settings.json kept only `interactive_shell` in `guard.matchers` after a save, and loading replaced the
   defaults with that list: next session every bash command asked, in-project writes asked, and the `read` / bash
   deny rules were off (denyText still held). Fixed on load; install.sh had been masking it by rewriting the template.
+- Skill `reflect` and `/review --fresh` (2026-11-27, user: "implement"; ideas from the user's `reflecting` and
+  `reviewing-code` Claude Code skills). `reflect` = the parked /memory-review as a user-only skill: candidates from
+  the user's messages, numbered list, saves only approved lines, corrections carry `- why:`. `/review --fresh` = the
+  existing review by a scout that has not seen the session (it reads the diff itself); opt-in because a helper run
+  costs ~5.6K prompt tokens ("review agents" stay skipped as an automatic step). Also `outside-in-planning` and
+  `implementing-tdd` added as written by the user; the TDD skill's `/running-pytest`, `/linting-code`,
+  `/reviewing-code` lines reworded to the project's own tools. Unit-tested only: try both live, then measure loads.
 - Skills `brainstorm` and `write-skill` (2026-11-27, user: "go"; the essentials of superpowers brainstorming /
   writing-skills and Claude's skill-creator, ~1.8K and ~2.3K): user only (`disable-model-invocation`), checked
   hidden from the model's list; brainstorm tried once on DeepSeek (read first, one question, nothing built).

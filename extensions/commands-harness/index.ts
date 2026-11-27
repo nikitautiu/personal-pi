@@ -1,6 +1,8 @@
 // coding: user commands for the coding loop. Zero always-on tokens: nothing exists for the model until you type one.
 // - /review [focus]: one user message with the uncommitted diff (stat + capped diff + untracked files) and a strict
 //   report format (file:line - what breaks and the triggering input, or exactly "(none)"). Read-only.
+//   /review --fresh [focus]: the same review by a scout that never saw this session (it reads the diff itself, so the
+//   diff is not loaded here); the session then checks each finding against the code before passing it on.
 // - /commit [hint]: status, diff, recent log pre-loaded + a 3-step recipe (stage named files, Conventional Commit in
 //   the log's style, never push / --no-verify / amend unless asked).
 // - /done-when <cmd> | off: a check that must pass before the agent stops (Claude Code's Stop-hook idea). Runs on
@@ -36,6 +38,8 @@ function changes(cwd: string) {
   const untracked = status.split("\n").filter((l) => l.startsWith("?? ")).map((l) => l.slice(3));
   return { status, stat, diff, untracked };
 }
+const FORMAT = "Report each finding as one line: `file:line - what breaks, and the input or state that triggers it`, quoting the " +
+  "line. Only real defects you can point to; no style notes. If there are none, reply exactly: (none)";
 const fence = (cmd: string, out: string) => `$ ${cmd}\n${out || "(empty)"}`;
 
 /** /harness: what the harness did in this session, from its own log entries (never sent to the model). */
@@ -74,18 +78,39 @@ export default function (pi: ExtensionAPI) {
   pi.on("before_agent_start", async () => { rounds = 0; gaveUp = false; });   // a new prompt from the user
 
   pi.registerCommand("review", {
-    description: "Review the uncommitted changes for bugs (read-only): /review [what to focus on]",
+    description: "Review the uncommitted changes for bugs (read-only): /review [--fresh] [what to focus on] (--fresh: by a helper that has not seen this session)",
     handler: async (args: string, ctx: any) => {
       const cwd = ctx.cwd ?? process.cwd();
       if (!isRepo(cwd)) { ctx.ui?.notify?.("/review: not a git repository", "warning"); return; }
       const c = changes(cwd);
       if (!c.status) { ctx.ui?.notify?.("/review: no uncommitted changes", "info"); return; }
-      LOG(pi, "commands-harness", "review", { chars: c.diff.length, untracked: c.untracked.length });
+      const fresh = /^--fresh(\s|$)/.test(String(args ?? "").trim());
+      if (fresh) args = String(args).trim().slice("--fresh".length);
+      LOG(pi, "commands-harness", "review", { chars: c.diff.length, untracked: c.untracked.length, ...(fresh ? { fresh: true } : {}) });
+      if (fresh) {
+        const brief = [
+          `Review the uncommitted changes in ${cwd} for correctness bugs. You did not write them and know nothing about ` +
+          "why they were made: judge only what the code does.",
+          "Run `git status --short` and `git diff HEAD`, and read the changed files where you need more context." +
+          (c.untracked.length ? ` Untracked (new) files, read them too: ${c.untracked.join(", ")}.` : ""),
+          args?.trim() ? `Focus: ${args.trim()}` : "",
+          FORMAT + " Do not edit anything.",
+        ].filter(Boolean).join("\n");
+        pi.sendUserMessage([
+          "Get a review of the uncommitted changes from a helper that has not seen this session. Call " +
+          '`delegate({agent: "scout", brief: <the brief below, copied as is>})` (not fork: it must not inherit this ' +
+          "conversation; add nothing about what the change is for), then end your turn.",
+          "When its report arrives: check each finding against the code (read the quoted line). Then list the findings " +
+          "in the same one-line format, each marked `confirmed` or `not a defect: <why>`. Do not edit anything; I decide " +
+          "what gets fixed.",
+          `Brief:\n${brief}`,
+        ].join("\n\n"));
+        return;
+      }
       pi.sendUserMessage([
         "Review the uncommitted changes below for correctness bugs. Read the changed files where you need more context. " +
         "Do not edit anything.",
-        "Report each finding as one line: `file:line - what breaks, and the input or state that triggers it`, quoting the " +
-        "line. Only real defects you can point to; no style notes. If there are none, reply exactly: (none)",
+        FORMAT,
         args?.trim() ? `Focus: ${args.trim()}` : "",
         c.untracked.length ? `Untracked (new) files, read them too: ${c.untracked.join(", ")}` : "",
         fence("git diff --stat HEAD", c.stat), fence("git diff HEAD", capped(c.diff)),

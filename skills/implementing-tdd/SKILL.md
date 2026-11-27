@@ -12,7 +12,7 @@ production code without a failing test first.
 
 - Identify the outermost public interface being built (function, operation, asset)
 - Write ONE acceptance/integration test that exercises the full path
-- The test MUST fail - run it with `/running-pytest` to confirm
+- The test MUST fail - run it with the project's test command to confirm
 - Show the failing test to the user for verification before proceeding
 - Mock ONLY at system boundaries (external DB, HTTP, filesystem) - NEVER mock internal modules
 
@@ -23,13 +23,13 @@ missing a field - update that test here in RED, before writing code, so one
 implementation drives the whole suite green instead of leaving you to chase a
 red the implementation itself caused. Watch it fail for that reason first.
 Don't add a separate test the updated assertion already covers. (Brittle
-full-equality assertions are a smell of their own - see `.claude/rules/testing.md`.)
+full-equality assertions are a smell of their own.)
 
 ## 2. GREEN - Make it pass with minimal code
 
 - Write the simplest code that makes the failing test pass
 - Stub or hardcode if it passes - let new tests force generalization
-- After each unit, run `/running-pytest` to confirm green
+- After each unit, run the tests to confirm green
 
 ### Working inward
 
@@ -47,8 +47,8 @@ needed. Each component gets its own red/green cycle before wiring up.
 
 - All tests MUST stay green throughout refactoring
 - Apply code quality principles (DRY rule-of-three, SRP, dead code removal)
-- Run `/linting-code` after refactoring
-- Consider invoking `/reviewing-code` to validate the implementation against design principles before moving on
+- Run the project's linter and type checker after refactoring
+- Before moving on, consider suggesting the user run `/review --fresh` (a helper that has not seen this session reviews the diff)
 
 ## 4. REPEAT
 

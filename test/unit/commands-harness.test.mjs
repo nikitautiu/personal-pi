@@ -33,6 +33,28 @@ test("/review: one user message with the diff, untracked files and the strict fo
   assert.equal(h.logsOf("commands-harness", "review").length, 1);
 });
 
+test("/review --fresh: a delegate instruction with a self-contained brief, no diff loaded here", async () => {
+  const h = await load(["commands-harness"]);
+  const d = repo();
+  fs.writeFileSync(path.join(d, "a.py"), "def f(x):\n    return x - 1\n");
+  fs.writeFileSync(path.join(d, "new.py"), "print(1)\n");
+  await h.commands.review.handler("--fresh off-by-one", h.ctx({ cwd: d }));
+  const m = user(h)[0];
+  assert.match(m, /delegate\(\{agent: "scout"/);
+  assert.match(m, /not fork/);
+  const brief = m.slice(m.indexOf("Brief:\n"));
+  assert.ok(brief.includes(d), "the brief names the directory");
+  assert.match(brief, /git diff HEAD/);
+  assert.match(brief, /Focus: off-by-one/);
+  assert.doesNotMatch(brief, /--fresh/);
+  assert.match(brief, /read them too: new\.py/);
+  assert.match(brief, /reply exactly: \(none\)/);
+  assert.doesNotMatch(m, /return x - 1/, "the diff itself stays out of this session");
+  assert.equal(h.logsOf("commands-harness", "review")[0].fresh, true);
+  await h.commands.review.handler("--freshness of the cache", h.ctx({ cwd: d }));
+  assert.match(user(h)[1], /Focus: --freshness of the cache/, "only the exact flag switches");
+});
+
 test("/review caps a huge diff with a pointer to the rest; not a repo -> notice only", async () => {
   const h = await load(["commands-harness"], { env: { CODING_DIFF_CHARS: "500" } });
   const d = repo();
