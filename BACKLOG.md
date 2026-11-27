@@ -9,6 +9,20 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. read-harness
       already tracks mtimes.
+- [ ] **Skill portfolio** (user 2026-11-27): keep improving the skill set, essentials only: ~2 KB per skill
+      (~500 tokens), none of the bulk of the originals (Claude's skill-creator 33K, superpowers 10-19K each). First
+      two, both user-invoked (`disable-model-invocation`, 0 always-on tokens):
+      - `brainstorm` (from superpowers brainstorming): read the project first, don't ask what the code answers; one
+        question at a time; 2-3 approaches with trade-offs + a recommendation; play the design back in short chunks,
+        the user's words apart from the model's proposals; nothing built before approval, then hand off to `/plan`.
+      - `write-skill` (skills are likely drafted with DeepSeek): skill-or-not ladder from the README; baseline first
+        (run the task without the skill, note the real failures, the skill fixes only those, rerun); description =
+        when to use it, never the steps (models follow a step-summary description and skip the body); form by
+        failure (broken rule -> prohibition, wrong output shape -> recipe, omission -> required field); one example,
+        long reference in a separate file; `python3 -I` scripts, output capped; register in `pi.skills` + README.
+      Later candidates: one pi-plan line (signatures and exact values, not full code; a plan much longer than its
+      spec is a warning). Skipped from superpowers: TDD iron law, subagent-per-task, worktrees, review agents,
+      "invoke at 1% chance" bootstrap (one GPU / token budget). Measure loads in `sessionstats`.
 - [ ] **Try `/done-when` live** (unit-tested only; `pi -p` can't run slash commands).
 - [ ] Ctrl+Backspace: if it still deletes one character, set the terminal to send `^W` (Alacritty/Konsole recipe in
       the session notes of 2026-11-05).
@@ -77,7 +91,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
      tasks is untested. Needed before moving the delegation threshold either way.
   4. *bash vs read*: 889 bash calls against 132 read and 3 grep; lookups through bash bypass the read guards and the
      batch rule. Find out why before changing anything.
-  5. Skills phase: brainstorm / design-before-build; web-research gets the notes pattern (facts + source, then a
+  5. Skills phase: brainstorm / design-before-build (now the Skill portfolio item in Next); web-research gets the notes pattern (facts + source, then a
      consistency line) that the live JoJo run produced on its own after the checkpoint note.
   6. Memory phase: the router side call at message submit proposes a line when the message states a preference or a
      correction; you approve.
@@ -327,7 +341,6 @@ Your decisions (parked)
 - Head-preserving compaction (B103), summarizer tool guard (B60): staged compaction / upstream cover them.
 - Encoded-payload, broad-kill and destructive-git guards (B41, B42, B39, B45): pi-guard already asks.
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
-- Skill-writer skill: pi's docs/skills.md + README conventions cover it.
 
 ## Done (newest first; details in the commits and the README)
 - Remote helpers are a `model` option on delegate, not cards of their own (2026-11-26, user: "remote versions of the
