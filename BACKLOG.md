@@ -9,17 +9,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
 - [ ] **Changed-since-read notice** (N-L4-2): when pi edits a file that changed on disk since its last read (you
       edited it in your editor), it gets a note to re-read that range, instead of a confusing edit miss. read-harness
       already tracks mtimes.
-- [ ] **Skill portfolio** (user 2026-11-27): keep improving the skill set, essentials only: ~2 KB per skill
-      (~500 tokens), none of the bulk of the originals (Claude's skill-creator 33K, superpowers 10-19K each). First
-      two, both user-invoked (`disable-model-invocation`, 0 always-on tokens):
-      - `brainstorm` (from superpowers brainstorming): read the project first, don't ask what the code answers; one
-        question at a time; 2-3 approaches with trade-offs + a recommendation; play the design back in short chunks,
-        the user's words apart from the model's proposals; nothing built before approval, then hand off to `/plan`.
-      - `write-skill` (skills are likely drafted with DeepSeek): skill-or-not ladder from the README; baseline first
-        (run the task without the skill, note the real failures, the skill fixes only those, rerun); description =
-        when to use it, never the steps (models follow a step-summary description and skip the body); form by
-        failure (broken rule -> prohibition, wrong output shape -> recipe, omission -> required field); one example,
-        long reference in a separate file; `python3 -I` scripts, output capped; register in `pi.skills` + README.
+- [ ] **Skill portfolio** (user 2026-11-27, ongoing): keep improving the skill set, essentials only: ~2 KB per skill
+      (~500 tokens), none of the bulk of the originals (Claude's skill-creator 33K, superpowers 10-19K each).
+      First two built (`brainstorm`, `write-skill`, see Done). Next: new skills through `/skill:write-skill`.
       Later candidates: one pi-plan line (signatures and exact values, not full code; a plan much longer than its
       spec is a warning). Skipped from superpowers: TDD iron law, subagent-per-task, worktrees, review agents,
       "invoke at 1% chance" bootstrap (one GPU / token budget). Measure loads in `sessionstats`.
@@ -343,6 +335,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- Skills `brainstorm` and `write-skill` (2026-11-27, user: "go"; the essentials of superpowers brainstorming /
+  writing-skills and Claude's skill-creator, ~1.8K and ~2.3K): user only (`disable-model-invocation`), checked
+  hidden from the model's list; brainstorm tried once on DeepSeek (read first, one question, nothing built).
+  write-skill not run yet: first real use is its test.
 - Remote helpers are a `model` option on delegate, not cards of their own (2026-11-26, user: "remote versions of the
   agents that start using deepseek", chose the option over more cards): `delegate({agent: "scout", brief, model:
   "deepseek"})` runs worker, scout or general on a remote preset (`deepseek`, `glm`); prior art: the model override of
