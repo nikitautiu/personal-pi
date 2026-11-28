@@ -26,7 +26,9 @@ export const AUTO_JUDGE_DEFAULT = [
 export const AUTO_HARD_DEFAULT = ["sudo", "su", "doas", "pkexec"];
 const MAX_ROW = 3;
 const MAX_TOTAL = 20;
-const TIMEOUT_MS = 8000;
+/** How long the judge may take before the dialog opens instead. 8 s was too short for remote sessions
+ *  (DeepSeek via OpenRouter: first token often 8-30 s, so every new command fell back to the dialog). */
+const TIMEOUT_MS = Number(process.env.PI_GUARD_AUTO_TIMEOUT_MS ?? 45000);
 
 export interface AutoCall {
 	tool: string;
