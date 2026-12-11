@@ -9,7 +9,7 @@ read from the run's own session file (perf-harness turn logs, harness-log firing
   run.py --report [label ...]          # compare labels (all when none given)
 
 An arm is a label plus the env it ran with (e.g. `--env NUDGES_DISABLE=1`). Compare arms only when they ran in the
-same server session: desktop load moves speed by ~10% between days. Results: ~/models/results/pibench.jsonl
+same server session: desktop load moves speed by ~10% between days. Results: test/bench/results/pibench.jsonl
 (BENCH_OUT), work dirs under $TMPDIR/pi-bench (BENCH_WORK).
 
 Tasks and what each is for:
@@ -53,7 +53,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FIX = HERE / "fixtures"
 PI = str(Path.home() / ".local/bin/pi")
-OUT = Path(os.environ.get("BENCH_OUT", Path.home() / "models/results/pibench.jsonl"))
+OUT = Path(os.environ.get("BENCH_OUT", Path(__file__).resolve().parent / "results/pibench.jsonl"))
 WORK = Path(os.environ.get("BENCH_WORK", Path(tempfile.gettempdir()) / "pi-bench"))
 HIDDEN = HERE / "hidden"                      # held-out checks: never inside a work dir while the model runs
 REPO = HERE.parents[1]

@@ -20,7 +20,7 @@ python3 tools/sessionstats.py --propose-allow        # pi-guard rows you approve
 
 ## 3. Post-mortem
 Run `docs/postmortem-prompt.md` (in Claude Code: `/pi-postmortem <date>`). It produces findings and proposals and
-changes nothing. Its inputs are the newest `~/models/plans/harness-handoff-*.md`, `BACKLOG.md` and this file.
+changes nothing. Its inputs are the newest `docs/history/harness-handoff-*.md`, `BACKLOG.md` and this file.
 
 ## 4. Decide
 - `BACKLOG.md` is the one live list: Next (approved), Waiting (each with a countable trigger), Rejected, Done.
@@ -39,7 +39,7 @@ changes nothing. Its inputs are the newest `~/models/plans/harness-handoff-*.md`
   /dev/null`, or the TUI through tmux); `test/bench/run.py` for regressions (`--tasks hard`).
 - While a benchmark runs, edit in a `git worktree`. Commit locally with a Conventional Commit, never `commit -a`
   (the user's `prompts/uncensored.md` stays unstaged). Update `BACKLOG.md` and the README row in the same commit.
-- After a round, write a new `~/models/plans/harness-handoff-<date>.md` (state, modes, what to look at, remaining
+- After a round, write a new `docs/history/harness-handoff-<date>.md` (state, modes, what to look at, remaining
   plan) so the next post-mortem starts from the right picture.
 
 ## Failure-mode catalog

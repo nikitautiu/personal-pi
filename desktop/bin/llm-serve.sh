@@ -18,7 +18,7 @@
 #   http://127.0.0.1:8181  Anthropic /v1/messages (Claude Code)   <- anthropic_bridge.py
 #   http://<host>:8183     OpenAI /v1/chat/completions             <- TabbyAPI
 # Disk cache tier: /mnt/data/models/kvcache -> /app/kvcache (disk_cache_dir in the tier configs). LLM_EXTRA_MOUNT=host:container adds one more volume.
-# Benchmark numbers and rationale: ~/models/README.md
+# Benchmark numbers and rationale: pi-config/desktop/README-server.md
 set -euo pipefail
 
 TIER=${1:?usage: llm-serve.sh <swift|swiftheretic>-<ctx>k[-mtp][-kv<K><V>][-flag]   e.g. swift-208k}

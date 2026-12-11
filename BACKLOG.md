@@ -2,7 +2,7 @@
 
 The one live list of harness ideas: done, next, waiting for evidence, rejected. Update it in the same commit as the
 change. The README describes what exists. `docs/improvement-loop.md` says how to promote items from session evidence.
-History and research notes, not kept current: `~/models/plans/tweaks-backlog.md`, `cc-steering-*-2026-11-05.md`.
+History and research notes, not kept current: `docs/history/tweaks-backlog.md`, `cc-steering-*-2026-11-05.md`.
 Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... = checklist J of the tweaks backlog.
 
 ## Next (approved, not built)
@@ -56,7 +56,7 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   recap could bill the whole context uncached. The upstream pin (done 2026-11-13) does not change how long a
   provider keeps its cache.
 - **Approved additions, not built** (user 2026-11-10, "add everything"; detail and order in
-  the newest `~/models/plans/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
+  the newest `docs/history/harness-handoff-*.md`): ablation runs with the benchmark (one piece off per
   arm); post-mortems on demand with `docs/postmortem-prompt.md` (never scheduled); undo for every run (git
   snapshot + rollback command; check pi first); one clarifying question at submit when it changes the work
   (shadow first); source quality for facts (two sources or a "single source" label); one task file per task (plan

@@ -19,7 +19,7 @@ you don't know.
 - Notes that start with `[harness:` and what they mean: the "Harness notes" section of your rules.
 - pi itself (TUI, keys, commands, sessions, extensions API): the paths in your `<docs>` section; start with
   `rg -n -i "<word>"` over that docs folder, then read around the hit.
-- The model server (tiers, speed, cache): `~/models/README.md`.
+- The model server (tiers, speed, cache): `~/Documents/local_llm/pi-config/desktop/README-server.md`.
 
 ## How to answer
 - Quote the line you found with its path. If the docs don't say, answer "I don't know; the docs I checked

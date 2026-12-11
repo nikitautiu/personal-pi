@@ -11,7 +11,7 @@ Post-mortem of the local pi harness for the period since <YYYY-MM-DD> (and optio
 sessions, delegation, a session that went badly>).
 
 Before anything else, read:
-- the newest ~/models/plans/harness-handoff-*.md (state, modes, "what to look at", remaining plan, principles)
+- the newest docs/history/harness-handoff-*.md (state, modes, "what to look at", remaining plan, principles)
 - ~/Documents/local_llm/pi-config/BACKLOG.md (Next, Waiting with triggers, Rejected, the first Done entries) and
   docs/improvement-loop.md (failure-mode catalog)
 First check that there is something to review: list the session files under ~/.pi/agent/sessions newer than the
@@ -47,7 +47,7 @@ Report as: findings first (each with its count and where it was seen), then prop
 saved, each with its prior art, its always-on token cost, and its form (a mechanism, a hook, a command, a skill or
 a rule line). Say what you could not determine and on how many samples each number rests. Do not edit, commit or
 restart anything until I say go; after a go, follow docs/improvement-loop.md and update BACKLOG.md in the same
-commit as each change. When the work is done, write a new ~/models/plans/harness-handoff-<date>.md.
+commit as each change. When the work is done, write a new docs/history/harness-handoff-<date>.md.
 ```
 
 Notes
