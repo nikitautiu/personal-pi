@@ -14,6 +14,7 @@
 // Where each comes from:
 //   checkpoint  N turns without an edit/write (Qwen Code's exploration budget). Turns, not calls. Bash never resets
 //               it: guessing which commands modify counted curl/grep pipelines as edits (a 168-call loop, no note).
+//               Off in helpers whose card has neither write nor edit (scouts got it in 25 of 29 runs, 2026-11-29).
 //   git-streak  git status/diff/log/show N times in a row (Qwen Code)
 //   no-tests    a test command that ran nothing is not a pass
 //   verified    the same passing check re-run with nothing edited since; here any bash that is neither a check nor
@@ -52,6 +53,7 @@ export interface SkillInfo { name: string; description: string; filePath: string
 /** What the engine knows about the run; hooks read it across triggers (what a submit hook said, what was loaded). */
 export interface Run {
   main: boolean;                      // not a spawned helper
+  canWrite: boolean;                  // false: a helper whose card has neither write nor edit (scout)
   planMode: boolean;
   skills: SkillInfo[];                // advertised in this session
   loaded: Set<string>;                // skills read so far in the session
@@ -174,6 +176,7 @@ export function makeHooks(run: Run): Hook[] {
   return [
     { id: "checkpoint", on(c) {
       if (isEdit(c)) { quiet = 0; noted = false; return null; }
+      if (!run.canWrite) return null;                   // "write it down" can't be followed by a read-only helper
       if (c.first) quiet++;
       if (quiet < EXPLORE || noted) return null;
       noted = true;

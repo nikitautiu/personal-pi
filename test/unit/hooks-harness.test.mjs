@@ -33,6 +33,15 @@ test("in a spawned child the checkpoint note has no scout pointer (children can'
   delete process.env.PI_SPAWNED;
 });
 
+test("a helper that can't write (scout: no write/edit) gets no checkpoint; a worker still does", async () => {
+  for (const [type, want] of [["scout", 0], ["worker", 1]]) {
+    const h = await load(["hooks-harness"], { env: { PI_SPAWNED: "1", PI_AGENT_TYPE: type } });
+    for (let t = 0; t < 7; t++) await readTurn(h, 2, `${type}${t}-`);
+    assert.equal(h.logsOf("hooks-harness").filter((l) => l.kind === "checkpoint").length, want, type);
+  }
+  delete process.env.PI_SPAWNED; delete process.env.PI_AGENT_TYPE;
+});
+
 test("regression: parallel reads count once per turn (2 turns x 6 reads: no checkpoint)", async () => {
   const h = await load(["hooks-harness"]);
   const notes = [];

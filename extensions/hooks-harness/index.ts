@@ -38,6 +38,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CONTEXT_LOST, HT, LOG, disabled } from "../_lib/harness.ts";
+import { agentsByName, toolAllowed } from "../_lib/agents.ts";
 import { judge } from "../_lib/judge.ts";
 import { sideCall } from "../_lib/side-call.ts";
 import { CALLS } from "./calls.ts";
@@ -77,7 +78,8 @@ export default function (pi: ExtensionAPI) {
   if (disabled("HOOKS", "NUDGES")) return;
   const cfg = config();
   const modeOf = (id: string): string => cfg.hooks[id] ?? "off";
-  const run: Run = { main: process.env.PI_SPAWNED !== "1", planMode: false, skills: [], loaded: new Set(), spawns: new Set(), said: {}, noted: new Set() };
+  const me = process.env.PI_SPAWNED === "1" ? agentsByName().get(String(process.env.PI_AGENT_TYPE ?? "")) : undefined;
+  const run: Run = { main: process.env.PI_SPAWNED !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), said: {}, noted: new Set() };
   let hooks = makeHooks(run), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
   let fired = new Map<string, number>(), noted = new Map<string, number>();   // per hook: times it fired / notes delivered
   let outs: string[] = [];                                                    // this run's result texts (pre-check)

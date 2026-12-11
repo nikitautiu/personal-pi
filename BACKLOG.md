@@ -345,6 +345,8 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **No checkpoint in read-only helpers** (2026-12-11, post-mortem of 2026-11-28..30: the note told 25 of 29 scouts
+  to write notes they have no tool for): `checkpoint` stays quiet when the card has neither write nor edit.
 - **pi-guard auto mode** (2026-11-27, user; patch 0012): `/guard auto`, per project. A call that would ask is
   checked by the session's model through a lean side card (`guard-check`: your messages + the tool calls, no
   assistant text, no tool results; Claude Code's auto-mode shape). Stop -> block note; dialog after 3 in a row / 20
