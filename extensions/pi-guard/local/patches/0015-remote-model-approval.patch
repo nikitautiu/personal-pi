@@ -1,0 +1,58 @@
+Remote models need an approval (pseudo-tool remote_model, default ask whatever "*" says), checked on
+pi's input event before the run starts: pi-guard's dialog and scopes; stopped without a UI; never auto mode;
+children skip it. A session already on a remote model starts spawn:<type>.<preset> helpers without asking.
+
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -33,6 +33,10 @@
+ 	ToolRules,
+ } from "./types.ts";
+ 
++// LOCAL PATCH 0015: a model behind OpenRouter (our remote-* providers, or any baseUrl on openrouter.ai)
++const isRemoteModel = (m: any): boolean =>
++	String(m?.provider ?? "").startsWith("remote-") || String(m?.baseUrl ?? "").includes("openrouter.ai");
++
+ const block = (reason: string): { block: true; reason: string } => ({
+ 	block: true,
+ 	reason: `[Blocked by pi-guard: ${reason}]`,
+@@ -143,6 +147,9 @@
+ 		value = `spawn:${agent}`;
+ 	}
+ 	if (typeof value !== "string" || value.trim() === "") return;
++	// LOCAL PATCH 0015: a session already on a remote model starts helpers on remote models (spawn:<type>.<preset>)
++	// without asking; the data already leaves with the session itself. From a local session they still ask.
++	if (tool === "interactive_shell" && /^spawn:[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value) && isRemoteModel(ctx.model)) return;
+ 
+ 	switch (matcher.type) {
+ 		case "bash": {
+@@ -491,6 +498,30 @@
+ 		showAuto(ctx);
+ 	});
+ 
++	// LOCAL PATCH 0015: a prompt to a remote model sends this session's prompts, files and images off the PC.
++	// Before the run starts (input can stop it: nothing is sent), it is checked as the pseudo-tool "remote_model"
++	// whose rule defaults to ask whatever "*" says; the dialog has pi-guard's scopes (once, this session, always in
++	// this project, everywhere). Never decided by auto mode (data leaving is the user's call); not in spawned
++	// children (their start was approved, or their parent is remote already). No UI (pi -p) and no rule: stopped.
++	pi.on("input", async (_event: any, ctx) => {
++		if (!context.config.enabled || isChild || !isRemoteModel(ctx.model)) return;
++		const rules = getEffectiveRulesForEvent(context.config.rules, projectLayers(ctx), envRules, context);
++		const r = typeof rules === "object" ? (rules as Record<string, any>).remote_model : rules;
++		const action: Action = typeof r === "string" ? (r as Action)
++			: r && typeof r === "object" && typeof r["*"] === "string" ? (r["*"] as Action) : "ask";
++		const input = { model: String((ctx.model as any)?.id ?? ""), project: projectRoot(ctx.cwd) };
++		const res = await applyToolAction(pi, "remote_model", input, action, ctx, context.sessionRules,
++			(scope: SaveScope) => saveToolRule("remote_model", context, scope, ctx.cwd));
++		publishSessionRules();
++		if (!res?.block) return;
++		LOG("block", { tool: "remote_model", reason: res.reason, what: input.model });
++		const msg = `pi-guard: remote model ${input.model} is not approved for ${input.project}, so nothing was sent. ` +
++			"Approve it in an interactive session, or switch to a local model (/model).";
++		if (ctx.hasUI) ctx.ui.notify(msg, "warning");
++		else process.stderr.write(`${msg}\n`);
++		return { action: "handled" as const };
++	});
++
+ 	// The core interception hook
+ 	pi.on("tool_call", async (event, ctx) => {
+ 		if (!context.config.enabled) return;

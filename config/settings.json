@@ -125,6 +125,7 @@
     ],
     "rules": {
       "*": "allow",
+      "remote_model": "ask",
       "bash": {
         "*": "ask",
         "python": "allow",

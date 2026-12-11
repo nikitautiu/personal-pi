@@ -96,3 +96,45 @@ test("regression (patch 0013): settings that list only extra matchers keep the b
     assert.equal(await got("write", { path: "/etc/hosts", content: "x" }), "No interactive session available");
   } finally { process.env.HOME = prev; }
 });
+
+// LOCAL PATCH 0015: prompts to a remote model need an approval (pseudo-tool remote_model, default ask, not "*")
+test("remote model: asked before the run (input), saved per project; stopped without a UI; local and children pass", async () => {
+  const S = fakeHome();
+  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+  const LOCAL = { provider: "local-128k", id: "qwen3.8-27b" };
+  const vars = { HOME: S + "home" }, prev = { HOME: process.env.HOME };
+  Object.assign(process.env, vars);
+  try {
+    const h = await load(["pi-guard"], { env: vars });
+    let dialogs = 0;
+    const ctx = (model, ui) => h.ctx({ cwd: S + "proj", model, hasUI: !!ui, isProjectTrusted: () => false,
+      ui: { custom: async () => { dialogs++; return ui; }, confirm: async () => false, notify() {} } });
+    const input = (c) => h.emit("input", { text: "hi", source: "interactive" }, c);
+    assert.equal(await input(ctx(LOCAL)), undefined, "local model: nothing to check");
+    assert.deepEqual(await input(ctx(REMOTE)), { action: "handled" }, "no UI, no rule: stopped although \"*\" is allow");
+    assert.deepEqual(await input(ctx(REMOTE, "Reject")), { action: "handled" });
+    assert.equal(await input(ctx(REMOTE, "Always allow remote_model in this project")), undefined);
+    const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+    assert.equal(g.guard.projects[S + "proj"].remote_model, "allow", "saved for the project");
+    dialogs = 0;
+    assert.equal(await input(ctx(REMOTE)), undefined, "approved project: no dialog, also without a UI");
+    assert.equal(dialogs, 0);
+    assert.ok(h.logsOf("pi-guard", "block").some((l) => l.tool === "remote_model"), "a stop is logged");
+    const other = h.ctx({ cwd: S + "home", model: REMOTE, hasUI: false });
+    assert.deepEqual(await h.emit("input", { text: "hi" }, other), { action: "handled" }, "another folder is not approved");
+  } finally { process.env.HOME = prev.HOME; }
+  const child = await load(["pi-guard"], { env: { HOME: S + "home", PI_GUARD_NO_ASK: "1" } });
+  process.env.PI_GUARD_NO_ASK = "1";
+  try {
+    assert.equal(await child.emit("input", { text: "brief" }, child.ctx({ cwd: S + "home", model: REMOTE, hasUI: false })), undefined, "children are not asked");
+  } finally { delete process.env.PI_GUARD_NO_ASK; }
+});
+
+test("remote session: spawn:<type>.<preset> needs no approval; from a local session it still asks", async () => {
+  const S = fakeHome();
+  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017" };
+  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+  const call = (model) => h.toolCall("interactive_shell", { spawn: { agent: "scout.glm", prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
+  assert.equal((await call(REMOTE)).block, undefined);
+  assert.match((await call({ provider: "local-128k", id: "q" })).reason ?? "", /No interactive session/);
+});

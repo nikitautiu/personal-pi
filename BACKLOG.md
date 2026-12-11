@@ -348,6 +348,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Remote models need an approval per project** (2026-12-11, user: "a guard ... allow it once, always in the
+  project, and it starts by default requiring permission"; 33 sessions of a local-only folder went to DeepSeek
+  2026-11-28..30): pi-guard patch 0015, rule `remote_model` (ask), checked on `input` before anything is sent;
+  `pi -p` without an approval is stopped. Remote session -> remote helper needs no approval.
 - **Cards: `remoteModel`, `remoteMaxTurns`** (2026-12-11, user; 2026-11-29 a scout of a DeepSeek session went to
   the busy local GPU and died; 11 of 29 remote scouts hit the 30-turn warning): under a remote parent a helper runs
   its card's `remoteModel` (scout, worker: deepseek; general: inherit; absent = `model`); delegate's `model` still
