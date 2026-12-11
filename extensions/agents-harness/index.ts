@@ -30,7 +30,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir, disabled } from "../_lib/harness.ts";
-import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, presetOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
 import delegate from "./delegate.ts";
 
 const DEFAULT_TYPE = "worker";
@@ -53,8 +53,8 @@ export default function (pi: ExtensionAPI) {
   // started from a remote session runs on the same remote preset and window (tools/pi-agent, tools/pi-remote).
   const syncPreset = (model: any) => {
     const prov = String(model?.provider ?? "");
-    const preset = prov.startsWith("remote-") &&
-      Object.entries(agentModels().models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === model?.id)?.[0];
+    const p = prov.startsWith("remote-") ? presetOf(model) : "";
+    const preset = p && p !== "local" ? p : "";
     if (preset) { process.env.PI_SESSION_PRESET = preset; process.env.PI_REMOTE_CTX = prov === "remote-1m" ? "1m" : "256k"; }
     else { delete process.env.PI_SESSION_PRESET; delete process.env.PI_REMOTE_CTX; }
   };

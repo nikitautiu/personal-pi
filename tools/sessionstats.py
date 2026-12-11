@@ -64,6 +64,7 @@ other_errors = collections.Counter()                 # tool-error:other by first
 approvals = []                                       # pi-guard one-time/session allows: the command
 precheck = collections.defaultdict(collections.Counter)     # grounding rule -> found / missing, split by what the judge said
 side_calls = collections.defaultdict(collections.Counter)   # card -> calls, ok, ms, prompt, cached, completion, remote
+by_model = collections.Counter()      # (model preset, hook, mode): hooks-harness firings under each per-model profile
 side_cost = collections.Counter()                           # card -> what OpenRouter billed for its remote calls
 # Old log names count under the current ones. Extensions were renamed/merged to <subject>-harness on 2026-11-09:
 # RENAMED_EXT maps whole extensions; MOVED_LOGS maps single (ext, kind) pairs that moved elsewhere or changed kind.
@@ -259,6 +260,7 @@ for d in a.dirs:
                 pass
         ents = []
         looked_run = None
+        profile = "global"             # hooks-harness:profile = the hooks.json `models` entry in use
         for line in lines:
             try:
                 e = json.loads(line)
@@ -284,6 +286,9 @@ for d in a.dirs:
                     k += "-expected" if dd.get("expected") else "-UNEXPECTED"
                 s["fired"][k] += 1
                 fired_ext.add(str(dd.get("ext")))
+                if dd.get("ext") == "hooks-harness":
+                    if dd.get("kind") == "profile": profile = str(dd.get("preset") or "global")
+                    elif dd.get("kind") != "did" and dd.get("mode"): by_model[(profile, str(dd.get("kind")), str(dd.get("mode")))] += 1
                 if dd.get("ext") == "remote-harness" and dd.get("kind") == "call":    # remote spend per model
                     r = remote[str(dd.get("model"))]
                     r["calls"] += 1; r["cost"] += float(dd.get("cost") or 0); r["billed"] += bool(dd.get("fromProvider"))
@@ -456,6 +461,10 @@ if precheck:
         print(f"| {rule} | {c['found'] + c['missing']} | {c['found']} | {c['found:flag']} / {c['found:ok']} / {c['found:skipped']} | "
               f"{c['missing']} | {c['missing:flag']} / {c['missing:ok']} |")
     print("all found + judge flag = what skipping the judge on an all-found answer would lose; all found + ok = the judge calls it would save.")
+if any(p != "global" for p, _, _ in by_model):
+    print("\n## Hooks by model (hooks.json `models`; global = no profile logged)\n| model | hook | mode | count |\n|---|---|---|---|")
+    for (p, hook, mode), n in sorted(by_model.items()):
+        print(f"| {p} | {hook} | {mode} | {n} |")
 if routes:
     print("\n## Submit hooks: said -> did (what submit-check predicted, and what the run then did)\n| hook | said | did | runs |\n|---|---|---|---|")
     for (hook, said, did), n in sorted(routes.items(), key=lambda x: (x[0][0], x[0][1], -x[1])):

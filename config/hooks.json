@@ -1,5 +1,5 @@
 {
-  "_doc": "Modes of the hooks of extensions/hooks-harness, and nothing else: note = the model gets the hook's text, shadow = log only, off. retract (run-end hooks without a call) = note, with the answer withdrawn first. Everything a hook is made of (its predicate, its text, its cap, the call that verifies it, a deterministic check of its own) is code: extensions/hooks-harness/hooks.ts and calls.ts. A call runs when a hook that names it fired and is in note or shadow. Override per run with HOOKS_MODE=\"id=mode,id=mode\".",
+  "_doc": "Modes of the hooks of extensions/hooks-harness, and nothing else: note = the model gets the hook's text, shadow = log only, off. retract (run-end hooks without a call) = note, with the answer withdrawn first. `models` overrides `hooks` per model: keys are the preset names of config/agents/models.json (`local`, `deepseek`, `glm`, ...); a session uses its model's entry, and a hook not listed there keeps its mode from `hooks`. Everything a hook is made of (its predicate, its text, its cap, the call that verifies it, a deterministic check of its own) is code: extensions/hooks-harness/hooks.ts and calls.ts. A call runs when a hook that names it fired and is in note or shadow. Override per run with HOOKS_MODE=\"id=mode,id=mode\" (wins over both).",
   "hooks": {
     "suggest-delegate": "note",
     "suggest-skill": "shadow",
@@ -20,5 +20,42 @@
     "ungrounded-claim": "note",
     "unsourced-answer": "shadow",
     "brief-check": "shadow"
+  },
+  "models": {
+    "_doc": "2026-12-11 (post-mortem of 2026-11-28..30, all on DeepSeek): DeepSeek runs every note hook in shadow to gather data (decide per hook after ~10 remote sessions); GLM has every hook off (cost); local Qwen uses `hooks` as is.",
+    "deepseek": {
+      "suggest-delegate": "shadow",
+      "lookup-first": "shadow",
+      "unsure-reading": "shadow",
+      "lookup-skipped": "shadow",
+      "checkpoint": "shadow",
+      "git-streak": "shadow",
+      "no-tests": "shadow",
+      "verified": "shadow",
+      "unchecked-edit": "shadow",
+      "unverified-label": "shadow",
+      "ungrounded-claim": "shadow"
+    },
+    "glm": {
+      "suggest-delegate": "off",
+      "suggest-skill": "off",
+      "lookup-first": "off",
+      "unsure-reading": "off",
+      "lookup-skipped": "off",
+      "checkpoint": "off",
+      "git-streak": "off",
+      "no-tests": "off",
+      "verified": "off",
+      "cycle": "off",
+      "repeat": "off",
+      "same-error": "off",
+      "batch": "off",
+      "unchecked-edit": "off",
+      "unverified-label": "off",
+      "grounding-recheck": "off",
+      "ungrounded-claim": "off",
+      "unsourced-answer": "off",
+      "brief-check": "off"
+    }
   }
 }

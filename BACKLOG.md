@@ -101,6 +101,9 @@ Ids: B/N = the steering review (`cc-steering-backlog-2026-11-05.md`), K/M/C/... 
   user exists (done-check), so the shape comes from two real uses.
 
 ## Waiting for evidence (promote when the trigger is met; counts from `tools/sessionstats.py`)
+- **DeepSeek hook modes** (shadow since 2026-12-11): after ~10 remote sessions, per hook in "Hooks by model": note
+  again where shadow firings show a failure the note would have caught, off where they don't (and the submit hooks
+  off together if none earns its 8 s submit call).
 - **Web-result line: keep or revert** (reworded 2026-11-10, unproven): count "Submit hooks" lookup-first `looked,
   then flagged` against `looked` over ~20 real fact questions. Revert to the old wording if the flagged share is not
   below the 13 of 29 seen on 2026-11-10; the old line also said "check claims before relying on them", which is gone.
@@ -345,6 +348,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Hook modes per model** (2026-12-11, user; the 2026-11-28..30 period ran only on DeepSeek, with the hooks tuned
+  for the 27B: 8.3 s submit call per message, 104 checkpoint notes, judges $0.50 of $2.45): `models` in
+  `config/hooks.json` keyed by preset; DeepSeek every note hook in shadow (user: keep the data, the cost is fine),
+  GLM all off (cost), local unchanged. `presetOf()` in `_lib/agents.ts` (also used by agents-harness).
 - **Downscaled images as JPEG, short repeat note** (2026-12-11, post-mortem of 2026-11-28..30): 14 of 16
   compactions in one remote session were 413s from OpenRouter's 30 MB image cap (~50-65 PNGs of ~500 KB), and
   the downscale note was 72K tokens (83% of harness-note tokens). JPEG q85 (~6x smaller); full note once per run.

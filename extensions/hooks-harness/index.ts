@@ -38,7 +38,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { CONTEXT_LOST, HT, LOG, disabled } from "../_lib/harness.ts";
-import { agentsByName, toolAllowed } from "../_lib/agents.ts";
+import { agentsByName, presetOf, toolAllowed } from "../_lib/agents.ts";
 import { judge } from "../_lib/judge.ts";
 import { sideCall } from "../_lib/side-call.ts";
 import { CALLS } from "./calls.ts";
@@ -54,12 +54,12 @@ function config(): any {
   const file = process.env.HOOKS_CONFIG ?? process.env.NUDGES_CONFIG ?? fileURLToPath(new URL("../../config/hooks.json", import.meta.url));
   let cfg: any = {};
   try { cfg = JSON.parse(readFileSync(file, "utf8")); } catch {}
-  const hooks: Record<string, string> = { ...(cfg.hooks ?? {}) };
+  const hooks: Record<string, string> = {};   // per-run overrides from the environment: win over the file
   const env = process.env;
   if (env.SKILL_JUDGE_MODE && OLD[env.SKILL_JUDGE_MODE.toLowerCase()]) hooks["suggest-skill"] = OLD[env.SKILL_JUDGE_MODE.toLowerCase()];
   if (env.ROUTER_DELEGATE_MODE && OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()]) hooks["suggest-delegate"] = OLD[env.ROUTER_DELEGATE_MODE.toLowerCase()];
   for (const kv of (env.HOOKS_MODE ?? "").split(",")) { const [k, v] = kv.split("="); if (k?.trim() && v?.trim()) hooks[k.trim()] = v.trim(); }
-  return { hooks };
+  return { hooks: { ...(cfg.hooks ?? {}) }, models: cfg.models ?? {}, env: hooks };
 }
 const textOf = (m: any): string =>
   typeof m?.content === "string" ? m.content
@@ -77,7 +77,15 @@ export function planModeOn(ctx: any): boolean {
 export default function (pi: ExtensionAPI) {
   if (disabled("HOOKS", "NUDGES")) return;
   const cfg = config();
-  const modeOf = (id: string): string => cfg.hooks[id] ?? "off";
+  // a hook's mode: HOOKS_MODE (and the old env switches) > hooks.json models[<session preset>] > hooks.json hooks
+  let preset = "";
+  const modeOf = (id: string): string => cfg.env[id] ?? cfg.models[preset]?.[id] ?? cfg.hooks[id] ?? "off";
+  const usePreset = (model: any) => {
+    const p = presetOf(model);
+    if (p === preset) return;
+    preset = p;
+    LOG(pi, "hooks-harness", "profile", { preset: p || "global", model: String(model?.id ?? ""), overrides: Object.keys(cfg.models[p] ?? {}).length });
+  };
   const me = process.env.PI_SPAWNED === "1" ? agentsByName().get(String(process.env.PI_AGENT_TYPE ?? "")) : undefined;
   const run: Run = { main: process.env.PI_SPAWNED !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), said: {}, noted: new Set() };
   let hooks = makeHooks(run), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
@@ -127,7 +135,8 @@ export default function (pi: ExtensionAPI) {
     return `${HT(ctx)} ${values.retracted ? "Previous message retracted: " : ""}${hook.text(values, run)}`;
   }
 
-  pi.on("session_start", async () => { run.loaded = new Set(); reset(); });
+  pi.on("session_start", async (_e: any, ctx: any) => { run.loaded = new Set(); reset(); preset = ""; usePreset(ctx?.model); });
+  pi.on("model_select", async (event: any) => usePreset(event?.model));
   pi.on("input", async (event: any) => {
     const m = /^\/skill:([\w.-]+)/.exec(String(event?.text ?? ""));
     if (m) run.loaded.add(m[1]);

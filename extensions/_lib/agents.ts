@@ -81,6 +81,14 @@ export function splitAgent(key: string): { name: string; preset: string } {
   const i = key.indexOf(".");
   return i < 0 ? { name: key, preset: "" } : { name: key.slice(0, i), preset: key.slice(i + 1) };
 }
+/** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id (remote-* provider), `local`
+ *  for any other provider, "" for an unknown remote model or none (callers then use their global settings). */
+export function presetOf(model: any, cfg: any = agentModels()): string {
+  if (!model) return "";
+  if (!String(model.provider ?? "").startsWith("remote-") && !isOpenRouter(model)) return "local";
+  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === model.id);
+  return hit ? hit[0] : "";
+}
 /** Names of the remote presets in models.json, in file order. */
 export function remotePresets(cfg: any = agentModels()): string[] {
   return Object.entries(cfg.models ?? {}).filter(([, p]: any) => p?.location === "remote").map(([k]) => k);

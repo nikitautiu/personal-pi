@@ -193,3 +193,18 @@ test("submit hooks: said -> did per hook, from the new logs and from the router'
   assert.match(out, /\| lookup-first \| no \| none \| 1 \|/);
   assert.match(out, /\| hooks-harness:checkpoint \| 1 \|/);
 });
+
+test("hooks by model: firings counted under the hooks.json `models` profile in use when they fired", () => {
+  const dir = session([
+    user(), log("hooks-harness", "checkpoint", { mode: "note" }),                          // before any profile: global
+    log("hooks-harness", "profile", { preset: "deepseek" }), reply(500, 0, 50),
+    user(), log("hooks-harness", "checkpoint", { mode: "shadow" }), log("hooks-harness", "did", { said: "x" }),
+    log("hooks-harness", "profile", { preset: "local" }), log("hooks-harness", "checkpoint", { mode: "note" }), reply(500, 0, 50),
+  ]);
+  const out = run(dir);
+  assert.match(out, /## Hooks by model/);
+  for (const row of ["| global | checkpoint | note | 1 |", "| deepseek | checkpoint | shadow | 1 |", "| local | checkpoint | note | 1 |"])
+    assert.ok(out.includes(row), row);
+  const section = out.split("## Hooks by model")[1].split("\n\n")[0];
+  assert.doesNotMatch(section, /\| did \|/, "a submit prediction is not a firing");
+});

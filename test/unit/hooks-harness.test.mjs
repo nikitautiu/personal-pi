@@ -42,6 +42,33 @@ test("a helper that can't write (scout: no write/edit) gets no checkpoint; a wor
   delete process.env.PI_SPAWNED; delete process.env.PI_AGENT_TYPE;
 });
 
+test("per-model modes: deepseek runs note hooks in shadow, glm has them off, local keeps hooks.json; HOOKS_MODE wins; /model switches", async () => {
+  const DS = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+  const GLM = { provider: "remote-256k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+  const LOCAL = { provider: "local-128k", id: "qwen3.8-27b" };
+  async function checkpoint(model, env = {}, switchTo) {
+    const h = await load(["hooks-harness"], { env });
+    await h.emit("session_start", {}, h.ctx({ model }));
+    if (switchTo) await h.emit("model_select", { model: switchTo });
+    let last;
+    for (let t = 0; t < 6; t++) last = await readTurn(h, 1, `m${t}-`);
+    return { h, note: note(last), modes: h.logsOf("hooks-harness", "checkpoint").map((l) => l.mode) };
+  }
+  const ds = await checkpoint(DS);
+  assert.deepEqual([ds.note, ds.modes], ["", ["shadow"]], "deepseek: logged, not shown");
+  assert.deepEqual(ds.h.logsOf("hooks-harness", "profile").map((l) => l.preset), ["deepseek"]);
+  const glm = await checkpoint(GLM);
+  assert.deepEqual([glm.note, glm.modes], ["", []], "glm: off");
+  const local = await checkpoint(LOCAL);
+  assert.match(local.note, /turns of reading/); assert.deepEqual(local.modes, ["note"]);
+  const forced = await checkpoint(DS, { HOOKS_MODE: "checkpoint=note" });
+  assert.deepEqual(forced.modes, ["note"], "HOOKS_MODE beats the model's entry");
+  const switched = await checkpoint(DS, {}, LOCAL);
+  assert.deepEqual(switched.modes, ["note"], "after /model to local the global mode applies");
+  const unknown = await checkpoint({ provider: "remote-1m", id: "someone/other-model" });
+  assert.deepEqual(unknown.modes, ["note"], "a remote model without a preset uses the global modes");
+});
+
 test("regression: parallel reads count once per turn (2 turns x 6 reads: no checkpoint)", async () => {
   const h = await load(["hooks-harness"]);
   const notes = [];
@@ -446,7 +473,15 @@ test("a call runs only for a hook in note or shadow: a grounding hook that is of
 
 test("shipped config: modes only, no other switches", () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/hooks.json"), "utf8"));
-  assert.deepEqual(Object.keys(cfg).sort(), ["_doc", "hooks"]);
+  assert.deepEqual(Object.keys(cfg).sort(), ["_doc", "hooks", "models"]);
   assert.ok(Object.values(cfg.hooks).every((m) => ["note", "shadow", "off"].includes(m)), "the config holds modes only");
+  const presets = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "config/agents/models.json"), "utf8")).models);
+  for (const [p, over] of Object.entries(cfg.models).filter(([k]) => k !== "_doc")) {
+    assert.ok(presets.includes(p), `models.${p}: not a preset of config/agents/models.json`);
+    for (const [id, m] of Object.entries(over)) {
+      assert.ok(id in cfg.hooks, `models.${p}.${id}: not a hook`);
+      assert.ok(["note", "shadow", "off"].includes(m), `models.${p}.${id}: ${m}`);
+    }
+  }
   assert.equal(cfg.hooks["grounding-recheck"], "shadow");
 });
