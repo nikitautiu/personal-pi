@@ -1,5 +1,8 @@
 // images-harness: images are downscaled by default; full detail needs a stated reason.
-// - `read` of an image: re-encoded at <= MAX px (default 768) with a note (original size, scale, token cost).
+// - `read` of an image: re-encoded at <= MAX px (default 768) as JPEG q85 with a note (original size, scale, token
+//   cost); the full note on the first downscale of a run, a short one after. JPEG, not PNG: OpenRouter refuses a
+//   request over 30 MB of images, and with ~500 KB PNGs that hit every ~50-65 images, each 413 forcing a
+//   compaction (14 of 16 in one remote session, 2026-11-28..30). zoom_image stays PNG (fine detail is its job).
 // - tool zoom_image {path, reason, x?, y?, width?, height?}: region in ORIGINAL pixels at native resolution,
 //   or the whole image at full size (pi still caps tool images at its 2000 px provider limit).
 //   Reasons are logged in the session (harness-log), nothing is written into the project.
@@ -28,6 +31,8 @@ async function dims(file: string): Promise<[number, number]> {
 
 export default function (pi: ExtensionAPI) {
   if (disabled("IMAGES", "IMAGE_ZOOM")) return;
+  let downscales = 0;   // in this run: the full note once, then the short form
+  pi.on("before_agent_start", async () => { downscales = 0; });
 
   pi.on("tool_result", async (event: any, ctx: any) => {
     if (event.toolName !== "read" || event.isError) return;
@@ -59,17 +64,19 @@ export default function (pi: ExtensionAPI) {
     const s = Math.max(W, H) / MAX, w = Math.max(Math.round(W / s), MIN_SIDE), h = Math.max(Math.round(H / s), MIN_SIDE);
     let buf: Buffer;
     try {
-      buf = await magick([file + "[0]", "-resize", `${MAX}x${MAX}>`, "-background", "white", "-gravity", "center",
-        "-extent", `${w}x${h}`, "png:-"]);   // extent pads extreme aspect ratios up to MIN_SIDE
+      buf = await magick([file + "[0]", "-resize", `${MAX}x${MAX}>`, "-background", "white", "-alpha", "remove",
+        "-alpha", "off", "-gravity", "center", "-extent", `${w}x${h}`, "-quality", "85", "jpg:-"]);   // extent pads extreme aspect ratios up to MIN_SIDE
     } catch (e) { return failed(e); }
     // the warning leads: small text read off the downscaled image was the observed failure (7 downscales, 2 zooms)
-    const note = `${HT(ctx)} small text and fine detail are unreliable at this size: before concluding on them, call ` +
-      `zoom_image with a reason and a region in original pixels (original = shown x ${s.toFixed(2)}). Shown at ${w}x${h} ` +
-      `(original ${W}x${H}, ~${tok(w, h)} tokens instead of ~${tok(Math.min(W, 2000), Math.min(H, 2000))}).`;
+    const note = downscales++ === 0
+      ? `${HT(ctx)} small text and fine detail are unreliable at this size: before concluding on them, call ` +
+        `zoom_image with a reason and a region in original pixels (original = shown x ${s.toFixed(2)}). Shown at ${w}x${h} ` +
+        `(original ${W}x${H}, ~${tok(w, h)} tokens instead of ~${tok(Math.min(W, 2000), Math.min(H, 2000))}).`
+      : `${HT(ctx)} downscaled to ${w}x${h} (original ${W}x${H}, original = shown x ${s.toFixed(2)}); zoom_image for fine detail.`;
     const kept = parts.filter((c: any, i: number) => i !== img && !(c.type === "text" && /^\[Image: original/.test(c.text ?? "")))
       .map((c: any) => (c.type === "text" ? { ...c, text: String(c.text).replace(/\n?\[Image: original[^\]]*\]/, "") } : c));
-    LOG(pi, "images-harness", "downscaled", { W, H, w, h });
-    return { content: [...kept, { type: "text", text: note }, { type: "image", data: buf.toString("base64"), mimeType: "image/png" }] };
+    LOG(pi, "images-harness", "downscaled", { W, H, w, h, bytes: buf.length });
+    return { content: [...kept, { type: "text", text: note }, { type: "image", data: buf.toString("base64"), mimeType: "image/jpeg" }] };
   });
 
   pi.registerTool({

@@ -16,6 +16,26 @@ test("large image read is downscaled to 768 with a tagged note (logged)", async 
   assert.equal(h.logsOf("images-harness", "downscaled").length, 1);
 });
 
+test("downscaled read is a JPEG well under the PNG size; alpha flattened; full note once per run, then short", async () => {
+  const h = await load(["images-harness"]);
+  const photo = path.join(h.cwd, "photo.png");
+  execFileSync("magick", ["-size", "1600x1200", "plasma:", "-alpha", "set", "-channel", "A", "-evaluate", "set", "60%", photo]);
+  const png = execFileSync("magick", [photo, "-resize", "768x768>", "png:-"], { maxBuffer: 64 << 20 }).length;
+  await h.emit("before_agent_start", { messageType: "user", prompt: "look" });
+  const r1 = await h.toolResult("read", { path: "photo.png" }, img);
+  const pic = r1.content.find((c) => c.type === "image");
+  assert.equal(pic.mimeType, "image/jpeg");
+  const jpg = Buffer.from(pic.data, "base64");
+  assert.ok(jpg.length * 2 < png, `jpeg ${jpg.length} B vs png ${png} B`);
+  assert.equal(execFileSync("magick", ["identify", "-format", "%[channels]", "jpg:-"], { input: jpg }).toString().includes("a"), false, "no alpha");
+  const n = (r) => r.content.find((c) => c.type === "text" && c.text.startsWith(TAG)).text;
+  assert.match(n(r1), /small text and fine detail are unreliable/);
+  const r2 = await h.toolResult("read", { path: "photo.png" }, img);
+  assert.equal(n(r2), `${TAG} downscaled to 768x576 (original 1600x1200, original = shown x 2.08); zoom_image for fine detail.`);
+  await h.emit("before_agent_start", { messageType: "user", prompt: "again" });
+  assert.match(n(await h.toolResult("read", { path: "photo.png" }, img)), /unreliable/, "a new run starts with the full note");
+});
+
 test("tiny image is enlarged to >= 64 px per side", async () => {
   const h = await load(["images-harness"]);
   const r = await h.toolResult("read", { path: mk(h.cwd, "tiny.png", "20x10") }, img);
