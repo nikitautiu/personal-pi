@@ -23,7 +23,7 @@ INST=$(python3 -I -c "import json,sys;print(json.load(open(sys.argv[1]))['versio
 [ "$INST" = "$VER" ] || { echo "installed version $INST != $VER: update the patches first"; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 tar -xzf "$TGZ" -C "$T"
-for p in "$H"/patches/*.patch; do (cd "$T/package" && patch -s -p1 < "$p") || { echo "FAILED: $(basename "$p")"; exit 1; }; done
+for p in "$H"/patches/*.patch; do (cd "$T/package" && if command -v patch >/dev/null; then patch -s -p1 < "$p"; else git apply --whitespace=nowarn -p1 "$p"; fi) || { echo "FAILED: $(basename "$p")"; exit 1; }; done
 if [ "${1:-}" = "--apply" ]; then for f in $FILES; do cp "$T/package/$f" "$PKG/$f"; done; echo "applied $(ls "$H"/patches/*.patch | wc -l) patches to $PKG"; exit 0; fi
 for f in $FILES; do cmp -s "$T/package/$f" "$PKG/$f" || { echo "DIFFERS ($f): run ./apply.sh --apply"; exit 1; }; done
 echo "OK: installed pi-interactive-shell $VER == pristine + $(ls "$H"/patches/*.patch | wc -l) patches"
