@@ -348,6 +348,9 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **`install.sh --remote-only`** (2026-12-11, user: the Deck without Tabby): no Tabby key, no local providers,
+  DeepSeek default, OpenRouter key tested. Also for every fresh machine: pinned npm packages are installed with
+  `pi install` (pi update skips pinned versions, so they came only at first start, after the npm patches were skipped).
 - **Remote models need an approval per project** (2026-12-11, user: "a guard ... allow it once, always in the
   project, and it starts by default requiring permission"; 33 sessions of a local-only folder went to DeepSeek
   2026-11-28..30): pi-guard patch 0015, rule `remote_model` (ask), checked on `input` before anything is sent;

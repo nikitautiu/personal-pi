@@ -13,6 +13,10 @@ git clone nikita@192.168.10.238:Documents/local_llm/pi-config ~/Documents/local_
 cd ~/Documents/local_llm/pi-config && ./install.sh          # --host <desktop-ip>, --port 8183, --yes
 git pull && ./install.sh                                      # update later
 ```
+No access to the desktop's Tabby (the Deck, a laptop away from home): `./install.sh --remote-only` = OpenRouter only:
+no Tabby key, no `local-*` providers, DeepSeek as the default model; put the key in `~/.config/llm-serve/openrouter.key`
+(only the key, chmod 600; the installer tests it). On SteamOS everything lands in `$HOME`; `images-harness` needs
+ImageMagick (`magick`, e.g. the AppImage in `~/.local/bin`), else image reads are replaced by a note.
 The whole repo is one pi package (`package.json`: extensions in load order + skills). `install.sh` writes
 `~/.pi/agent/settings.json` with this repo as the first entry in `packages` (`~/...` path, loaded in place: no copies,
 no extension links), `models.json` for this machine, links `~/.pi/agent/AGENTS.md` -> `config/AGENTS.md`, and applies

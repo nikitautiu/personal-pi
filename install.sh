@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install this repo as the local pi setup. Clone it anywhere, run ./install.sh; after `git pull`, run it again.
 #
-#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote] [--yes]
+#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote | --remote-only] [--yes]
 #
 # The repo is one pi package (package.json: extensions in load order + skills). settings.json lists it as a local
 # package ("~/<path to this repo>"), so pi loads it in place: no copies, no extension links. What it does:
@@ -18,6 +18,9 @@
 # Desktop = the machine running llm-serve (has ~/.config/llm-serve/api_tokens.yml): server 127.0.0.1, key read from
 # that file at request time, SearXNG on, /spawn children via ~/bin/pi-child. Other machines: --host, key stored once
 # in ~/.config/pi-local-llm/api_key (mode 600; asked for, or $LLM_API_KEY). No key is ever written into this repo.
+# --remote-only (a machine without the desktop's Tabby, e.g. the Deck): no Tabby key, no local-* providers, the
+# default model is the `deepseek` preset (config/agents/models.json); the OpenRouter key goes in
+# ~/.config/llm-serve/openrouter.key (only the key, chmod 600) and is tested at the end.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -30,8 +33,9 @@ while [ $# -gt 0 ]; do
     --port) PORT=$2; shift 2 ;;
     --desktop) MODE=desktop; shift ;;
     --remote) MODE=remote; shift ;;
+    --remote-only) MODE=remote-only; shift ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -42,7 +46,8 @@ fi
 BASE_URL=http://$HOST:$PORT/v1
 STAMP=$(date +%Y%m%dT%H%M%S)
 confirm() { [ "$YES" = 1 ] && return 0; read -r -p "$1 [y/N] " a; [[ $a =~ ^[Yy] ]]; }
-echo "mode: $MODE, server: $BASE_URL, repo: $HERE"
+ORKEY=$HOME/.config/llm-serve/openrouter.key
+if [ "$MODE" = remote-only ]; then echo "mode: remote-only (OpenRouter), repo: $HERE"; else echo "mode: $MODE, server: $BASE_URL, repo: $HERE"; fi
 
 # 1. pi
 export PATH=$HOME/.local/bin:$PATH
@@ -58,7 +63,9 @@ fi
 echo "pi $(pi --version)"
 
 # 2. API key: desktop reads the server's key file at request time; elsewhere it's stored once
-if [ "$MODE" = desktop ]; then
+if [ "$MODE" = remote-only ]; then
+  KEY=""; KEY_CMD=""
+elif [ "$MODE" = desktop ]; then
   KEY_CMD="!sed -n 's/^api_key: *//p' $SERVER_KEYS"
   KEY=$(sed -n 's/^api_key: *//p' "$SERVER_KEYS")
 else
@@ -82,9 +89,9 @@ echo "backup: $BK"
 
 # 4. settings.json + models.json
 REPO_REF=$HERE; case $HERE in "$HOME"/*) REPO_REF="~/${HERE#"$HOME"/}" ;; esac
-python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" <<'PY'
+python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" "$MODE" <<'PY'
 import json, os, sys
-here, agent, bk, repo_ref, base_url, key_cmd = sys.argv[1:7]
+here, agent, bk, repo_ref, base_url, key_cmd, mode = sys.argv[1:8]
 s = json.load(open(f"{here}/config/settings.json"))
 old = {}
 try: old = json.load(open(f"{bk}/settings.json"))
@@ -97,8 +104,13 @@ auto = old.get("guard", {}).get("autoProjects")                         # auto m
 if auto: s.setdefault("guard", {})["autoProjects"] = auto
 local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "github:", "http:", "https:", "ssh:"))
 s["packages"] = [repo_ref] + [p for p in s.get("packages", []) if not local(p)]
+if mode == "remote-only":                 # no local server: start on the deepseek preset
+    ds = json.load(open(f"{here}/config/agents/models.json"))["models"]["deepseek"]
+    s["defaultProvider"], s["defaultModel"] = ds["provider"], ds["model"]
 json.dump(s, open(f"{agent}/settings.json", "w"), indent=2); open(f"{agent}/settings.json", "a").write("\n")
 m = json.load(open(f"{here}/config/models.json.template"))
+if mode == "remote-only":
+    m["providers"] = {k: v for k, v in m["providers"].items() if not k.startswith("local-")}
 for name, p in m["providers"].items():
     if name.startswith("local-"):          # remote-* (OpenRouter) keep their own URL and key command
         p["baseUrl"] = base_url; p["apiKey"] = key_cmd
@@ -153,12 +165,17 @@ agent = sys.argv[1]
 for p in json.load(open(f"{agent}/settings.json")).get("packages", []):
     if isinstance(p, str) and p.startswith("npm:"):
         name = re.sub(r"(?<=.)@[^/@]*$", "", p[4:])
-        if not os.path.exists(f"{agent}/npm/node_modules/{name}/package.json"): print(name)
+        if not os.path.exists(f"{agent}/npm/node_modules/{name}/package.json"): print(p)
 PY
 )
 if [ -n "$MISSING" ]; then
-  echo "installing missing packages: $(echo $MISSING) (pi update --extensions)..."
-  pi update --extensions </dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
+  echo "installing missing packages: $(echo $MISSING)"
+  # pinned (npm:x@1.2.3) one by one with pi install (pi update skips pinned versions: a fresh machine got them only
+  # at first start, after the npm patches below had been skipped); unpinned ones with pi update
+  for src in $MISSING; do
+    case $src in npm:?*@*) pi install "$src" </dev/null >/dev/null || echo "warning: pi install $src failed" >&2 ;; esac
+  done
+  pi update --extensions </dev/null >/dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
 else
   echo "packages: all installed (update them deliberately with: pi update --extensions)"
 fi
@@ -166,6 +183,19 @@ for d in "$HERE"/npm-patches/*/; do
   PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied" >&2
 done
 
+if [ "$MODE" = remote-only ]; then
+  if [ ! -s "$ORKEY" ]; then echo "WARNING: no OpenRouter key: put it in $ORKEY (only the key, chmod 600)" >&2
+  elif printf "Authorization: Bearer %s\n" "$(tr -d ' \n' < "$ORKEY")" | curl -fsS -m 10 -H @- https://openrouter.ai/api/v1/key >/dev/null; then
+    echo "OK: OpenRouter key accepted."
+  else echo "WARNING: OpenRouter did not accept the key in $ORKEY (or is unreachable)" >&2; fi
+  cat <<EOF
+
+Done. Start pi with: pi   (DeepSeek, the default here; pi-remote --preset glm for GLM)
+The first prompt in a project asks before anything is sent to OpenRouter (pi-guard remote_model).
+Update: git -C $HERE pull && $HERE/install.sh --remote-only
+EOF
+  exit 0
+fi
 echo "testing $BASE_URL ..."
 if curl -fsS -m 5 -H "Authorization: Bearer $KEY" "$BASE_URL/models" >/dev/null; then
   echo "OK: server reachable and key accepted."
