@@ -164,6 +164,8 @@ test("the session's model sets PI_SESSION_PRESET/PI_REMOTE_CTX for children; a l
   assert.equal(process.env.PI_SESSION_PRESET, undefined);
   await h.emit("model_select", { model: { ...RMODEL, provider: "remote-256k" } });
   assert.equal(process.env.PI_REMOTE_CTX, "256k");
+  await h.emit("model_select", { model: { ...RMODEL, provider: "remote-400k" } });
+  assert.equal(process.env.PI_REMOTE_CTX, "400k");
   await h.emit("model_select", { model: { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" } });
   assert.equal(process.env.PI_SESSION_PRESET, undefined, "only our remote-* providers count");
 });

@@ -149,9 +149,9 @@ test("pi-remote: provider by window, preset model, env for children", () => {
   const r = (env, ...a) => JSON.parse(py([path.join(ROOT, "tools/pi-remote"), ...a, "--print-argv"],
     { PI_BIN: "/x/pi", PI_REMOTE_CTX: "", PI_REMOTE_PRESET: "", ...env }));
   const d = r({}, "-p", "hi");
-  assert.deepEqual(d.exec, ["/x/pi", "--provider", "remote-1m", "--model", "deepseek/deepseek-v4.1-flash-1017", "-p", "hi"]);
+  assert.deepEqual(d.exec, ["/x/pi", "--provider", "remote-400k", "--model", "deepseek/deepseek-v4.1-flash-1017", "-p", "hi"]);
   assert.equal(d.env.PI_SESSION_PRESET, "deepseek");
-  assert.equal(d.env.PI_REMOTE_CTX, "1m", "default preset deepseek: full window (preset provider)");
+  assert.equal(d.env.PI_REMOTE_CTX, "400k", "default preset deepseek: 400k (preset provider)");
   assert.equal(d.env.THINK_BUDGET_DISABLE, undefined);
   const g = r({}, "--preset", "glm");
   assert.deepEqual(g.exec.slice(1, 5), ["--provider", "remote-256k", "--model", "z-ai/glm-5.3"], "glm: selectable, 256k by default");
@@ -161,21 +161,26 @@ test("pi-remote: provider by window, preset model, env for children", () => {
   assert.equal(r({}, "--no-think-cap").env.THINK_BUDGET_DISABLE, "1");
   const ds = r({}, "--preset", "deepseek");
   assert.equal(ds.exec[4], "deepseek/deepseek-v4.1-flash-1017");
-  assert.equal(ds.exec[2], "remote-1m", "deepseek: full window by default (preset provider)");
-  assert.equal(ds.env.PI_REMOTE_CTX, "1m");
+  assert.equal(ds.exec[2], "remote-400k", "deepseek: 400k by default (preset provider)");
+  assert.equal(ds.env.PI_REMOTE_CTX, "400k");
+  assert.equal(r({}, "--preset", "deepseek", "--1m").exec[2], "remote-1m", "--1m: the full window");
+  assert.equal(r({}, "--preset", "glm", "--400k").exec[2], "remote-400k");
+  assert.equal(r({ PI_REMOTE_CTX: "400k", PI_SESSION_PRESET: "deepseek" }, "--preset", "glm").exec[2], "remote-400k", "glm child of a 400k session");
+  assert.equal(r({ PI_REMOTE_CTX: "1m", PI_SESSION_PRESET: "deepseek" }, "--preset", "deepseek").exec[2], "remote-1m", "child of a --1m session");
   assert.equal(r({}, "--preset", "deepseek", "--256k").exec[2], "remote-256k", "explicit opt-out");
   assert.equal(r({ PI_REMOTE_CTX: "256k", PI_SESSION_PRESET: "deepseek" }, "--preset", "deepseek").exec[2], "remote-256k", "child of a --256k deepseek session");
-  assert.equal(r({ PI_REMOTE_CTX: "256k", PI_SESSION_PRESET: "glm" }, "--preset", "deepseek").exec[2], "remote-1m", "deepseek child of a glm session: its own default");
+  assert.equal(r({ PI_REMOTE_CTX: "256k", PI_SESSION_PRESET: "glm" }, "--preset", "deepseek").exec[2], "remote-400k", "deepseek child of a glm session: its own default");
   assert.equal(r({ PI_REMOTE_CTX: "1m", PI_SESSION_PRESET: "deepseek" }, "--preset", "glm").exec[2], "remote-1m", "glm child of a 1m session");
   assert.equal(r({ PI_REMOTE_CTX: "1m" }, "--256k").exec[2], "remote-256k", "flag beats the inherited window");
-  assert.throws(() => r({ PI_REMOTE_CTX: "2m" }), /must be 256k or 1m/);
+  assert.throws(() => r({ PI_REMOTE_CTX: "2m" }), /must be one of 256k, 400k, 1m/);
   assert.throws(() => r({}, "--preset", "gpt"), /unknown remote preset/);
 });
 
 test("remote providers are in sync with the presets (run tools/gen-remote-providers.py)", () => {
   assert.match(py([path.join(ROOT, "tools/gen-remote-providers.py"), "--check"]), /up to date/);
   const t = JSON.parse(fs.readFileSync(path.join(ROOT, "config/models.json.template"), "utf8"));
-  for (const p of ["remote-256k", "remote-1m"]) {
+  assert.equal(t.providers["remote-400k"].models[0].contextWindow, 409600);
+  for (const p of ["remote-256k", "remote-400k", "remote-1m"]) {
     assert.deepEqual(t.providers[p].compat.openRouterRouting.zdr, true);
     assert.equal(t.providers[p].compat.openRouterRouting.data_collection, "deny");
     assert.doesNotMatch(JSON.stringify(t.providers[p]), /sk-or-/, "no key in the repo");

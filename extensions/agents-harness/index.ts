@@ -55,7 +55,7 @@ export default function (pi: ExtensionAPI) {
     const prov = String(model?.provider ?? "");
     const p = prov.startsWith("remote-") ? presetOf(model) : "";
     const preset = p && p !== "local" ? p : "";
-    if (preset) { process.env.PI_SESSION_PRESET = preset; process.env.PI_REMOTE_CTX = prov === "remote-1m" ? "1m" : "256k"; }
+    if (preset) { process.env.PI_SESSION_PRESET = preset; process.env.PI_REMOTE_CTX = prov.slice("remote-".length); }   // 256k | 400k | 1m (tools/pi-remote)
     else { delete process.env.PI_SESSION_PRESET; delete process.env.PI_REMOTE_CTX; }
   };
   pi.on("session_start", async (_e: any, ctx: any) => { nudged.clear(); if (!spawned) syncPreset(ctx?.model); });

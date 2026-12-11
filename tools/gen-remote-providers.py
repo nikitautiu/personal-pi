@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Generate the remote pi providers remote-256k and remote-1m (OpenRouter) from the remote presets in
+"""Generate the remote pi providers remote-256k, remote-400k and remote-1m (OpenRouter) from the remote presets in
 config/agents/models.json, into config/models.json.template and config/settings.json (install.sh installs both).
 
     tools/gen-remote-providers.py          write
     tools/gen-remote-providers.py --check  exit 1 if out of date (unit test)
 
 Same rules as the local tiers (no preferential treatment): remote-256k = window 262,144 and the local-256k compaction
-point (32K below the window, tools/gen-local-providers.py); remote-1m = the model's full window, same 32K headroom.
-pi-remote picks the preset's `provider` (deepseek: remote-1m, glm: remote-256k) unless --1m / --256k.
+point (32K below the window, tools/gen-local-providers.py); remote-400k = 409,600 (user 2026-12-11: DeepSeek is much
+more reliable at 400K than near 1M); remote-1m = the model's full window; all with the same 32K headroom.
+pi-remote picks the preset's `provider` (deepseek: remote-400k, glm: remote-256k) unless --256k / --400k / --1m.
 Privacy: compat.openRouterRouting (ZDR endpoints only, no data collection, fp8 or better) is sent with every
 request; extensions/remote-harness forces the same block on anything bound for openrouter.ai (fail-closed).
 The key is read per request from ~/.config/llm-serve/openrouter.key (mode 600, never in this repo).
@@ -20,7 +21,7 @@ TEMPLATE = os.path.join(ROOT, "config", "models.json.template")
 SETTINGS = os.path.join(ROOT, "config", "settings.json")
 BASE_URL = "https://openrouter.ai/api/v1"
 KEY_CMD = "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key"
-WINDOWS = {"remote-256k": 262_144, "remote-1m": None}   # None = the model's own window
+WINDOWS = {"remote-256k": 262_144, "remote-400k": 409_600, "remote-1m": None}   # None = the model's own window
 HEADROOM = 32_768   # = extensions/compaction-harness HEADROOM
 
 
@@ -46,7 +47,7 @@ def providers(presets):
             models.append({"id": p["model"], "name": f"{p['label']} ({prov}, preset {name})", "reasoning": True,
                            "input": p.get("input", ["text"]), "contextWindow": ctx, "maxTokens": p["maxTokens"],
                            "cost": p["cost"]})
-        out[prov] = {"name": f"OpenRouter, ZDR only ({'256k' if win else 'full window'})", "baseUrl": BASE_URL,
+        out[prov] = {"name": f"OpenRouter, ZDR only ({prov[7:] if win else 'full window'})", "baseUrl": BASE_URL,
                      "api": "openai-completions", "apiKey": KEY_CMD, "authHeader": True,
                      "compat": {"openRouterRouting": routing()}, "models": models}
     return out

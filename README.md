@@ -38,12 +38,13 @@ comes from the context (`llm-serve-plan.py --table`), and a spec that won't fit 
 | Provider | Desktop server | Context | Compacts at |
 |---|---|---|---|
 | `local-<ctx>k`, 64k..256k (`tools/gen-local-providers.py`) | `llm-serve@<model>-<ctx>k`; `pi-local` picks the match | ctx × 1024 | window − 32K |
-| `remote-256k` / `remote-1m` (`tools/gen-remote-providers.py`) | none: OpenRouter, ZDR only; `pi-remote [--1m\|--256k]` | 262,144 / 1,048,576 | window − 32K |
+| `remote-256k` / `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | none: OpenRouter, ZDR only; `pi-remote [--256k\|--400k\|--1m]` | 262,144 / 409,600 / 1,048,576 | window − 32K |
 
 ### Remote models (OpenRouter)
-`pi-remote [--preset deepseek|glm] [--1m|--256k] [--no-think-cap] [pi args]` (`tools/pi-remote`, linked as `~/bin/pi-remote` on
-every machine): pi on DeepSeek V4.1 Flash 1017 (default; text+image, on its full 1M window: `--256k` for the local-sized one; `--preset glm` = GLM-5.3, text only, 256K by default) with **the same rules, extensions, compaction point and thinking cap as
-local** (`--1m` and `--no-think-cap` are the explicit opt-outs). Key: `~/.config/llm-serve/openrouter.key` (only the
+`pi-remote [--preset deepseek|glm] [--256k|--400k|--1m] [--no-think-cap] [pi args]` (`tools/pi-remote`, linked as `~/bin/pi-remote` on
+every machine): pi on DeepSeek V4.1 Flash 1017 (default; text+image, on a 400K window by default (much more reliable than near 1M; compaction 32K below it): `--1m` for
+its full window, `--256k` for the local-sized one; `--preset glm` = GLM-5.3, text only, 256K by default) with **the same rules, extensions, compaction point and thinking cap as
+local** (`--no-think-cap` is the explicit opt-out). Key: `~/.config/llm-serve/openrouter.key` (only the
 key, chmod 600), a key of the OpenRouter workspace whose guardrail enforces ZDR + the model allowlist + a budget (no
 EU-only: needs a Business plan). Privacy in three layers: that guardrail, `compat.openRouterRouting` on the providers,
 and `remote-harness` forcing the same block on anything bound for openrouter.ai. Cost: pi's footer and `/session` show

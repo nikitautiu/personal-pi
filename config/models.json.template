@@ -763,6 +763,67 @@
         }
       ]
     },
+    "remote-400k": {
+      "name": "OpenRouter, ZDR only (400k)",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "api": "openai-completions",
+      "apiKey": "!tr -d ' \\n' < ~/.config/llm-serve/openrouter.key",
+      "authHeader": true,
+      "compat": {
+        "openRouterRouting": {
+          "zdr": true,
+          "data_collection": "deny",
+          "quantizations": [
+            "fp8",
+            "bf16",
+            "fp16",
+            "fp32"
+          ],
+          "order": [
+            "DeepInfra",
+            "InferenceNet",
+            "Novita",
+            "Morph"
+          ],
+          "allow_fallbacks": true
+        }
+      },
+      "models": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017",
+          "name": "DeepSeek V4.1 Flash (remote-400k, preset deepseek)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.08,
+            "output": 0.24,
+            "cacheRead": 0.002,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "z-ai/glm-5.3",
+          "name": "GLM-5.3 (remote-400k, preset glm)",
+          "reasoning": true,
+          "input": [
+            "text"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.7,
+            "output": 2.2,
+            "cacheRead": 0.13,
+            "cacheWrite": 0
+          }
+        }
+      ]
+    },
     "remote-1m": {
       "name": "OpenRouter, ZDR only (full window)",
       "baseUrl": "https://openrouter.ai/api/v1",

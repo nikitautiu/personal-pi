@@ -63,6 +63,12 @@
       "remote-256k/z-ai/glm-5.3": {
         "reserveTokens": 32768
       },
+      "remote-400k/deepseek/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 32768
+      },
+      "remote-400k/z-ai/glm-5.3": {
+        "reserveTokens": 32768
+      },
       "remote-1m/deepseek/deepseek-v4.1-flash-1017": {
         "reserveTokens": 32768
       },
