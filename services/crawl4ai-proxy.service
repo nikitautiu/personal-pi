@@ -1,0 +1,9 @@
+# Forwards crawl4ai.socket (127.0.0.1:11235) to the container (127.0.0.1:11236); exits after 10 idle minutes,
+# and the container stops with it (StopWhenUnneeded).
+[Unit]
+Description=crawl4ai proxy for pi (stops after 10 idle minutes)
+Requires=crawl4ai.service crawl4ai.socket
+After=crawl4ai.service crawl4ai.socket
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:11236

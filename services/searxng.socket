@@ -1,0 +1,11 @@
+# pi's searxng port: systemd listens here from login (no process, no RAM); the first connection starts
+# searxng-proxy.service, which starts the container (searxng.service) and forwards to 127.0.0.1:18732.
+[Unit]
+Description=searxng for pi, started on first use (127.0.0.1:18731)
+
+[Socket]
+ListenStream=127.0.0.1:18731
+Service=searxng-proxy.service
+
+[Install]
+WantedBy=sockets.target

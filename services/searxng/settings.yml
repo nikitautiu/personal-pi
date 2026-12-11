@@ -1,0 +1,15 @@
+# SearXNG for pi web search (pi-web-access searxngBaseUrl). Local only (127.0.0.1:18731).
+# install.sh copies this to ~/.config/searxng/settings.yml once, with a random secret_key; an existing file is kept.
+use_default_settings: true
+general:
+  instance_name: "local"
+server:
+  secret_key: "__SECRET_KEY__"
+  limiter: false          # single local user; the limiter needs valkey
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 0
+  formats: [html, json]   # json is what pi-web-access calls
+ui:
+  static_use_hash: true

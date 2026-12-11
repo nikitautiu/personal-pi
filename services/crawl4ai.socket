@@ -1,0 +1,11 @@
+# pi's crawl4ai port: systemd listens here from login (no process, no RAM); the first connection starts
+# crawl4ai-proxy.service, which starts the container (crawl4ai.service) and forwards to 127.0.0.1:11236.
+[Unit]
+Description=crawl4ai for pi, started on first use (127.0.0.1:11235)
+
+[Socket]
+ListenStream=127.0.0.1:11235
+Service=crawl4ai-proxy.service
+
+[Install]
+WantedBy=sockets.target

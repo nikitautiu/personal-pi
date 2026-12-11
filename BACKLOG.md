@@ -348,6 +348,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **SearXNG + Crawl4AI in the repo, started on first use** (2026-12-11, user: "I would not start them on login"):
+  `services/` quadlets + socket + proxy (10 idle minutes stop them), `install.sh --services`, settings/token made
+  once outside the repo; SearXNG moved to 18731. Desktop switched (old units kept as `*.service.old-<time>`); the Deck
+  gets both. npm patches: `git apply` fallback where `patch` is missing (SteamOS).
 - **`install.sh --remote-only`** (2026-12-11, user: the Deck without Tabby): no Tabby key, no local providers,
   DeepSeek default, OpenRouter key tested. Also for every fresh machine: pinned npm packages are installed with
   `pi install` (pi update skips pinned versions, so they came only at first start, after the npm patches were skipped).

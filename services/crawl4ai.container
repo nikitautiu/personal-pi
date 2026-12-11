@@ -1,0 +1,30 @@
+# Crawl4AI headless-Chromium page reader: pi-web-access's fallback when a plain fetch fails (crawl4aiBaseUrl) and
+# the web-research skill's screenshots. 127.0.0.1:11235 only. Image ~5.8 GB, ~300 MB RAM idle.
+# Podman quadlet, started on first use: install.sh links it into ~/.config/containers/systemd/ and enables
+# crawl4ai.socket (systemd holds the port from login; the first connection starts the container, 10 idle minutes stop
+# it). Rootless, everything under $HOME.
+# Token + settings in ~/.config/crawl4ai/env (mode 600, made by install.sh): CRAWL4AI_API_TOKEN,
+# CRAWL4AI_NO_CLOUD_NOTICE=1. Without a token the server binds the container's loopback only (unreachable).
+# pi-web-access reads the same token (crawl4aiApiToken in web-search.json).
+[Unit]
+# started by the socket's proxy (crawl4ai-proxy.service) and stopped with it: never at login
+StopWhenUnneeded=true
+Description=Crawl4AI headless-browser page reader for pi web fetches (127.0.0.1:11235 via crawl4ai.socket)
+
+[Quadlet]
+# no wait for network-online.target: it never becomes active on some machines (start hung), and the service
+# only listens on localhost; upstream requests just fail until the network is up
+DefaultDependencies=false
+
+[Container]
+ContainerName=crawl4ai
+Image=docker.io/unclecode/crawl4ai@sha256:636a6f9e5127f54771f14f709bf1b95693aacc30512426b26d09768b0269f1f4
+PublishPort=127.0.0.1:11236:11235
+ShmSize=1g
+EnvironmentFile=%h/.config/crawl4ai/env
+
+[Service]
+# active (so the proxy connects) only once it answers
+ExecStartPost=/bin/sh -c 'for i in $$(seq 600); do curl -fs -o /dev/null http://127.0.0.1:11236/health && exit 0; sleep 0.5; done; exit 1'
+Restart=on-failure
+TimeoutStartSec=900

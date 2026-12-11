@@ -1,0 +1,29 @@
+# SearXNG metasearch for pi's web_search (pi-web-access searxngBaseUrl), 127.0.0.1:18731 only.
+# Podman quadlet, started on first use: install.sh links it into ~/.config/containers/systemd/ and enables
+# searxng.socket (systemd holds the port from login; the first connection starts the container, 10 idle minutes stop
+# it). Rootless, everything under $HOME.
+# Settings: ~/.config/searxng/settings.yml, made by install.sh from services/searxng/settings.yml (own secret_key).
+[Unit]
+# started by the socket's proxy (searxng-proxy.service) and stopped with it: never at login
+StopWhenUnneeded=true
+Description=SearXNG metasearch for pi web search (127.0.0.1:18731 via searxng.socket)
+
+[Quadlet]
+# no wait for network-online.target: it never becomes active on some machines (start hung), and the service
+# only listens on localhost; upstream requests just fail until the network is up
+DefaultDependencies=false
+
+[Container]
+ContainerName=searxng
+Image=docker.io/searxng/searxng@sha256:a7987fc9eb39317e1f9c04fba0722cc7be932d90f473c623f5e19a4d5c53c313
+PublishPort=127.0.0.1:18732:8080
+Volume=%h/.config/searxng:/etc/searxng
+Environment=SEARXNG_BASE_URL=http://127.0.0.1:18731/
+
+[Service]
+# active (so the proxy connects) only once it answers
+ExecStartPost=/bin/sh -c 'for i in $$(seq 600); do curl -fs -o /dev/null http://127.0.0.1:18732/healthz && exit 0; sleep 0.5; done; exit 1'
+Restart=on-failure
+# first start may pull the image
+TimeoutStartSec=600
+

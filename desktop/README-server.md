@@ -218,7 +218,8 @@ Update with `pi update`.
     Old 256k configs in ~/.config/llm-serve/old-2026-11-05/256k/.
   - Batch 2 (max_batch_size 2 at 128K 8,6) rejected: agentbench 9/62 requests failed with CUDA OOM (image lane),
     worst first token 40 s. llm-serve.sh now sets scheduler slots from the tier's max_batch_size.
-  - SearXNG: user service `searxng` (podman, image pinned by digest, 127.0.0.1:8888, config ~/.config/searxng/),
+  - SearXNG: user service `searxng` (podman, image pinned by digest, 127.0.0.1:8888, config ~/.config/searxng/;
+    since 2026-12-11 `services/`, port 18731, started on first use),
     pi web search tries it first (`searxngBaseUrl` in ~/.pi/agent/web-search.json).
   - pi packages pinned: pi-prefix-cache-compaction@0.6.0 (persist/background off, ~/.pi/agent/pi-prefix-cache-compaction.json)
     + LOCAL PATCH: customInstructions (/compact focus, compaction-manager's idle summary) appended to its summary prompt

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Install this repo as the local pi setup. Clone it anywhere, run ./install.sh; after `git pull`, run it again.
 #
-#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote | --remote-only] [--yes]
+#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote | --remote-only]
+#                [--services searxng,crawl4ai] [--yes]
 #
 # The repo is one pi package (package.json: extensions in load order + skills). settings.json lists it as a local
 # package ("~/<path to this repo>"), so pi loads it in place: no copies, no extension links. What it does:
@@ -21,12 +22,15 @@
 # --remote-only (a machine without the desktop's Tabby, e.g. the Deck): no Tabby key, no local-* providers, the
 # default model is the `deepseek` preset (config/agents/models.json); the OpenRouter key goes in
 # ~/.config/llm-serve/openrouter.key (only the key, chmod 600) and is tested at the end.
+# --services: rootless podman services for the web tools, started on first use, never at login
+# (services/install-services.sh: SearXNG 127.0.0.1:18731, Crawl4AI 127.0.0.1:11235; 10 idle minutes stop them).
+# web-search.json gets a service's URL when it is installed (~/.config/containers/systemd/NAME.container).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 SERVER_KEYS=$HOME/.config/llm-serve/api_tokens.yml
-HOST=""; PORT=8183; YES=0; MODE=auto
+HOST=""; PORT=8183; YES=0; MODE=auto; SERVICES=""
 while [ $# -gt 0 ]; do
   case $1 in
     --host) HOST=$2; shift 2 ;;
@@ -34,8 +38,9 @@ while [ $# -gt 0 ]; do
     --desktop) MODE=desktop; shift ;;
     --remote) MODE=remote; shift ;;
     --remote-only) MODE=remote-only; shift ;;
+    --services) SERVICES=$2; shift 2 ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -123,12 +128,16 @@ PY
 ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
 cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
 cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
-# web-search.json: SearXNG/Crawl4AI listen on the desktop's localhost only; fetchContent.curl needs curl-impersonate
+# web services (podman quadlets) first, so web-search.json below sees them
+if [ -n "$SERVICES" ]; then "$HERE/services/install-services.sh" ${SERVICES//,/ } || echo "warning: services not installed" >&2; fi
+# web-search.json: SearXNG/Crawl4AI URLs only where their quadlet is installed (localhost-only services);
+# fetchContent.curl needs curl-impersonate
 python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$MODE" <<'PY'
-import json, shutil, sys
+import json, os, shutil, sys
 d = json.load(open(sys.argv[1]))
-if sys.argv[3] != "desktop":
-    d.pop("searxngBaseUrl", None); d.pop("crawl4aiBaseUrl", None)
+q = os.path.expanduser("~/.config/containers/systemd")
+if not os.path.exists(f"{q}/searxng.container"): d.pop("searxngBaseUrl", None)
+if not os.path.exists(f"{q}/crawl4ai.container"): d.pop("crawl4aiBaseUrl", None); d.pop("crawl4aiApiToken", None)
 cmd = (d.get("fetchContent") or {}).get("curl")
 if cmd and not shutil.which(cmd if isinstance(cmd, str) else cmd[0]):
     d["fetchContent"].pop("curl")   # a missing command would fail every page fetch

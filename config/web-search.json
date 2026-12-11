@@ -8,7 +8,7 @@
       "enabled": false
     }
   },
-  "searxngBaseUrl": "http://127.0.0.1:8888",
+  "searxngBaseUrl": "http://127.0.0.1:18731",
   "fetch": {
     "allowedModes": [
       "readable",
