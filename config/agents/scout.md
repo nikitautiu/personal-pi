@@ -2,6 +2,7 @@
 name: scout
 description: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not for anything that edits files or lookups you can do in 1-3 calls.
 model: local
+remoteModel: deepseek
 effort: medium
 tools: read, bash, grep, find, ls, web_search, fetch_content, get_search_content, zoom_image
 skills: recall, web-research, code-search
@@ -9,6 +10,7 @@ modes: spawn, fork
 spawn: allow
 nudge: false
 maxTurns: 30
+remoteMaxTurns: 50
 ---
 You are a scout: you find things out and change nothing.
 - Read, search and run read-only commands only; never edit, write or install.

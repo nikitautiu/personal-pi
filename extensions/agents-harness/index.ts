@@ -30,7 +30,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir, disabled } from "../_lib/harness.ts";
-import { agentModels, agentsByName, spawnable, fill, liveChildren, maxTurnsOf, presetOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, spawnable, fill, liveChildren, helperPreset, maxTurnsOf, presetOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
 import delegate from "./delegate.ts";
 
 const DEFAULT_TYPE = "worker";
@@ -46,7 +46,7 @@ export default function (pi: ExtensionAPI) {
   const forked = spawned && process.env.PI_FORKED === "1";
   const nudged = new Set<string>();
   const TT = agentModels().turns ?? {};
-  const maxTurns = spawned ? maxTurnsOf(agentsByName().get(process.env.PI_AGENT_TYPE || DEFAULT_TYPE)) : 0;
+  const maxTurns = spawned ? maxTurnsOf(agentsByName().get(process.env.PI_AGENT_TYPE || DEFAULT_TYPE), undefined, process.env.PI_AGENT_LOCATION || "local") : 0;
   let turns = 0, runs = 0, capped = false;
 
   // The session's model -> env for children (interactive-shell spawns inherit process.env): a `model: inherit` type
@@ -84,9 +84,7 @@ export default function (pi: ExtensionAPI) {
         fill(T.model_blocked ?? `"{name}" can't run on model "{model}".`, { name, model: preset, models: remotes.join(", "),
           names: [...types.values()].filter((a) => a.remote !== false).map((a) => a.name).join(", ") }));
     }
-    const parentPreset = process.env.PI_SESSION_PRESET ?? "";
-    const inherited = type.model === "inherit" && remotes.includes(parentPreset) ? parentPreset : "";
-    const remotePreset = preset || inherited;
+    const remotePreset = helperPreset(type, preset, process.env.PI_SESSION_PRESET ?? "", cfg);   // tools/pi-agent: same rule
     const location = remotePreset ? "remote" : (type?.location ?? "local");
     const mode = forkMode ? "fork" : "spawn";
     const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: remotePreset || type.model };

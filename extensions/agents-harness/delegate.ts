@@ -107,7 +107,7 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
       brief: Type.String({ minLength: 20, description: "Goal, what is ruled out, unverified guesses marked, where to look, done-when" }),
       mode: Type.Optional(Type.String({ enum: ["fresh", "fork"], description: "fork = continue this whole conversation in the helper" })),
       worktree: Type.Optional(Type.Boolean()),
-      ...(remotes.length ? { model: Type.Optional(Type.String({ enum: remotes, description: "Run the helper on this remote model instead of the type's own (billed; the user is asked)" })) } : {}),
+      ...(remotes.length ? { model: Type.Optional(Type.String({ enum: remotes, description: "Run the helper on this remote model instead of the type's own (billed; from a local session the user is asked)" })) } : {}),
     }),
     async execute(_id: string, p: any, signal: any, onUpdate: any, ctx: any) {
       const fork = p.mode === "fork", brief = String(p.brief ?? "");
@@ -129,7 +129,8 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
           `arrives as a message. Don't poll it and don't do its work yourself.` }], details: { agent, id, started: true } };
       }
       // no UI: check what the interactive_shell guards would have checked, then run it here and wait
-      if (p.model || spawnable(agentsByName()).get(agent)?.spawn === "ask") return fail(`${HT(ctx)} "${agent}" needs the user's approval, which is not available in this run. Use a type that does not, or do it yourself.`);
+      const remoteSession = remotePresets().includes(process.env.PI_SESSION_PRESET ?? "");   // remote -> remote needs no approval
+      if ((p.model && !remoteSession) || spawnable(agentsByName()).get(agent)?.spawn === "ask") return fail(`${HT(ctx)} "${agent}" needs the user's approval, which is not available in this run. Use a type that does not, or do it yourself.`);
       const blocked = await checkSpawn(ctx, agent, fork, !!p.worktree, false);
       if (blocked) return fail(blocked.reason);
       LOG(pi, "agents-harness", "delegate-started", { agent, mode: fork ? "fork" : "fresh", lane: "child", brief: brief.length });

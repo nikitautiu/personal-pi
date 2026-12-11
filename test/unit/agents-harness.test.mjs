@@ -217,6 +217,23 @@ test("maxTurns: card value parsed, default from models.json, 0 = no cap", async 
   assert.equal(maxTurnsOf(card("maxTurns: lots")), 100, "junk falls back to the default");
 });
 
+test("remote caps and models: remoteMaxTurns where the helper runs remote; helperPreset = the launcher's rule", async () => {
+  const { parseAgent, maxTurnsOf, helperPreset } = await import("../../extensions/_lib/agents.ts");
+  const presets = { local: { location: "local" }, deepseek: { location: "remote" }, glm: { location: "remote" } };
+  const card = (front) => parseAgent(`---\nname: t\ndescription: t\n${front}\n---\nbody\n`, presets);
+  const s = card("model: local\nremoteModel: deepseek\nmaxTurns: 30\nremoteMaxTurns: 50");
+  assert.equal(maxTurnsOf(s, {}, "local"), 30); assert.equal(maxTurnsOf(s, {}, "remote"), 50);
+  assert.equal(maxTurnsOf(card("maxTurns: 30"), {}, "remote"), 30, "no remoteMaxTurns: maxTurns");
+  assert.equal(maxTurnsOf(card(""), { turns: { default: 100, remote_default: 70 } }, "remote"), 70);
+  const cfg = { models: presets };
+  assert.equal(helperPreset(s, "", "", cfg), "", "local parent: the card's model (local)");
+  assert.equal(helperPreset(s, "", "glm", cfg), "deepseek", "remote parent: remoteModel");
+  assert.equal(helperPreset(s, "glm", "", cfg), "glm", "an explicit preset wins");
+  const g = card("model: inherit\nremoteModel: inherit");
+  assert.equal(helperPreset(g, "", "glm", cfg), "glm"); assert.equal(helperPreset(g, "", "", cfg), "");
+  assert.equal(helperPreset(card("model: local"), "", "deepseek", cfg), "", "no remoteModel: model (local) under a remote parent");
+});
+
 test("in a spawned child: warn at max - min(5, max/3), tools blocked from max on, abort after grace; report says so", async () => {
   const dir = tmpdir("agents-");
   fs.copyFileSync(path.join(import.meta.dirname, "../../config/agents/models.json"), path.join(dir, "models.json"));

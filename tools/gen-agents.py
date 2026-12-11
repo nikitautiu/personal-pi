@@ -76,6 +76,8 @@ def rules_block(defs):
     for n in order:
         a = defs[n]
         model = "your model" if a["model"] == "inherit" else f"model {a['model']}" + (" (remote)" if a["location"] != "local" else "")
+        if a["remoteModel"] and a["remoteModel"] != a["model"]:
+            model += " (" + ("your model" if a["remoteModel"] == "inherit" else a["remoteModel"]) + " when you run remote)"
         effort = "your effort" if a["effort"] == "inherit" else f"effort {a['effort']}"
         modes = {"spawn": "fresh only", "fork": "fork only"}.get(",".join(a["modes"]), "fresh or fork")
         extra = "; needs the user's approval" if a["spawn"] == "ask" else ""
@@ -88,7 +90,7 @@ def rules_block(defs):
     if remote and takers:
         item = (f"- {' or '.join(remote)} in the call runs a {', '.join(takers[:-1])} or {takers[-1]} on that remote model "
                 "(OpenRouter, ZDR, billed per token) instead of its own: work that should run next to yours when the "
-                "local slots are busy, or a second opinion from another model. Needs the user's approval.")
+                "local slots are busy, or a second opinion from another model. From a local session it needs the user's approval.")
         lines += textwrap.wrap(item, 118, initial_indent="", subsequent_indent="  ")
     lines += ["- The helper runs in the background: end your turn, its report arrives as a message. Don't poll it.",
               "  `mode: \"fork\"` continues this whole conversation in the helper as that type: only when it truly",

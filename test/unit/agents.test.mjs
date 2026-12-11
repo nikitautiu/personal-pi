@@ -81,6 +81,11 @@ test("card validation: unknown field, unknown preset, worktree + fork", () => {
   assert.match(check("agentsMd: false"), /lean type .* can't fork/);
   assert.equal(check("agentsMd: false\nsystemPrompt: replace\nmodes: spawn\neffort: off"), "ok");
   assert.match(check("effort: max"), /effort must be one of/);
+  assert.equal(check("model: local\nremoteModel: deepseek\nmaxTurns: 30\nremoteMaxTurns: 50"), "ok");
+  assert.equal(check("remoteModel: inherit"), "ok");
+  assert.match(check("remoteModel: local"), /remoteModel must be inherit or a remote preset/);
+  assert.match(check("remoteModel: deepseek\nremote: false"), /remoteModel on a type with remote: false/);
+  assert.match(check("remoteMaxTurns: many"), /remoteMaxTurns must be a whole number/);
 });
 
 test("pi-child alias = worker, spawned", () => {
@@ -127,7 +132,17 @@ test("model: inherit follows a remote parent (PI_SESSION_PRESET), local otherwis
   assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "general", "--spawned", "x").env.PI_AGENT_LOCATION, "remote");
   assert.equal(rargv({}, "general", "x").exec[0], "/x/pi-local");
   assert.equal(rargv({ PI_SESSION_PRESET: "nope" }, "general", "x").exec[0], "/x/pi-local");
-  assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "scout", "x").exec[0], "/x/pi-local", "model: local stays local");
+  assert.equal(rargv({ PI_SESSION_PRESET: "deepseek" }, "answer", "x").exec[0], "/x/pi-local", "model: local without remoteModel stays local");
+});
+
+test("remoteModel: a remote parent starts the card's remoteModel, a local one its model; an explicit preset wins", () => {
+  const preset = (env, key) => { const d = rargv(env, key, "--spawned", "x"); const i = d.exec.indexOf("--preset"); return [d.exec[0], i < 0 ? "" : d.exec[i + 1], d.env.PI_AGENT_LOCATION]; };
+  assert.deepEqual(preset({}, "scout"), ["/x/pi-local", "", "local"]);
+  assert.deepEqual(preset({ PI_SESSION_PRESET: "deepseek" }, "scout"), ["/x/pi-remote", "deepseek", "remote"]);
+  assert.deepEqual(preset({ PI_SESSION_PRESET: "glm" }, "scout"), ["/x/pi-remote", "deepseek", "remote"], "scout: remoteModel deepseek, not the parent's glm");
+  assert.deepEqual(preset({ PI_SESSION_PRESET: "glm" }, "general"), ["/x/pi-remote", "glm", "remote"], "general: remoteModel inherit");
+  assert.deepEqual(preset({ PI_SESSION_PRESET: "deepseek" }, "scout.glm"), ["/x/pi-remote", "glm", "remote"], "the start key's preset wins");
+  assert.deepEqual(preset({}, "worker.deepseek"), ["/x/pi-remote", "deepseek", "remote"]);
 });
 
 test("pi-remote: provider by window, preset model, env for children", () => {

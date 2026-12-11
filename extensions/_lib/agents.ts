@@ -12,6 +12,8 @@ export interface AgentType {
   maxTurns: number | null;   // null = models.json turns.default; 0 = no cap
   maxTokens: number | null;  // side calls: output cap
   remote: boolean;           // false = can't be started on a remote model (delegate's `model` option)
+  remoteModel: string | null;     // preset when the parent session is remote: a remote preset or inherit; null = model
+  remoteMaxTurns: number | null;  // cap when the helper runs remote; null = maxTurns
 }
 
 export const AGENTS_DIR = (): string =>
@@ -45,7 +47,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
   const meta: Record<string, any> = {
     model: "inherit", effort: "inherit", tools: null, disallowedTools: [], skills: null, isolation: null,
     modes: ["spawn", "fork"], spawn: "allow", nudge: false, systemPrompt: "append", agentsMd: true, maxTurns: null, maxTokens: null,
-    remote: true,
+    remote: true, remoteModel: null, remoteMaxTurns: null,
   };
   for (const line of text.slice(4, end).split("\n")) {
     const i = line.indexOf(":");
@@ -54,7 +56,7 @@ export function parseAgent(text: string, presets: Record<string, any> = {}): Age
     meta[k] = LIST.has(k) ? v.split(",").map((x) => x.trim()).filter(Boolean) : v === "true" ? true : v === "false" ? false : v;
   }
   if (!meta.name) return null;
-  if (meta.maxTurns !== null) meta.maxTurns = Number.isInteger(Number(meta.maxTurns)) && Number(meta.maxTurns) >= 0 ? Number(meta.maxTurns) : null;
+  for (const k of ["maxTurns", "remoteMaxTurns"]) if (meta[k] !== null) meta[k] = Number.isInteger(Number(meta[k])) && Number(meta[k]) >= 0 ? Number(meta[k]) : null;
   if (meta.maxTokens !== null) meta.maxTokens = Number.isInteger(Number(meta.maxTokens)) && Number(meta.maxTokens) > 0 ? Number(meta.maxTokens) : null;
   meta.location = meta.model === "inherit" ? "local" : String(presets[meta.model]?.location ?? "remote");
   if (meta.location !== "local") meta.spawn = "ask";
@@ -81,6 +83,17 @@ export function splitAgent(key: string): { name: string; preset: string } {
   const i = key.indexOf(".");
   return i < 0 ? { name: key, preset: "" } : { name: key.slice(0, i), preset: key.slice(i + 1) };
 }
+/** The preset a helper of type `a` runs on: an explicit remote `preset` (delegate's `model`) wins; under a remote
+ *  parent session the card's remoteModel (inherit = the parent's; null = model), else the card's model. "" = local.
+ *  tools/pi-agent applies the same rule. */
+export function helperPreset(a: AgentType, preset: string, parent: string, cfg: any = agentModels()): string {
+  const remotes = remotePresets(cfg);
+  if (preset) return preset;
+  const p = remotes.includes(parent) ? parent : "";
+  const m = p ? (a.remoteModel ?? a.model) : a.model;
+  const r = m === "inherit" ? p : m;
+  return remotes.includes(r) ? r : "";
+}
 /** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id (remote-* provider), `local`
  *  for any other provider, "" for an unknown remote model or none (callers then use their global settings). */
 export function presetOf(model: any, cfg: any = agentModels()): string {
@@ -99,9 +112,11 @@ export function spawnable(types: Map<string, AgentType>): Map<string, AgentType>
   return new Map([...types].filter(([, a]) => !a.modes.includes("side")));
 }
 
-/** Turn cap for a type: the card's maxTurns, else models.json turns.default (100); 0 = none. */
-export function maxTurnsOf(a: AgentType | undefined, cfg: any = agentModels()): number {
-  const v = a?.maxTurns ?? Number(cfg.turns?.default ?? 100);
+/** Turn cap for a type where it runs: remote = the card's remoteMaxTurns, else maxTurns, else models.json
+ *  turns.remote_default; local = maxTurns, else turns.default (100). 0 = none. */
+export function maxTurnsOf(a: AgentType | undefined, cfg: any = agentModels(), location = "local"): number {
+  const fallback = Number((location === "remote" ? cfg.turns?.remote_default : undefined) ?? cfg.turns?.default ?? 100);
+  const v = (location === "remote" ? a?.remoteMaxTurns ?? a?.maxTurns : a?.maxTurns) ?? fallback;
   return Number.isFinite(v) && v > 0 ? v : 0;
 }
 

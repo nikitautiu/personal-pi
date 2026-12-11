@@ -348,6 +348,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Cards: `remoteModel`, `remoteMaxTurns`** (2026-12-11, user; 2026-11-29 a scout of a DeepSeek session went to
+  the busy local GPU and died; 11 of 29 remote scouts hit the 30-turn warning): under a remote parent a helper runs
+  its card's `remoteModel` (scout, worker: deepseek; general: inherit; absent = `model`); delegate's `model` still
+  overrides, and in a remote session needs no approval in the no-UI lane. scout `remoteMaxTurns: 50`.
 - **Hook modes per model** (2026-12-11, user; the 2026-11-28..30 period ran only on DeepSeek, with the hooks tuned
   for the 27B: 8.3 s submit call per message, 104 checkpoint notes, judges $0.50 of $2.45): `models` in
   `config/hooks.json` keyed by preset; DeepSeek every note hook in shadow (user: keep the data, the cost is fine),
