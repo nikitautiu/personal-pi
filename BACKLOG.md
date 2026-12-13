@@ -348,6 +348,10 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Pinned versions everywhere** (2026-12-13): pi 1.9.1 (`config/pi-version`, `tools/pi-pin.sh`; desktop moved from
+  1.5.0 after unit tests + a real local and remote session), all npm packages pinned (desktop/Deck had drifted:
+  pi-usage-extension 0.10.1 vs 0.10.2), invariant test for pins and machine profiles; Radius intro off.
+  Known: `llm-serve@` units end "failed" (exit 1) on a normal stop.
 - **The desktop hosts SearXNG/Crawl4AI for every machine** (2026-12-13): web-host sockets also listen on the
   profile's WEB_LISTEN (LAN + Tailscale, FreeBind); clients use WEB_HOST + narrow ssrf ranges + a copy of the
   Crawl4AI token. The Deck's own containers removed (31 GB free).

@@ -10,7 +10,9 @@ import path from "node:path";
 import { ROOT, TMP } from "../harness.mjs";
 
 const NPM = path.join(os.homedir(), ".pi/agent/npm/node_modules");
-const PI = path.join(os.homedir(), ".pi/agent/install/releases/1.5.0/node_modules");   // @earendil-works/*, typebox
+const INSTALL = path.join(os.homedir(), ".pi/agent/install");
+const CUR = fs.existsSync(path.join(INSTALL, "current-version")) ? fs.readFileSync(path.join(INSTALL, "current-version"), "utf8").trim() : "";
+const PI = path.join(INSTALL, "releases", CUR || "none", "node_modules");   // the active pi release: @earendil-works/*, typebox
 const PATCHES = path.join(ROOT, "npm-patches/pi-web-access-0.46.0");
 const skip = !(fs.existsSync(path.join(NPM, "pi-web-access")) && fs.existsSync(PI)) && "pi / pi-web-access not installed";
 

@@ -99,3 +99,28 @@ test("the switch table covers every harness extension in the manifest", () => {
   const names = new Set(SWITCHES.map(([n]) => n.split("/")[0]));
   for (const e of MANIFEST) { const n = e.split("/")[2]; if (n.endsWith("-harness")) assert.ok(names.has(n), n); }
 });
+
+test("reproducible installs: every npm package, the pi version and every container image is pinned", () => {
+  const s = JSON.parse(fs.readFileSync(path.join(ROOT, "config/settings.json"), "utf8"));
+  for (const p of s.packages.filter((p) => typeof p === "string" && p.startsWith("npm:")))
+    assert.match(p, /^npm:(@[^/]+\/)?[^@]+@\d+\.\d+\.\d+$/, `${p}: pin it as npm:name@x.y.z`);
+  assert.match(fs.readFileSync(path.join(ROOT, "config/pi-version"), "utf8"), /^\d+\.\d+\.\d+\n$/);
+  for (const f of fs.readdirSync(path.join(ROOT, "hosts/web")).filter((f) => f.endsWith(".container"))) {
+    const img = fs.readFileSync(path.join(ROOT, "hosts/web", f), "utf8").match(/^Image=(.*)$/m)?.[1] ?? "";
+    assert.match(img, /@sha256:[0-9a-f]{64}$/, `${f}: image by digest`);
+  }
+});
+
+test("machine profiles: each names a hostname, valid roles and no secrets", () => {
+  const dir = path.join(ROOT, "machines");
+  const profiles = fs.readdirSync(dir).filter((f) => f.endsWith(".env"));
+  assert.ok(profiles.length >= 2);
+  for (const f of profiles) {
+    const t = fs.readFileSync(path.join(dir, f), "utf8");
+    assert.match(t, /^MACHINE_HOSTNAME=\S+/m, `${f}: MACHINE_HOSTNAME`);
+    const roles = t.match(/^ROLES="([^"]*)"/m)?.[1].split(/\s+/) ?? [];
+    assert.ok(roles.includes("pi"), `${f}: role pi`);
+    for (const r of roles) assert.ok(["pi", "llm-host", "web-host"].includes(r), `${f}: unknown role ${r}`);
+    assert.doesNotMatch(t, /(sk-or-|api_key\s*[:=]\s*\S{12,}|TOKEN=\S{12,})/i, `${f}: no secrets in profiles`);
+  }
+});

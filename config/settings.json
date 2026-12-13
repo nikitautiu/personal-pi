@@ -5,9 +5,9 @@
   "cacheWarming": "off",
   "packages": [
     "npm:pi-web-access@0.46.0",
-    "npm:pi-add-dir",
-    "npm:@tmustier/pi-usage-extension",
-    "npm:@tmustier/pi-raw-paste",
+    "npm:pi-add-dir@1.3.1",
+    "npm:@tmustier/pi-usage-extension@0.10.2",
+    "npm:@tmustier/pi-raw-paste@0.1.3",
     "npm:pi-interactive-shell@0.18.0",
     "npm:pi-death-loop-guard@0.1.2",
     "npm:pi-prefix-cache-compaction@0.6.0",
@@ -290,5 +290,6 @@
         "spawn:worker.glm": "ask"
       }
     }
-  }
+  },
+  "radiusIntroShown": true
 }

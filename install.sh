@@ -96,6 +96,12 @@ if ! command -v pi >/dev/null 2>&1; then
     echo "pi is required; aborting" >&2; exit 1
   fi
 fi
+PIN=$(tr -d ' \n' < "$HERE/config/pi-version")
+if [ "$(pi --version)" != "$PIN" ]; then
+  if confirm "pi $(pi --version) is installed; this repo is tested on $PIN. Switch to $PIN (tools/pi-pin.sh)?"; then
+    "$HERE/tools/pi-pin.sh" "$PIN" || echo "warning: could not switch to pi $PIN" >&2
+  else echo "warning: pi $(pi --version) != tested $PIN (config/pi-version)" >&2; fi
+fi
 echo "pi $(pi --version)"
 
 # 2. API key: desktop reads the server's key file at request time; elsewhere it's stored once
@@ -218,18 +224,20 @@ if [ -d "$AGENT/extensions/pi-plan" ] && [ ! -L "$AGENT/extensions/pi-plan" ]; t
   mv "$AGENT/extensions/pi-plan" "$BK/extensions-pi-plan"; echo "moved the old pi-plan copy to $BK"
 fi
 
-# packages: only when one is missing (pi update would also move unpinned packages to new, unreviewed versions)
+# packages: every entry is pinned (npm:name@version); a missing one, or one at another version, is installed at its pin
 MISSING=$(python3 -I - "$AGENT" <<'PY'
 import json, os, re, sys
 agent = sys.argv[1]
 for p in json.load(open(f"{agent}/settings.json")).get("packages", []):
     if isinstance(p, str) and p.startswith("npm:"):
         name = re.sub(r"(?<=.)@[^/@]*$", "", p[4:])
-        if not os.path.exists(f"{agent}/npm/node_modules/{name}/package.json"): print(p)
+        pin = p[4 + len(name) + 1:] if p[4 + len(name):].startswith("@") else ""
+        f = f"{agent}/npm/node_modules/{name}/package.json"
+        if not os.path.exists(f) or (pin and json.load(open(f)).get("version") != pin): print(p)
 PY
 )
 if [ -n "$MISSING" ]; then
-  echo "installing missing packages: $(echo $MISSING)"
+  echo "installing packages (missing or not at their pinned version): $(echo $MISSING)"
   # pinned (npm:x@1.2.3) one by one with pi install (pi update skips pinned versions: a fresh machine got them only
   # at first start, after the npm patches below had been skipped); unpinned ones with pi update
   for src in $MISSING; do
@@ -237,7 +245,7 @@ if [ -n "$MISSING" ]; then
   done
   pi update --extensions </dev/null >/dev/null || echo "warning: 'pi update' failed; packages will install on first start" >&2
 else
-  echo "packages: all installed (update them deliberately with: pi update --extensions)"
+  echo "packages: all at their pinned versions (to update one: change its pin in config/settings.json, rerun)"
 fi
 for d in "$HERE"/npm-patches/*/; do
   PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" --apply || echo "warning: $(basename "$d") patches not applied" >&2

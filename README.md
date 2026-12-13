@@ -37,6 +37,11 @@ Secrets (one place each, never in the repo, mode 600):
 | SearXNG secret | web host `~/.config/searxng/settings.yml` (made by `hosts/web/install.sh`) |
 | Crawl4AI token | web host `~/.config/crawl4ai/env` (made by `hosts/web/install.sh`); clients: a copy |
 
+Versions are pinned (a test checks it): pi in `config/pi-version` (`install.sh` switches to it with
+`tools/pi-pin.sh`, the older release stays for rollback), every npm package as `npm:name@x.y.z` in
+`config/settings.json` (a missing one or one at another version is installed at its pin), container images by
+digest. To move a version: change the pin, run the tests and a real session, commit, rerun `install.sh` per machine.
+
 SteamOS: everything lands in `$HOME`; `images-harness` needs ImageMagick (`magick`, e.g. the AppImage in
 `~/.local/bin`), else image reads are replaced by a note.
 
