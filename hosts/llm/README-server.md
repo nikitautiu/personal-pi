@@ -1,5 +1,14 @@
 # Local Qwen3.8-27B (Swift 1.5) on the RTX 3090
 
+> **How it runs today (2026-12-13):** `hosts/llm/install.sh [--config machines/desktop.env] [--listen "ADDR ..."]`
+> links `bin/`, `llm-serve/`, `systemd/` and `helpers/` (scheduler, kernel warm-up) into place (`~/bin`,
+> `~/.config/llm-serve`, `~/.config/systemd/user`, `~/models/llm-helpers`). `systemctl --user start
+> llm-serve@<spec>` starts Tabby (127.0.0.1:8184) and the fair scheduler in the foreground on port 8183 of each
+> `LLM_LISTEN` address (default 127.0.0.1; the desktop config adds its LAN and Tailscale addresses; never 0.0.0.0).
+> One endpoint, OpenAI `/v1/chat/completions`, key from `~/.config/llm-serve/api_tokens.yml`. pi reaches it as the
+> `tabby` provider (pi-config `README.md`, "Models"). The Claude Code bridge and wrappers were removed on 2026-12-13;
+> the sections below are the benchmark and setup history, written when they still existed.
+
 > Moved here from `~/models/` on 2026-12-11. `docs/history/` paths are in this repo; `bench/`, `eval/`, `results/`
 > and the model folders are still under `~/models/` on the desktop.
 
@@ -23,7 +32,7 @@ Report page: https://claude.ai/artifact/9UKwg5KKfpfD6rSpiF2fgG
   `rollback.sh`), rules `~/.config/llm-serve/local-agent-rules.md`. Every item + status: `docs/history/tweaks-backlog.md`;
   night report: `docs/history/morning-2026-11-06.md`. Synthetic suite: `bench/synth/` (synth_run.py, exttest.py,
   compact_test.py, compare.py).
-- Fair scheduler, ON by default since 2026-11-05 (aging 8 s): `bridge/sched_proxy.py` on 8183, Tabby on
+- Fair scheduler, ON by default since 2026-11-05 (aging 8 s): `helpers/sched_proxy.py` on 8183, Tabby on
   127.0.0.1:8184. Bypass: `systemctl --user set-environment LLM_SCHED=0`, then restart the tier.
 - Images: Qwen's encoder rejects images with a side < 32 px (Tabby 500, and the session stays broken because the
   image is in history); image-zoom enforces >= 64 px.
@@ -40,21 +49,8 @@ One tier at a time; not enabled on boot. The unit `~/.config/systemd/user/llm-se
 `~/bin/llm-serve-<tier>.sh` → `~/bin/llm-serve.sh <tier>`, which reads `~/.config/llm-serve/tabby-<tier>.yml`.
 Old 100k/200k configs and wrappers: `~/.config/llm-serve/old-2026-11-03/`.
 
-| Endpoint | What |
-|---|---|
-| `http://127.0.0.1:8181` | Anthropic `/v1/messages`, for Claude Code. Served by `bridge/anthropic_bridge.py` (localhost only) |
-| `http://<host>:8183` | OpenAI `/v1/chat/completions` (TabbyAPI), **LAN-exposed since 2026-11-03** (no firewall) |
-
-Both need the `api_key` from `~/.config/llm-serve/api_tokens.yml` (mode 600). Browser cross-origin requests are refused. Port 8080 isn't used because Steam's CEF debugger holds it.
+Port 8183 needs the `api_key` from `~/.config/llm-serve/api_tokens.yml` (mode 600).
 **Start it with the GUI idle**: the 256k tiers leave ~0.7 GB (Swift) of VRAM headroom; if the desktop has grabbed more, the load fails ("Insufficient VRAM") - close a browser/stream and retry.
-
-### Claude Code
-Use `~/bin/claude-local` (below). It sets `CLAUDE_CODE_MAX_CONTEXT_TOKENS=200000` on the 256k tiers, so Claude Code compacts near 200K and ~60K stays free for one large tool result.
-- **Context window and auto-compaction.** Claude Code assumes 200K for any model ID it doesn't recognize. `CLAUDE_CODE_MAX_CONTEXT_TOKENS` overrides that, and auto-compaction then triggers relative to it. Don't append `[1m]` to the model name. Notes: `results/claude-code-context-notes.md`.
-- **Fixed overhead.** Claude Code's system prompt plus tool definitions come to about 11.2K tokens per request in `-p` mode (tools ≈ 7.6K). The first turn of a session takes 8–20 s to process that. Later turns are about 0.6 s.
-
-### Fallback: llama.cpp (no bridge)
-`~/bin/llm-serve-llama.sh` (100K only, base-model GGUF; the 200K IQ4_XS weights were deleted) serves both APIs on 127.0.0.1:8181 with the same key. It has steadier turns (0.2 s), but decode is about 20–35% slower past 64K and each screenshot costs about 17.5 s, because its vision encoder really runs on the CPU. It uses `templates/qwen3.8-27b-midsystem.jinja`, explained below.
 
 ## KV cache and context length (kvq, 2026-11-06/07)
 Recommended tiers (cache per context, KL per tier, which name to start): [`llm-serve-tiers.md`](llm-serve-tiers.md).
@@ -153,19 +149,10 @@ Decode speed with thinking on and MTP on, in tok/s, measured as a forced 4K-toke
 
 1. **Kernel-compile stalls (TabbyAPI).** ExLlamaV3 compiles a Triton kernel and captures a CUDA graph the first time it sees each prompt "tail" length (the tokens past the last 256-token cache page). Without a fix, about 20% of Claude Code turns stalled for 3–14 s. `llm-serve.sh` now does two things:
    - keeps the Triton cache in `~/.cache/llm-serve/triton`;
-   - warms tail lengths 1..64 at every start with `bridge/warm_tails.py`. The slow tails were ≤34: 7 of them with the `8,8` cache, 19 with `4,4`.
+   - warms tail lengths 1..64 at every start with `helpers/warm_tails.py`. The slow tails were ≤34: 7 of them with the `8,8` cache, 19 with `4,4`.
 
    Result: 0 of 47 slow turns on Tier A and 1 of 31 on Tier B (2.6 s; the batch included a screenshot turn, which pays ~1 s of image encoding). Data: `results/ckpt_test.txt`.
-2. **Claude Code's mid-conversation system message.** Claude Code 2.1.316 sends its environment block as a `role:"system"` message after the first user turn. Qwen3.8's official template raises "System message must be at the beginning", which comes back as HTTP 500.
-   - The bridge folds every system message into the leading one.
-   - For llama.cpp, `templates/qwen3.8-27b-midsystem.jinja` is the official template with one line changed to render the message instead of raising (`--chat-template-file`).
-3. **The bridge** (`bridge/anthropic_bridge.py`, about 640 lines, stdlib + httpx, deps pinned in `bridge/requirements.lock` and installed in `bridge/.venv`):
-   - passes tool calls through unchanged (no "healing");
-   - drops the per-request billing-header block, which would otherwise break prefix caching;
-   - maps TabbyAPI's context-overflow error to Anthropic's "prompt is too long" wording, so Claude Code reacts to it.
-
-   TabbyAPI limitation: `tool_choice` "any"/named tools aren't enforced.
-4. **TabbyAPI's first request after load** pays a ~20 s JIT compile. The launch script makes that request itself.
+2. **TabbyAPI's first request after load** pays a ~20 s JIT compile. The launch script makes that request itself.
 
 ## Reproduce
 - `bench/fit.py`, `speed.py`, `needle.py`, `tools.py`, `vision.py` (runners: `run_fits.sh`, `run_speed.sh`, `run_phase3.sh`, `run_vision.sh`).
@@ -176,15 +163,6 @@ Decode speed with thinking on and MTP on, in tok/s, measured as a forced 4K-toke
 ### llama-bench sanity check (llama.cpp Q4_K_XL, q8_0 KV, no MTP): `results/llama-bench.md`
 Decode 42.0 / 38.3 / 29.9 / 26.0 tok/s at depth 0 / 16K / 64K / 96K. Our streaming client measured 38.2 / — / 27.5 / 24.0 (thinking on, 4K generations, HTTP), 8–10% lower, as expected.
 
-## Everyday use with Claude Code: `claude-local`
-`~/bin/claude-local [claude args]` sets all the env vars above (context limit picked from whichever tier is running) and appends `~/.config/llm-serve/local-agent-rules.md` (plan first, "done when", stop when done, no scope creep) to the system prompt **for local sessions only**.
-
-Why: in the coding eval (`~/models/eval/`, 8/8 tasks passed) the model solved tasks correctly but often didn't stop. 4 of 4 bug-fix attempts ran to the 15-min timeout doing unrequested fuzzing. That happened with both xhigh and medium effort. With the rules: 2/2 stopped on their own in 4–5 min, using 2–3× fewer tokens, at the same pass rate.
-
-Server-side knobs (set with `systemctl --user set-environment VAR=...`, then restart):
-- `LLM_SAMPLING=unsloth` (default; forces temperature 1.0, top_p 0.95, top_k 20, min_p 0) or `client`.
-- `LLM_EFFORT=map` (default): Claude Code effort low/medium/**high**/xhigh/max → Qwen low/medium/**medium**/xhigh/xhigh (unset → medium), so `/effort` in Claude Code still works but its default "high" no longer means Qwen's xhigh. `low` | `medium` | `xhigh` force a level; `passthrough` = old behaviour. Claude Code always asks for "high", which Qwen's template turns into xhigh, adding an instruction to "validate key assumptions, consider plausible alternatives".
-
 ## vLLM INT4: tested, dropped (2026-11-02)
 vLLM v0.32.0 with avyukth/Qwen3.8-27B-AWQ-INT4 (compressed-tensors W4A16, rev 5a2ee52). Raw data: `results/vllm_speed.jsonl`.
 - Weights alone take 20.2 GiB in VRAM: embeddings, lm_head, vision and MTP stay bf16, so it's larger than EXL3 5.0 bpw. MTP adds another 2.37 GiB for its own embedding copy, which runs out of memory at load with the desktop running.
@@ -193,7 +171,7 @@ vLLM v0.32.0 with avyukth/Qwen3.8-27B-AWQ-INT4 (compressed-tensors W4A16, rev 5a
 - Upside: vLLM 0.32 has a native Anthropic `/v1/messages` that merges Claude Code's mid-conversation system message itself. Worth another look if a better quant (working MTP, quantized embeddings) appears.
 Weights and image deleted.
 
-## Pi coding agent (`pi-local`)
+## Pi coding agent: setup log (2026-11, history; `pi-local` and the `local-<N>k` providers are gone)
 
 Installed 2026-11-03 with the official installer (https://pi.dev/install.sh): Pi 1.5.0 managed install in
 `~/.pi/agent/install`, launcher `~/.local/bin/pi`, standalone Node 22.23.4 (checksum-verified) in `~/.local/share/pi-node`.

@@ -31,8 +31,11 @@ Host roles have their own installers, run by hand where a machine serves somethi
 
 | Role | Installer | What |
 |---|---|---|
-| llm-host | `hosts/llm/install.sh` | Tabby tiers, scheduler, systemd unit (`hosts/llm/README-server.md`) |
-| web-host | `hosts/web/install.sh` | SearXNG + Crawl4AI, started by the first request (`hosts/web/`) |
+| llm-host | `hosts/llm/install.sh [--config F] [--listen "ADDR ..."]` | Tabby tiers + fair scheduler on port 8183 of the listen addresses (default 127.0.0.1), systemd unit; never started by the installer (`hosts/llm/README-server.md`) |
+| web-host | `hosts/web/install.sh [--config F] [--listen "ADDR ..."] [--searxng-idle T] [--crawl4ai-idle T] searxng crawl4ai` | only the services named; each started by the first request, stopped after its idle time (10m default, or `never`) |
+
+`LLM_LISTEN`, `WEB_LISTEN`, `SEARXNG_IDLE`, `CRAWL4AI_IDLE` can come from the same config file; 0.0.0.0 is refused
+(list the addresses). `test/unit/hosts.test.mjs` checks both installers hermetically.
 
 Secrets (one place each, never in the repo, mode 600; key files hold the bare key or `api_key: <key>`):
 
@@ -91,7 +94,7 @@ Thinking cap (Tabby only): `/think-cap off|on`.
 | `prompts/<name>.md` | pi prompt templates: `/name [args]` expands the file into your message (`/uncensored`: no refusals, moralizing or disclaimers for the rest of the session) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), `hooks.json` (the mode of each hook, per model), web-search / compaction json |
-| `hosts/llm/` | the desktop's LLM server, linked into place by `hosts/llm/install.sh` (role llm-host): llm-serve tiers, systemd unit, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
+| `hosts/llm/` | the desktop's LLM server, linked into place by `hosts/llm/install.sh` (role llm-host): llm-serve tiers, systemd unit, `helpers/` (scheduler, warm-up); `README-server.md` (the server: benchmarks, tiers, rationale), `llm-serve-tiers.md`, `exotic-gpu-notes.md` |
 | `hosts/web/` | SearXNG + Crawl4AI: podman quadlets started by the first request (`hosts/web/install.sh`) |
 | `docs/` | `improvement-loop.md`, `postmortem-prompt.md`; `history/` = old plans, research, brainstorms and harness handoffs (not kept current; the newest `harness-handoff-*.md` feeds the post-mortem); `research/` = research reports |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |

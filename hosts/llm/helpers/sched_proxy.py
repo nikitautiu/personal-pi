@@ -11,10 +11,13 @@ Session = hash of the first user message (main windows, /spawn children and suba
 Everything else (/v1/model, /v1/status, ...) passes straight through. Streams are relayed chunk by chunk; if the
 client disconnects, the upstream request is closed (Tabby stops the job).
 
-usage: sched_proxy.py --listen 0.0.0.0:8183 --upstream http://127.0.0.1:8184 [--slots 1] [--aging 20]
+usage: sched_proxy.py --listen 127.0.0.1:8183 [--listen 192.168.1.5:8183 ...] --upstream http://127.0.0.1:8184
+                      [--slots 1] [--aging 20]
+One listener per --listen address (IPv4 or a name), all sharing one queue. IP_FREEBIND: an address that appears
+later (Tailscale's) still binds. 0.0.0.0 is refused: list the addresses.
 Logs one line per request to stderr: session, est tokens, queue wait, total time.
 """
-import argparse, hashlib, json, sys, threading, time
+import argparse, hashlib, json, socket, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import httpx
@@ -136,19 +139,34 @@ def make_handler(upstream, sched, client):
     return H
 
 
+class FreeBindServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self):
+        self.socket.setsockopt(socket.IPPROTO_IP, getattr(socket, "IP_FREEBIND", 15), 1)
+        super().server_bind()
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--listen", default="0.0.0.0:8183")
+    ap.add_argument("--listen", action="append", help="host:port, repeatable (default 127.0.0.1:8183)")
     ap.add_argument("--upstream", default="http://127.0.0.1:8184")
     ap.add_argument("--slots", type=int, default=1)
     ap.add_argument("--aging", type=float, default=20.0)
     a = ap.parse_args()
-    host, port = a.listen.rsplit(":", 1)
+    listen = a.listen or ["127.0.0.1:8183"]
     client = httpx.Client(limits=httpx.Limits(max_connections=64, max_keepalive_connections=16))
-    srv = ThreadingHTTPServer((host, int(port)), make_handler(a.upstream.rstrip("/"), Scheduler(a.slots, a.aging), client))
-    srv.daemon_threads = True
-    print(f"sched_proxy {a.listen} -> {a.upstream} slots={a.slots} aging={a.aging}s", file=sys.stderr, flush=True)
-    srv.serve_forever()
+    handler = make_handler(a.upstream.rstrip("/"), Scheduler(a.slots, a.aging), client)
+    servers = []
+    for addr in listen:
+        host, port = addr.rsplit(":", 1)
+        if host in ("0.0.0.0", "", "*", "::", "[::]"):
+            sys.exit(f"sched_proxy: refusing to listen on {addr!r}: list the addresses")
+        servers.append(FreeBindServer((host, int(port)), handler))
+    print(f"sched_proxy {' '.join(listen)} -> {a.upstream} slots={a.slots} aging={a.aging}s", file=sys.stderr, flush=True)
+    for srv in servers[1:]:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    servers[0].serve_forever()
 
 
 if __name__ == "__main__":
