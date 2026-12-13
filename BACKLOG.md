@@ -348,6 +348,9 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **The desktop hosts SearXNG/Crawl4AI for every machine** (2026-12-13): web-host sockets also listen on the
+  profile's WEB_LISTEN (LAN + Tailscale, FreeBind); clients use WEB_HOST + narrow ssrf ranges + a copy of the
+  Crawl4AI token. The Deck's own containers removed (31 GB free).
 - **LLM server files linked from the repo** (2026-12-13): `hosts/llm/install.sh` links bin, llm-serve yml, the unit
   and the bridge into place; `sync.sh` no longer copies them back (it had missed the 2026-11-10 sampling change).
 - **Machine profiles** (2026-12-13): `machines/<name>.env` (roles, LLM_URL, WEB_HOST, ...; no secrets),

@@ -7,7 +7,10 @@
 # Creates the service's settings once (random secret / token, mode 600, never in this repo; existing ones are kept),
 # pulls the pinned image (so the first use doesn't wait for a download). An old classic unit
 # ~/.config/systemd/user/NAME.service (podman run, started at login) is stopped and moved to NAME.service.old-<time>.
-# Remove: systemctl --user disable --now NAME.socket; rm the three links.
+# WEB_LISTEN="addr ..." (env; the machine profile's WEB_LISTEN via ../../install.sh): the sockets also listen on
+# these addresses (LAN, Tailscale), written to ~/.config/systemd/user/NAME.socket.d/listen.conf (FreeBind: an
+# address that appears later, e.g. Tailscale's, still binds). Empty = 127.0.0.1 only. Never 0.0.0.0.
+# Remove: systemctl --user disable --now NAME.socket; rm the three links and NAME.socket.d.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 Q=$HOME/.config/containers/systemd
@@ -46,7 +49,21 @@ for name in "$@"; do
 done
 systemctl --user daemon-reload
 for name in "$@"; do
+  port=$(sed -n 's/^ListenStream=.*://p' "$HERE/$name.socket")
+  d=$U/$name.socket.d
+  if [ -n "${WEB_LISTEN:-}" ]; then
+    mkdir -p "$d"
+    { printf '# written by hosts/web/install.sh from WEB_LISTEN (machine profile)\n[Socket]\nFreeBind=true\n'
+      for a in $WEB_LISTEN; do
+        case $a in 0.0.0.0|::|'*') echo "$name: refusing to listen on $a" >&2; exit 2 ;; esac
+        printf 'ListenStream=%s:%s\n' "$a" "$port"
+      done; } > "$d/listen.conf"
+  else rm -f "$d/listen.conf"; fi
+done
+systemctl --user daemon-reload
+for name in "$@"; do
   systemctl --user stop "$name-proxy.service" "$name.service" 2>/dev/null || true   # free the port for the socket
-  systemctl --user enable --now "$name.socket" >/dev/null
-  echo "$name: on demand ($(sed -n 's/^ListenStream=//p' "$HERE/$name.socket")), nothing runs until first use"
+  systemctl --user enable "$name.socket" >/dev/null
+  systemctl --user restart "$name.socket"
+  echo "$name: on demand ($(systemctl --user show -p Listen --value "$name.socket" | sed 's/ (Stream)//g' | tr '\n' ' ' | sed 's/ $//')), nothing runs until first use"
 done
