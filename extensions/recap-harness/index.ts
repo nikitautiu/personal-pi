@@ -11,7 +11,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { unlinkSync } from "node:fs";
 import { LOG, disabled } from "../_lib/harness.ts";
-import { liveChildren } from "../_lib/agents.ts";
+import { isTabby, liveChildren } from "../_lib/agents.ts";
 import { sideCall } from "../_lib/side-call.ts";
 
 const IDLE_MS = Number(process.env.RECAP_IDLE_MS ?? 180000);
@@ -43,7 +43,7 @@ export default function (pi: ExtensionAPI) {
     timer = null;
     const skip = (why: string) => LOG(pi, "recap-harness", "skip", { why });
     if (typeof ctx?.isIdle === "function" && !ctx.isIdle()) return skip("busy");
-    if (!String(ctx?.model?.provider ?? "").startsWith("local-")) return skip("not local");
+    if (!isTabby(ctx?.model)) return skip("not on Tabby");
     const { total, since } = userCounts(ctx?.sessionManager?.getEntries?.() ?? []);
     if (total < MIN_USER || since < MIN_SINCE) return;          // short chat or nothing new: not worth a line
     try { if (String(ctx?.ui?.getEditorText?.() ?? "").trim()) return skip("draft"); } catch {}

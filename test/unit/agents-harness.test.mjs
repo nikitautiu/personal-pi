@@ -155,19 +155,16 @@ test("command + spawn together: blocked with a fix hint before pi-guard would as
 
 const RMODEL = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 1048576, baseUrl: "https://openrouter.ai/api/v1" };
 
-test("the session's model sets PI_SESSION_PRESET/PI_REMOTE_CTX for children; a local model clears them", async () => {
+const sessionModel = () => JSON.parse(process.env.PI_SESSION_MODEL ?? "null");
+
+test("the session's model is exported for children as PI_SESSION_MODEL (provider, id, URL), any provider", async () => {
   const h = await load(["agents-harness"]);
   await h.emit("session_start", {}, h.ctx({ model: RMODEL }));
-  assert.equal(process.env.PI_SESSION_PRESET, "deepseek");
-  assert.equal(process.env.PI_REMOTE_CTX, "1m");
-  await h.emit("model_select", { model: { provider: "local-128k", id: "qwen3.8-27b" } });
-  assert.equal(process.env.PI_SESSION_PRESET, undefined);
-  await h.emit("model_select", { model: { ...RMODEL, provider: "remote-256k" } });
-  assert.equal(process.env.PI_REMOTE_CTX, "256k");
-  await h.emit("model_select", { model: { ...RMODEL, provider: "remote-400k" } });
-  assert.equal(process.env.PI_REMOTE_CTX, "400k");
-  await h.emit("model_select", { model: { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1017" } });
-  assert.equal(process.env.PI_SESSION_PRESET, undefined, "only our remote-* providers count");
+  assert.deepEqual(sessionModel(), { provider: "remote-1m", id: RMODEL.id, baseUrl: RMODEL.baseUrl });
+  await h.emit("model_select", { model: { provider: "tabby", id: "qwen3.8-27b", baseUrl: "http://10.0.0.5:8183/v1" } });
+  assert.deepEqual(sessionModel(), { provider: "tabby", id: "qwen3.8-27b", baseUrl: "http://10.0.0.5:8183/v1" });
+  await h.emit("model_select", { model: undefined });
+  assert.equal(process.env.PI_SESSION_MODEL, undefined);
 });
 
 test("a type on a remote model and inherit-types under a remote parent count against the remote limit", async () => {
@@ -182,21 +179,21 @@ test("a type on a remote model and inherit-types under a remote parent count aga
   const r = await h.toolCall("interactive_shell", spawn("worker.deepseek"));
   assert.match(r.reason, /3 spawned remote agents are already running/);
   assert.equal((await h.toolCall("interactive_shell", spawn("worker"))).block, undefined, "the same type locally: its own limit");
-  delete process.env.PI_SESSION_PRESET;
+  delete process.env.PI_SESSION_MODEL;
   await h.toolCall("interactive_shell", spawn("general"));                       // nudge
   assert.equal((await h.toolCall("interactive_shell", spawn("general"))).block, undefined, "local parent: general is local");
-  process.env.PI_SESSION_PRESET = "deepseek";
+  process.env.PI_SESSION_MODEL = JSON.stringify(RMODEL);
   assert.match((await h.toolCall("interactive_shell", spawn("general"))).reason, /remote agents are already running/);
   const f = await h.toolCall("interactive_shell", spawn("general", { mode: "fork" }));
   assert.match(f.reason, /to deepseek \(remote\)/, "remote fork note names the preset");
-  delete process.env.PI_SESSION_PRESET;
+  delete process.env.PI_SESSION_MODEL;
 });
 
 test("a start key with a model: unknown presets and remote: false types are blocked; fork gets the remote note", async () => {
   const rt = runtime();
   const h = await load(["agents-harness"]);
   process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
-  delete process.env.PI_SESSION_PRESET;
+  delete process.env.PI_SESSION_MODEL;
   const bad = await h.toolCall("interactive_shell", spawn("scout.gpt"));
   assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek, glm; types that take one: general, scout, worker\./);
   assert.match((await h.toolCall("interactive_shell", spawn("scout.local"))).reason, /can't run on model "local"/);

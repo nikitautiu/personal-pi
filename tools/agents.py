@@ -120,6 +120,12 @@ def spawnable(defs):
     return {n: a for n, a in defs.items() if "side" not in a["modes"]}
 
 
+def tabby_model():
+    """The model id of the `tabby` provider (the `local` preset)."""
+    with open(os.path.join(ROOT, "config", "models.json.template"), encoding="utf-8") as f:
+        return json.load(f)["providers"]["tabby"]["models"][0]["id"]
+
+
 def remote_presets(presets=None):
     presets = presets if presets is not None else models()["models"]
     return [k for k, v in presets.items() if v.get("location") == "remote"]

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Print a key from a key file (used by the rendered `!command` key sources in models.json and web-search.json).
+#   keyfile FILE        the whole file is the key (whitespace stripped), e.g. ~/.config/pi/openrouter.key
+#   keyfile FILE NAME   the value of a `NAME: value` or `NAME=value` line (Tabby's api_tokens.yml: api_key,
+#                       Crawl4AI's env: CRAWL4AI_API_TOKEN); a file without such a line counts as a bare key
+# Never echoes anything but the key; exits 1 when the file is missing or empty.
+f=$1; name=${2:-}
+[ -s "$f" ] || { echo "keyfile: missing or empty: $f" >&2; exit 1; }
+k=""
+if [ -n "$name" ]; then
+  k=$(sed -n "s/^$name[[:space:]]*[:=][[:space:]]*\"\{0,1\}\([^\"[:space:]]*\).*/\1/p" "$f" | head -n 1)
+fi
+[ -n "$k" ] || k=$(tr -d ' \t\r\n' < "$f")
+printf '%s' "$k"

@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Start pi as an agent type from config/agents/<name>.md, through ~/bin/pi-local (server wait + tier provider), or
-through tools/pi-remote for a remote preset (also `model: inherit` under a remote parent: PI_SESSION_PRESET).
+"""Start pi as an agent type from config/agents/<name>.md: pi with --provider/--model of the card's preset (the Tabby
+model for `local`, the preset's OpenRouter model otherwise), PI_OFFLINE=1 and PI_TELEMETRY=0 like pi-personal.
 
     pi-agent <name>[.<preset>] [--spawned] [--print-argv] [pi args... [--fork <session>] [brief]]
     pi-child [pi args...]          = pi-agent worker --spawned (old name, kept as an alias)
 
-From a remote session (PI_SESSION_PRESET) the card's remoteModel is used instead of model (absent = model).
+The parent session's model comes from PI_SESSION_MODEL (agents-harness exports it, JSON {provider, id, baseUrl}).
+From a session on OpenRouter the card's remoteModel is used instead of model (absent = model; inherit = the parent's
+preset), on the parent's window (provider remote-256k/400k/1m) when that is larger than the preset's default or the
+child runs on the parent's preset.
 <name>.<preset> (delegate's `model` option, e.g. scout.deepseek) runs the card on that remote preset instead of
 its own model; the card's effort, tools, skills, prompt and turn cap stay. Not for a card with `remote: false`.
 
@@ -19,6 +22,8 @@ header, effort sentence, tools/skills lines, body, task. agents-harness blocks t
 $XDG_RUNTIME_DIR/pi-spawned/<location>/ that agents-harness counts against models.json "limits".
 """
 import json, os, sys
+
+WINDOWS = ["remote-256k", "remote-400k", "remote-1m"]   # tools/gen-remote-providers.py, smallest first
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agents  # noqa: E402
@@ -50,10 +55,12 @@ def build(name, spawned, rest):
         sys.exit(f"pi-agent: unknown agent type {name!r} (types: {', '.join(defs)})")
     texts = agents.models()
     presets = texts["models"]
-    # the parent's model (agents-harness exports PI_SESSION_PRESET in a remote session): a remote parent starts the
-    # card's remoteModel (inherit = the parent's preset; absent = model), a local one the card's model
-    parent = os.environ.get("PI_SESSION_PRESET", "")
-    parent = parent if presets.get(parent, {}).get("location") == "remote" else ""
+    # the parent's model: a parent on OpenRouter starts the card's remoteModel (inherit = the parent's preset;
+    # absent = model), any other parent the card's model
+    try: pm = json.loads(os.environ.get("PI_SESSION_MODEL") or "{}")
+    except ValueError: pm = {}
+    remote_parent = "openrouter.ai" in str(pm.get("baseUrl", ""))
+    parent = next((k for k, v in presets.items() if remote_parent and v.get("location") == "remote" and v.get("model") == pm.get("id")), "")
     preset = (a["remoteModel"] or a["model"]) if parent else a["model"]
     if preset == "inherit":
         preset = parent or "local"
@@ -98,7 +105,14 @@ def build(name, spawned, rest):
         if a["lean"]:
             env["PI_AGENT_LEAN"] = "1"      # memory / pi-plan add nothing to the system prompt
     if location == "remote":
-        flags = ["--preset", preset] + flags          # pi-remote option, before the pi args
+        prov = presets[preset].get("provider") or WINDOWS[0]
+        pw = pm.get("provider") if remote_parent and pm.get("provider") in WINDOWS else ""
+        if pw and (preset == parent or WINDOWS.index(pw) > WINDOWS.index(prov)):
+            prov = pw                                  # the parent's window
+        flags = ["--provider", prov, "--model", presets[preset]["model"]] + flags
+    else:
+        flags = ["--provider", "tabby", "--model", agents.tabby_model()] + flags
+    env.update(PI_OFFLINE="1", PI_TELEMETRY="0")
     if spawned:
         env.update(PI_SPAWNED="1", PI_GUARD_NO_ASK="1", PI_AGENT_LOCATION=location)
     return a, flags + rest, env
@@ -117,10 +131,7 @@ def main(argv):
     show = "--print-argv" in args
     args = [x for x in args if x not in ("--spawned", "--print-argv")]
     a, pargs, env = build(name, spawned, args)
-    if a["location"] == "remote":
-        launcher = os.environ.get("PI_AGENT_REMOTE_LAUNCHER", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pi-remote"))
-    else:
-        launcher = os.environ.get("PI_AGENT_LAUNCHER", os.path.expanduser("~/bin/pi-local"))
+    launcher = os.environ.get("PI_BIN") or os.path.expanduser("~/.local/bin/pi")
     if show:
         print(json.dumps({"exec": [launcher] + pargs, "env": env}, indent=1))
         return

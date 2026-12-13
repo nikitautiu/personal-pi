@@ -45,7 +45,7 @@ test("a helper that can't write (scout: no write/edit) gets no checkpoint; a wor
 test("per-model modes: deepseek runs note hooks in shadow, glm has them off, local keeps hooks.json; HOOKS_MODE wins; /model switches", async () => {
   const DS = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
   const GLM = { provider: "remote-256k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
-  const LOCAL = { provider: "local-128k", id: "qwen3.8-27b" };
+  const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   async function checkpoint(model, env = {}, switchTo) {
     const h = await load(["hooks-harness"], { env });
     await h.emit("session_start", {}, h.ctx({ model }));

@@ -36,7 +36,7 @@ async function loadPatched(config) {
 // fake ctx: streamSimple returns scripted assistant messages and records each request
 function fakeCtx(script) {
   const requests = [];
-  const model = { provider: "local-128k", id: "qwen", contextWindow: 131072, input: ["text"], reasoning: false };
+  const model = { provider: "tabby", id: "qwen", contextWindow: 131072, input: ["text"], reasoning: false };
   return {
     requests,
     ctx: {

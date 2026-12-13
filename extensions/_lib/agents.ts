@@ -21,9 +21,20 @@ export const AGENTS_DIR = (): string =>
 
 const LIST = new Set(["tools", "disallowedTools", "skills", "modes"]);
 
-/** A model that talks to OpenRouter (any provider name). */
+/** A model that talks to OpenRouter (any provider name): the only way data leaves the owner's machines (docs/spec.md). */
 export const isOpenRouter = (m: any): boolean => String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
 /** The routing block every OpenRouter request carries: models.json "routing" with the ZDR floor always on top. */
+/** A model on a Tabby endpoint: the `tabby` provider (docs/spec.md), wherever the server runs. */
+export const isTabby = (m: any): boolean => String(m?.provider ?? "") === "tabby";
+/** Base URL and API key of a model as pi resolves them (models.json baseUrl + apiKey command); undefined when pi has
+ *  no key for it. Never read a server's files directly: the endpoint is configuration (install.sh). */
+export async function endpointOf(ctx: any, model: any = ctx?.model): Promise<{ base: string; key: string; headers: Record<string, string> } | undefined> {
+  let auth: any;
+  try { auth = await ctx?.modelRegistry?.getApiKeyAndHeaders?.(model); } catch { return undefined; }
+  if (!auth?.ok || !auth.apiKey) return undefined;
+  const base = String(auth.baseUrl ?? model?.baseUrl ?? "").replace(/\/$/, "");
+  return base ? { base, key: String(auth.apiKey), headers: { ...(auth.headers ?? {}), Authorization: `Bearer ${auth.apiKey}` } } : undefined;
+}
 export function remoteRouting(dir = AGENTS_DIR()): Record<string, unknown> {
   const r: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(agentModels(dir).routing ?? {})) if (!k.startsWith("_")) r[k] = v;
@@ -94,13 +105,23 @@ export function helperPreset(a: AgentType, preset: string, parent: string, cfg: 
   const r = m === "inherit" ? p : m;
   return remotes.includes(r) ? r : "";
 }
-/** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id (remote-* provider), `local`
- *  for any other provider, "" for an unknown remote model or none (callers then use their global settings). */
+/** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id, `local` for any model not on
+ *  OpenRouter (Tabby), "" for an unknown remote model or none (callers then use their global settings). */
 export function presetOf(model: any, cfg: any = agentModels()): string {
   if (!model) return "";
-  if (!String(model.provider ?? "").startsWith("remote-") && !isOpenRouter(model)) return "local";
+  if (!isOpenRouter(model)) return "local";
   const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === model.id);
   return hit ? hit[0] : "";
+}
+/** The session's model as agents-harness exports it for children (PI_SESSION_MODEL: JSON {provider, id, baseUrl}). */
+export function sessionModel(): any {
+  try { return JSON.parse(process.env.PI_SESSION_MODEL ?? ""); } catch { return undefined; }
+}
+/** The remote preset of the session's model; "" when it is not on OpenRouter (or unknown). */
+export function sessionPreset(cfg: any = agentModels()): string {
+  const m = sessionModel();
+  const p = m && isOpenRouter(m) ? presetOf(m, cfg) : "";
+  return p === "local" ? "" : p;
 }
 /** Names of the remote presets in models.json, in file order. */
 export function remotePresets(cfg: any = agentModels()): string[] {

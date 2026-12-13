@@ -23,7 +23,7 @@ def pi_run(name, prompt, files=None, env=None, thinking="low", fixture=None, ses
         (wd / f).parent.mkdir(parents=True, exist_ok=True)
         (wd / f).write_text(c.replace("@WD@", str(wd)))
     exts = ["-e", str(EXT)] if os.environ.get("EXT_E") else []   # the package (manifest) is installed as one link
-    cmd = [PI, *exts, "-p", "--mode", "json", "--provider", "local-128k", "--model", "qwen3.8-27b",
+    cmd = [PI, *exts, "-p", "--mode", "json", "--provider", "tabby", "--model", "qwen3.8-27b",
            "--thinking", thinking] + (["--session-dir", str(wd / ".sessions")] if sessions else ["--no-session"]) + [prompt]
     t0 = time.time()
     r = subprocess.run(cmd, cwd=wd, capture_output=True, text=True, timeout=600, stdin=subprocess.DEVNULL,

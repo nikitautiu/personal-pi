@@ -1,16 +1,16 @@
 {
   "spawn": {
     "commands": {
-      "answer": "/home/nikita/bin/pi-agent",
-      "general": "/home/nikita/bin/pi-agent",
-      "scout": "/home/nikita/bin/pi-agent",
-      "worker": "/home/nikita/bin/pi-agent",
-      "general.deepseek": "/home/nikita/bin/pi-agent",
-      "general.glm": "/home/nikita/bin/pi-agent",
-      "scout.deepseek": "/home/nikita/bin/pi-agent",
-      "scout.glm": "/home/nikita/bin/pi-agent",
-      "worker.deepseek": "/home/nikita/bin/pi-agent",
-      "worker.glm": "/home/nikita/bin/pi-agent"
+      "answer": "pi-agent",
+      "general": "pi-agent",
+      "scout": "pi-agent",
+      "worker": "pi-agent",
+      "general.deepseek": "pi-agent",
+      "general.glm": "pi-agent",
+      "scout.deepseek": "pi-agent",
+      "scout.glm": "pi-agent",
+      "worker.deepseek": "pi-agent",
+      "worker.glm": "pi-agent"
     },
     "defaultAgent": "worker",
     "defaultArgs": {

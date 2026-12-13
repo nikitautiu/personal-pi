@@ -227,7 +227,7 @@ const REMOTE = (W) => ({ provider: W > 262144 ? "remote-1m" : "remote-256k", id:
 test("remote: same stubs as local at the same points; remote-256k = local-256k, remote-1m = W - 32K", async () => {
   const h = await load(["compaction-harness"], { env: ENV });
   const local = await load(["compaction-harness"], { env: ENV });
-  const lctx = local.ctx({ model: { provider: "local-256k", id: "qwen3.8-27b", contextWindow: 262144 } });
+  const lctx = local.ctx({ model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 262144 } });
   const rctx = h.ctx({ model: REMOTE(262144) });
   h.usage = local.usage = 16100;                      // just above 0.7 * S, S = 0.1 * (256K - 32K) ~ 22.9K
   const r = await h.payload(payload(), rctx), l = await local.payload(payload(), lctx);
@@ -251,7 +251,7 @@ test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown
   assert.equal(h.logsOf("compaction-harness", "handoff-notify").length, 1);
 });
 
-const LOCAL = { model: { provider: "local-128k", id: "qwen3.8-27b", contextWindow: 131072 } };
+const LOCAL = { model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 131072 } };
 const fail = (h, ctx, extra = {}) => h.emit("session_compact_failed", { reason: "threshold", errorMessage: "boom", ...extra }, ctx);
 
 test("breaker: 2 failures then a success: no trip, count reset; every failure logged", async () => {

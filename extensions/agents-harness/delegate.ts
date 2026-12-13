@@ -20,7 +20,7 @@
 //
 // `model` (Claude Code's Agent tool has the same override) names a remote preset of config/agents/models.json: the
 // type then starts under the key `<type>.<preset>` (generated into interactive-shell.json and the pi-guard rules,
-// always "ask"), so tools/pi-agent runs the same card through pi-remote. Without a UI nobody can approve: refused.
+// always "ask"), so tools/pi-agent runs the same card on that OpenRouter model. Without a UI nobody can approve: refused.
 // Env: DELEGATE_DISABLE=1 (no tool, no report delivery), PI_AGENT_BIN (launcher, tests), DELEGATE_FALLBACK_MS.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -28,7 +28,7 @@ import { spawn as spawnProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { HT, LOG, disabled } from "../_lib/harness.ts";
-import { agentsByName, remotePresets, spawnable } from "../_lib/agents.ts";
+import { agentsByName, remotePresets, sessionPreset, spawnable } from "../_lib/agents.ts";
 
 // the helper's last output line; its PTY wraps at 120 columns, so the path may continue on the next line(s)
 const REPORT_RE = /REPORT \((\d+) lines\): ((?:\S|\n(?=\S))+?\.md)/;
@@ -129,7 +129,7 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
           `arrives as a message. Don't poll it and don't do its work yourself.` }], details: { agent, id, started: true } };
       }
       // no UI: check what the interactive_shell guards would have checked, then run it here and wait
-      const remoteSession = remotePresets().includes(process.env.PI_SESSION_PRESET ?? "");   // remote -> remote needs no approval
+      const remoteSession = !!sessionPreset();   // OpenRouter -> OpenRouter needs no approval
       if ((p.model && !remoteSession) || spawnable(agentsByName()).get(agent)?.spawn === "ask") return fail(`${HT(ctx)} "${agent}" needs the user's approval, which is not available in this run. Use a type that does not, or do it yourself.`);
       const blocked = await checkSpawn(ctx, agent, fork, !!p.worktree, false);
       if (blocked) return fail(blocked.reason);

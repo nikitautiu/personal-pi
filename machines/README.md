@@ -1,17 +1,19 @@
-# Machine profiles
+# Machine config templates
 
-One file per machine, `<name>.env`, shell syntax, **no secrets** (keys live in `~/.config/...` on each machine).
-`./install.sh` picks the profile whose `MACHINE_HOSTNAME` equals `uname -n`; `./install.sh <name>` picks one by name.
-It installs the roles in `ROLES`:
+Example config files for `--config`, one per machine, versioned, **no secrets**. The installers know no machines:
+everything machine-specific is in the file you pass (or in flags / environment variables, see `--help`).
 
-| Role | Installer | What |
-|---|---|---|
-| `pi` | `install.sh` | pi + this repo as its package, settings/models/web-search for this machine |
-| `llm-host` | `hosts/llm/install.sh` | the local LLM server (llm-serve tiers, bridge, wrappers) |
-| `web-host` | `hosts/web/install.sh` | SearXNG + Crawl4AI, started on first use; sockets on 127.0.0.1 + `WEB_LISTEN` |
+| File | Use |
+|---|---|
+| `desktop.env` | Tabby and the web services on this machine (plus their LAN + Tailscale listen addresses), OpenRouter |
+| `deck.env` | pi only: OpenRouter, the desktop's web services |
 
-Keys: `LLM_URL` (empty = remote-only), `LLM_KEY` (`server-file` | `stored`), `DEFAULT_PRESET`, `WEB_HOST` (empty =
-no self-hosted web services), `WEB_ALLOW` (ssrf ranges for a non-loopback `WEB_HOST`), `WEB_SERVICES`, `WEB_LISTEN`.
+Each installer reads its own keys and ignores the others':
+- `./install.sh` (pi): `TABBY_URL`, `TABBY_KEY_FILE`, `OPENROUTER_KEY_FILE`, `WEB_SEARCH_URL`, `CRAWL4AI_URL`,
+  `CRAWL4AI_TOKEN_FILE`, `DEFAULT_MODEL`.
+- `hosts/llm/install.sh`: `LLM_LISTEN`.
+- `hosts/web/install.sh`: `WEB_LISTEN`, `SEARXNG_IDLE`, `CRAWL4AI_IDLE`.
 
-New machine: copy the closest profile, set `MACHINE_HOSTNAME` and the keys, put the secrets in place (README,
-"Secrets"), run `./install.sh`.
+New machine: copy the closest file, adjust it, put the secrets in place (docs/spec.md, "Secrets"), then
+`./install.sh --config machines/<name>.env` (and a host installer if the machine serves something).
+A machine using another machine's Tabby: `TABBY_URL=http://<that host>:8183/v1`, key in `~/.config/pi/tabby.key`.

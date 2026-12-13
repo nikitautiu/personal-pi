@@ -3,6 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
 import { load, ROOT, MANIFEST, TAG } from "../harness.mjs";
 
 test("every manifest entry exists and the whole stack loads", async () => {
@@ -84,7 +86,7 @@ const SWITCHES = [
   ["perf-harness/cache", ["PERF_CACHE", "CACHE", "PREFIX_AUDIT"]], ["perf-harness/turns", ["PERF_TURNS"]],
   ["memory-harness", ["MEMORY"]], ["plate-harness", ["PLATE"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
   ["commands-harness", ["COMMANDS", "CODING"]], ["shell-archive-harness", ["SHELL_ARCHIVE"]],
-  ["recap-harness", ["RECAP"]],
+  ["recap-harness", ["RECAP"]], ["tabby-harness", ["TABBY"]],
 ];
 const registered = (h) => [...h.handlers.values()].reduce((n, a) => n + a.length, 0) + Object.keys(h.tools).length + Object.keys(h.commands).length;
 
@@ -111,16 +113,34 @@ test("reproducible installs: every npm package, the pi version and every contain
   }
 });
 
-test("machine profiles: each names a hostname, valid roles and no secrets", () => {
+test("machine templates: only keys some installer reads, no secrets", () => {
+  const known = ["TABBY_URL", "TABBY_KEY_FILE", "OPENROUTER_KEY_FILE", "WEB_SEARCH_URL", "CRAWL4AI_URL", "CRAWL4AI_TOKEN_FILE",
+    "DEFAULT_MODEL", "WEB_LISTEN", "SEARXNG_IDLE", "CRAWL4AI_IDLE", "LLM_LISTEN"];
   const dir = path.join(ROOT, "machines");
-  const profiles = fs.readdirSync(dir).filter((f) => f.endsWith(".env"));
-  assert.ok(profiles.length >= 2);
-  for (const f of profiles) {
-    const t = fs.readFileSync(path.join(dir, f), "utf8");
-    assert.match(t, /^MACHINE_HOSTNAME=\S+/m, `${f}: MACHINE_HOSTNAME`);
-    const roles = t.match(/^ROLES="([^"]*)"/m)?.[1].split(/\s+/) ?? [];
-    assert.ok(roles.includes("pi"), `${f}: role pi`);
-    for (const r of roles) assert.ok(["pi", "llm-host", "web-host"].includes(r), `${f}: unknown role ${r}`);
-    assert.doesNotMatch(t, /(sk-or-|api_key\s*[:=]\s*\S{12,}|TOKEN=\S{12,})/i, `${f}: no secrets in profiles`);
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith(".env"));
+  assert.ok(files.length >= 2);
+  for (const f of files) {
+    for (const line of fs.readFileSync(path.join(dir, f), "utf8").split("\n")) {
+      if (!line.trim() || line.trim().startsWith("#")) continue;
+      const k = line.split("=")[0];
+      assert.ok(known.includes(k), `${f}: unknown key ${k}`);
+      assert.doesNotMatch(line, /(sk-or-|api_key\s*[:=]\s*\S{12,}|TOKEN=\S{12,})/i, `${f}: no secrets in templates`);
+    }
   }
+});
+
+const tracked = () => spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
+  .filter((f) => !f.startsWith("docs/history/") && !f.startsWith("test/bench/results/") && !/\.(tgz|png|jpg)$/.test(f));
+
+test("no absolute home paths in tracked files: everything machine-specific is rendered at install time", () => {
+  const home = os.homedir();
+  const bad = tracked().filter((f) => { try { return fs.readFileSync(path.join(ROOT, f), "utf8").includes(home + "/"); } catch { return false; } });
+  assert.deepEqual(bad, []);
+});
+
+test("the pi side never reads the LLM server's files (docs/spec.md: inference is an endpoint)", () => {
+  // code that runs in pi or starts it; deny lists (pi-guard) and the secret scan may name the server's files
+  const code = tracked().filter((f) => (/^extensions\/.*\.ts$/.test(f) || /^tools\/pi-/.test(f)) && !f.includes("/test/") && !f.includes("node_modules"));
+  const bad = code.filter((f) => /\.config\/llm-serve|127\.0\.0\.1:818[1-4]/.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
+  assert.deepEqual(bad, []);
 });

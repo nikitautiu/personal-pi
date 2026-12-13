@@ -8,7 +8,7 @@
 // stays the same), output capped by the card's maxTokens, reply parsed as JSON.
 // Where a call runs (user 2026-11-13: remote side calls are fine in a remote session; a local session asks first):
 //   card `model: local` / `inherit` -> the session's own model, so the call rides on the session's prefix: the local
-//     server in a local session, the session's OpenRouter model in a remote one (pi-remote). No question asked.
+//     server in a local session, the session's OpenRouter model in an OpenRouter session. No question asked.
 //   card `model: <remote preset>`   -> that model. In a remote session it just runs; in a local session the user
 //     is asked once per session (the conversation or the question would leave the machine); no UI or "no" = the
 //     call fails with "remote side call not allowed in this local session".
@@ -32,10 +32,7 @@
 // opts.schema: TabbyAPI's `json_schema` (constrained sampling, not part of the prompt: the prefix cache is
 // unaffected). In parent mode the model sees the conversation and the tools and sometimes slips back into being the
 // assistant (prose, a tool call); the schema leaves it only the JSON (live 2026-11-09: 2 of 7 failed without, 0 with).
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { agentModels, agentsByName, isOpenRouter, withRouting, type AgentType } from "./agents.ts";
+import { agentModels, agentsByName, endpointOf, isOpenRouter, isTabby, withRouting, type AgentType } from "./agents.ts";
 import { LOG } from "./harness.ts";
 
 const LAST = Symbol.for("pi-config.side-call.last-payload");
@@ -51,10 +48,6 @@ export function rememberPayload(payload: any, ctx: any): void {
 export function lastPayload(ctx: any): any | undefined {
   const c: Captured | undefined = (globalThis as any)[LAST];
   return c && c.session === sessionOf(ctx) ? c.payload : undefined;
-}
-
-function apiKey(): string | undefined {
-  try { return /^api_key:\s*(\S+)/m.exec(readFileSync(join(homedir(), ".config/llm-serve/api_tokens.yml"), "utf8"))?.[1]; } catch { return undefined; }
 }
 
 /** First JSON object in a reply (thinking blocks and code fences stripped). */
@@ -124,7 +117,7 @@ interface Target { where: "local" | "remote"; base: string; model: string; heade
 /** Where this card's call goes from this session (see the header); `error` when it may not run. */
 async function target(ctx: any, card: AgentType, parentMode: boolean): Promise<Target | { error: string }> {
   const provider = String(ctx?.model?.provider ?? "");
-  const sessionLocal = provider.startsWith("local-");
+  const sessionLocal = isTabby(ctx?.model);
   if (!sessionLocal && !isOpenRouter(ctx?.model)) return { error: `session on an unsupported provider (${provider || "none"})` };
   let model = ctx.model;
   if (card.location !== "local") {
@@ -149,9 +142,9 @@ async function target(ctx: any, card: AgentType, parentMode: boolean): Promise<T
     }
   }
   if (model === ctx.model && sessionLocal) {
-    const key = apiKey();
-    return { where: "local", model: String(model.id), base: String(model.baseUrl ?? "http://127.0.0.1:8183/v1").replace(/\/$/, ""),
-      headers: key ? { Authorization: `Bearer ${key}` } : {} };
+    const e = await endpointOf(ctx, model);
+    if (!e) return { error: `no endpoint/key for ${model.provider} (models.json)` };
+    return { where: "local", model: String(model.id), base: e.base, headers: e.headers };
   }
   let auth: any;
   try { auth = await ctx.modelRegistry?.getApiKeyAndHeaders?.(model); } catch (e: any) { auth = { ok: false, error: String(e?.message ?? e) }; }

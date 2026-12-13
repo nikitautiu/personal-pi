@@ -104,6 +104,7 @@ export class Harness {
       on: (e, f) => { if (!self.handlers.has(e)) self.handlers.set(e, []); self.handlers.get(e).push(f); },
       registerTool: (t) => { self.tools[t.name] = t; },
       registerCommand: (n, o) => { self.commands[n] = o; },
+      registerProvider: (n, c) => { (self.providers ??= []).push({ name: n, config: c }); },
       sendMessage: (m, o) => { self.sent.push({ m, o }); },
       sendUserMessage: (m, o) => { self.sent.push({ m, o, user: true }); },
       appendEntry: (customType, data) => { self.entries.push({ type: "custom", customType, data }); },
@@ -121,7 +122,9 @@ export class Harness {
       sessionManager: { getSessionId: () => self.sessionId, getEntries: () => self.entries, getBranch: () => self.entries },
       isProjectTrusted: () => true, isIdle: () => true, abort() { self.aborted = true; },
       getContextUsage: () => ({ tokens: self.usage }), compact: (o) => { self.compacted = o; },
-      model: { provider: "local-128k", id: "qwen3.8-27b", contextWindow: 131072, baseUrl: "http://127.0.0.1:1/v1" },
+      model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 131072, baseUrl: "http://127.0.0.1:1/v1" },
+      // pi resolves endpoint + key from models.json; the fake answers for any model with its own baseUrl
+      modelRegistry: { getApiKeyAndHeaders: async (m) => ({ ok: true, apiKey: "test-key", baseUrl: m?.baseUrl, headers: {} }) },
       ...over,
     };
   }

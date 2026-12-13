@@ -21,7 +21,7 @@ function setup(h, users, { idle = true, draft = "" } = {}) {
   for (let i = 0; i < users; i++) h.entries.push(userMsg(`m${i}`));
   const widgets = [];
   const ui = { setWidget: (k, v) => widgets.push([k, v]), getEditorText: () => draft, theme: { fg: (_c, s) => s } };
-  const ctx = h.ctx({ ui, isIdle: () => idle, model: { provider: "local-128k", id: "m", baseUrl: "http://x/v1" } });
+  const ctx = h.ctx({ ui, isIdle: () => idle, model: { provider: "tabby", id: "m", baseUrl: "http://x/v1" } });
   globalThis[Symbol.for("pi-config.side-call.last-payload")] = { session: h.sessionId, payload: { model: "m", messages: [{ role: "system", content: "S" }] } };
   return { ctx, widgets };
 }

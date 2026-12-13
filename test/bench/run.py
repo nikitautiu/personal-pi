@@ -5,7 +5,7 @@ Each task is a small project (fixtures/<name>, or a copy of a few stdlib package
 A run = a fresh copy, `pi -p --mode json` per prompt against the running llm-serve tier, the check, and the numbers
 read from the run's own session file (perf-harness turn logs, harness-log firings).
 
-  run.py <label> [--tasks bugfix,feature] [--repeats 3] [--env KEY=VAL ...] [--thinking medium] [--provider local-160k]
+  run.py <label> [--tasks bugfix,feature] [--repeats 3] [--env KEY=VAL ...] [--thinking medium] [--provider tabby]
   run.py --report [label ...]          # compare labels (all when none given)
 
 An arm is a label plus the env it ran with (e.g. `--env NUDGES_DISABLE=1`). Compare arms only when they ran in the
@@ -414,7 +414,7 @@ if __name__ == "__main__":
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--env", action="append", default=[])
     ap.add_argument("--thinking", default="medium")
-    ap.add_argument("--provider", default="local-160k")
+    ap.add_argument("--provider", default="tabby")
     a = ap.parse_args()
     if a.report:
         report(a.label); sys.exit(0)

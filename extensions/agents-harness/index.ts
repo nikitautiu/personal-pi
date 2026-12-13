@@ -30,7 +30,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HT, LOG, ensureAgentDir, disabled } from "../_lib/harness.ts";
-import { agentModels, agentsByName, spawnable, fill, liveChildren, helperPreset, maxTurnsOf, presetOf, remotePresets, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
+import { agentModels, agentsByName, spawnable, fill, liveChildren, helperPreset, maxTurnsOf, remotePresets, sessionPreset, spawnedDir, splitAgent, toolAllowed } from "../_lib/agents.ts";
 import delegate from "./delegate.ts";
 
 const DEFAULT_TYPE = "worker";
@@ -49,14 +49,12 @@ export default function (pi: ExtensionAPI) {
   const maxTurns = spawned ? maxTurnsOf(agentsByName().get(process.env.PI_AGENT_TYPE || DEFAULT_TYPE), undefined, process.env.PI_AGENT_LOCATION || "local") : 0;
   let turns = 0, runs = 0, capped = false;
 
-  // The session's model -> env for children (interactive-shell spawns inherit process.env): a `model: inherit` type
-  // started from a remote session runs on the same remote preset and window (tools/pi-agent, tools/pi-remote).
+  // The session's model -> env for children (interactive-shell spawns inherit process.env): tools/pi-agent starts a
+  // `model: inherit` type, or a remoteModel under an OpenRouter session, on the same preset and window.
   const syncPreset = (model: any) => {
-    const prov = String(model?.provider ?? "");
-    const p = prov.startsWith("remote-") ? presetOf(model) : "";
-    const preset = p && p !== "local" ? p : "";
-    if (preset) { process.env.PI_SESSION_PRESET = preset; process.env.PI_REMOTE_CTX = prov.slice("remote-".length); }   // 256k | 400k | 1m (tools/pi-remote)
-    else { delete process.env.PI_SESSION_PRESET; delete process.env.PI_REMOTE_CTX; }
+    if (model?.provider && model?.id) {
+      process.env.PI_SESSION_MODEL = JSON.stringify({ provider: model.provider, id: model.id, baseUrl: model.baseUrl ?? "" });
+    } else delete process.env.PI_SESSION_MODEL;
   };
   pi.on("session_start", async (_e: any, ctx: any) => { nudged.clear(); if (!spawned) syncPreset(ctx?.model); });
   pi.on("model_select", async (event: any) => { if (!spawned) syncPreset(event?.model); });
@@ -84,7 +82,7 @@ export default function (pi: ExtensionAPI) {
         fill(T.model_blocked ?? `"{name}" can't run on model "{model}".`, { name, model: preset, models: remotes.join(", "),
           names: [...types.values()].filter((a) => a.remote !== false).map((a) => a.name).join(", ") }));
     }
-    const remotePreset = helperPreset(type, preset, process.env.PI_SESSION_PRESET ?? "", cfg);   // tools/pi-agent: same rule
+    const remotePreset = helperPreset(type, preset, sessionPreset(cfg), cfg);   // tools/pi-agent: same rule
     const location = remotePreset ? "remote" : (type?.location ?? "local");
     const mode = forkMode ? "fork" : "spawn";
     const v = { name, mode: mode === "spawn" ? "fresh" : "fork", modes: type.modes.join(", "), description: type.description, model: remotePreset || type.model };

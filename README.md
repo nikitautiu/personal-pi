@@ -7,83 +7,78 @@ snapshot of the desktop server config. Goals: good daily experience, small conte
 History and rejected ideas: `docs/history/` (old plans, research, handoffs; `tweaks-backlog.md`). Server details:
 `hosts/llm/README-server.md`. Research reports: `docs/research/`.
 
+Spec (what this project is and isn't, the installer contract, secrets, principles): `docs/spec.md`.
+
 ## Install (any machine)
 ```sh
 git clone git@github.com:nikitautiu/personal-pi.git ~/Documents/local_llm/pi-config   # or anywhere
-cd ~/Documents/local_llm/pi-config && ./install.sh --yes      # picks machines/<profile> by hostname
-git pull && ./install.sh                                      # update later
+cd ~/Documents/local_llm/pi-config
+./install.sh --config machines/deck.env --yes      # or flags / env vars: ./install.sh --help
+git pull && ./install.sh --config machines/deck.env  # update later
+pi-personal                                         # start pi (default model from the config; /model switches)
 ```
-Each machine has a profile in `machines/` (`desktop.env`, `deck.env`; no secrets, see `machines/README.md`): its
-**roles** and where its services are. `./install.sh` picks the profile whose `MACHINE_HOSTNAME` is `uname -n`
-(`./install.sh <name>` to choose) and installs the roles:
+The installer knows no machines and installs only pi. Its inputs are endpoints and files: a Tabby URL + key file, an
+OpenRouter key file, a web search (SearXNG) URL, a Crawl4AI URL + token file, the default model; as flags,
+environment variables or a `--config` file (in that order). `machines/*.env` are example configs (desktop, Deck); with
+no input at all you get pi on OpenRouter if `~/.config/pi/openrouter.key` exists. It renders `settings.json`,
+`models.json` (a `tabby` provider and/or the `remote-*` OpenRouter providers), `web-search.json` (SSRF allowance =
+the resolved addresses of non-loopback web hosts), `interactive-shell.json`; links `~/.pi/agent/AGENTS.md` ->
+`config/AGENTS.md` and `pi-personal`, `pi-agent`, `pi-child` into `~/.local/bin`; installs the pinned packages and
+the npm patches (`tools/render-config.py` renders, `install.sh` applies; backups in `~/.pi/agent/backup-<time>`, last 5).
+Approvals saved through pi-guard ("always allow") are never dropped: the installer stops and asks for `./sync.sh` first.
 
-| Role | Installer | On |
+Host roles have their own installers, run by hand where a machine serves something (the desktop):
+
+| Role | Installer | What |
 |---|---|---|
-| `pi` | `install.sh` | every machine: pi, this repo as its package, settings/models/web-search for the machine |
-| `llm-host` | `hosts/llm/install.sh` | the desktop: llm-serve tiers, bridge, wrappers (`hosts/llm/README-server.md`) |
-| `web-host` | `hosts/web/install.sh` | the desktop: SearXNG + Crawl4AI, started on first use |
+| llm-host | `hosts/llm/install.sh` | Tabby tiers, scheduler, systemd unit (`hosts/llm/README-server.md`) |
+| web-host | `hosts/web/install.sh` | SearXNG + Crawl4AI, started by the first request (`hosts/web/`) |
 
-Profile keys: `LLM_URL` (empty = remote-only: OpenRouter, no `local-*` providers, `DEFAULT_PRESET` e.g. deepseek),
-`WEB_HOST` (where SearXNG :18731 / Crawl4AI :11235 are; another machine needs `WEB_ALLOW` ssrf ranges and a copy of
-the Crawl4AI token; unreachable = Exa / plain fetch). Old flags (`--host`, `--remote-only`, `--services`, ...)
-still override the profile for now.
-
-Secrets (one place each, never in the repo, mode 600):
+Secrets (one place each, never in the repo, mode 600; key files hold the bare key or `api_key: <key>`):
 
 | Secret | Where |
 |---|---|
-| Tabby key | desktop `~/.config/llm-serve/api_tokens.yml`; other local-LLM clients `~/.config/pi-local-llm/api_key` (asked once) |
-| OpenRouter key | `~/.config/llm-serve/openrouter.key` (only the key; tested by the installer) |
+| OpenRouter key | `~/.config/pi/openrouter.key` (tested by the installer) |
+| Tabby key | the machine running Tabby: its `~/.config/llm-serve/api_tokens.yml` (no copy); others `~/.config/pi/tabby.key` |
+| Crawl4AI token | web host `~/.config/crawl4ai/env` (made by `hosts/web/install.sh`); other machines `~/.config/pi/crawl4ai.token` |
 | SearXNG secret | web host `~/.config/searxng/settings.yml` (made by `hosts/web/install.sh`) |
-| Crawl4AI token | web host `~/.config/crawl4ai/env` (made by `hosts/web/install.sh`); clients: a copy |
 
-Drift: `./install.sh --check` compares what the profile would install with this machine (pi config files, pi
-version, package pins, npm patches, the rules link) and changes nothing; exit 1 = drift. `test/unit/install.test.mjs`
-runs every profile hermetically (temp HOME, only tools SteamOS ships). The pre-commit hook runs the unit tests and
-`tools/secret-scan.sh` (key-like strings and the actual Tabby key, OpenRouter key and Crawl4AI token values).
+Drift: `./install.sh --config FILE --check` renders, compares with this machine (config files, links, pi version,
+package pins, npm patches, unsynced approvals) and changes nothing; exit 1 = drift. `test/unit/install.test.mjs`
+checks the contract hermetically (temp HOME, only tools SteamOS ships). The pre-commit hook runs the unit tests and
+`tools/secret-scan.sh` (key-like strings and the actual key values of this machine).
 
 Versions are pinned (a test checks it): pi in `config/pi-version` (`install.sh` switches to it with
 `tools/pi-pin.sh`, the older release stays for rollback), every npm package as `npm:name@x.y.z` in
-`config/settings.json` (a missing one or one at another version is installed at its pin), container images by
-digest. To move a version: change the pin, run the tests and a real session, commit, rerun `install.sh` per machine.
+`config/settings.json`, container images by digest. To move a version: change the pin, run the tests and a real
+session, commit, rerun `install.sh` per machine. After changing settings through pi: `./sync.sh && git diff`, commit.
 
 SteamOS: everything lands in `$HOME`; `images-harness` needs ImageMagick (`magick`, e.g. the AppImage in
 `~/.local/bin`), else image reads are replaced by a note.
 
-Web services (`hosts/web/`, podman >= 5): rootless quadlets started on first use: systemd holds the port from login
-(`NAME.socket`, no process), the first request starts the container through `NAME-proxy.service` (SearXNG ~2 s,
-Crawl4AI ~3 s), 10 idle minutes stop it. Crawl4AI's image is ~5.8 GB.
-The whole repo is one pi package (`package.json`: extensions in load order + skills). `install.sh` writes
-`~/.pi/agent/settings.json` with this repo as the first entry in `packages` (`~/...` path, loaded in place: no copies,
-no extension links), `models.json` for this machine, links `~/.pi/agent/AGENTS.md` -> `config/AGENTS.md`, and applies
-the npm patches. On the desktop (detected by `~/.config/llm-serve/api_tokens.yml`) the server is 127.0.0.1 and the key
-is read from that file per request; elsewhere the key is stored once in `~/.config/pi-local-llm/api_key` (mode 600),
-SearXNG is off (desktop-local) and `/spawn` children use plain `pi`. Backups go to `~/.pi/agent/backup-<time>/`.
-After changing settings through pi on the desktop: `./sync.sh && git diff`, then commit.
-
-Desktop server: `systemctl --user start llm-serve@<model>-<ctx>k`, model `swift` or `swiftheretic`, ctx 64..256 in 16K
-steps (e.g. `swiftheretic-128k` daily, `swift-208k`, `swift-256k` headless). Always the DFlash2 drafter; the K/V cache
-comes from the context (`llm-serve-plan.py --table`), and a spec that won't fit next to the desktop is refused.
-
-| Provider | Desktop server | Context | Compacts at |
+### Models
+| Provider | Endpoint | Context | Compacts at |
 |---|---|---|---|
-| `local-<ctx>k`, 64k..256k (`tools/gen-local-providers.py`) | `llm-serve@<model>-<ctx>k`; `pi-local` picks the match | ctx × 1024 | window − 32K |
-| `remote-256k` / `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | none: OpenRouter, ZDR only; `pi-remote [--256k\|--400k\|--1m]` | 262,144 / 409,600 / 1,048,576 | window − 32K |
+| `tabby` (one model, `qwen3.8-27b`) | `TABBY_URL`: this machine or another (`llm-serve@<model>-<ctx>k` on the desktop) | the server's, read by `tabby-harness` | window − 32K |
+| `remote-256k` / `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | OpenRouter, ZDR only | 262,144 / 409,600 / full | window − 32K |
 
-### Remote models (OpenRouter)
-`pi-remote [--preset deepseek|glm] [--256k|--400k|--1m] [--no-think-cap] [pi args]` (`tools/pi-remote`, linked as `~/bin/pi-remote` on
-every machine): pi on DeepSeek V4.1 Flash 1017 (default; text+image, on a 400K window by default (much more reliable than near 1M; compaction 32K below it): `--1m` for
-its full window, `--256k` for the local-sized one; `--preset glm` = GLM-5.3, text only, 256K by default) with **the same rules, extensions, compaction point and thinking cap as
-local** (`--no-think-cap` is the explicit opt-out). Key: `~/.config/llm-serve/openrouter.key` (only the
-key, chmod 600), a key of the OpenRouter workspace whose guardrail enforces ZDR + the model allowlist + a budget (no
-EU-only: needs a Business plan). Privacy in three layers: that guardrail, `compat.openRouterRouting` on the providers,
-and `remote-harness` forcing the same block on anything bound for openrouter.ai. Cost: pi's footer and `/session` show
-what OpenRouter billed; `sessionstats.py` sums the `remote-harness:call` entries per model. Helpers: any agent type runs on a
-remote preset with `delegate({agent, brief, model: "deepseek" | "glm"})`, always with your approval (no separate remote
-cards; `answer` is left out with `remote: false`); a `model: inherit`
-type spawned from a remote session runs remote too (agents-harness exports `PI_SESSION_PRESET` / `PI_REMOTE_CTX`, also
-after `/model`). Presets, limits and the routing block: `config/agents/models.json`. Add a model: a preset there, then
-`tools/gen-remote-providers.py && ./install.sh`. `cacheWarming` is off (no paid keep-alive requests).
+Compaction: `compaction.reserveTokens` 32,768 for every model. Switch models with `/model` or Ctrl+P; the default
+comes from the install config (`DEFAULT_MODEL`: `local` = Tabby, `deepseek`, `glm`). Desktop server:
+`systemctl --user start llm-serve@<model>-<ctx>k` (model `swift` or `swiftheretic`, ctx 64..256 in 16K steps);
+pi never starts it, and shows "Tabby not reachable at <URL>" while it is down.
+
+OpenRouter: DeepSeek V4.1 Flash 1017 (text+image; `remote-400k` by default: much more reliable than near 1M) and
+GLM-5.3 (text only, `remote-256k`), with the same rules, extensions and compaction point as Tabby. The key belongs to
+the OpenRouter workspace whose guardrail enforces ZDR + the model allowlist + a budget (no EU-only: needs a Business
+plan). Privacy in three layers: that guardrail, `compat.openRouterRouting` on the providers, and `remote-harness`
+forcing the same block on anything bound for openrouter.ai. pi-guard asks before a session's first prompt to
+OpenRouter and before an OpenRouter helper is spawned from a session that isn't on OpenRouter. Cost: pi's footer and
+`/session`; `sessionstats.py` sums the `remote-harness:call` entries per model. Helpers: any agent type runs on a
+remote preset with `delegate({agent, brief, model: "deepseek" | "glm"})` (`answer` is left out with `remote: false`);
+a `model: inherit` type spawned from an OpenRouter session runs there too (agents-harness exports the session's
+model as `PI_SESSION_MODEL`, also after `/model`). Presets, limits and the routing block: `config/agents/models.json`.
+Add a model: a preset there, then `tools/gen-remote-providers.py && ./install.sh ...`. `cacheWarming` is off.
+Thinking cap (Tabby only): `/think-cap off|on`.
 
 ## Layout
 | Path | What |
@@ -96,16 +91,18 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `prompts/<name>.md` | pi prompt templates: `/name [args]` expands the file into your message (`/uncensored`: no refusals, moralizing or disclaimers for the rest of the session) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), `hooks.json` (the mode of each hook, per model), web-search / compaction json |
-| `hosts/llm/` | the desktop's LLM server, linked into place by `hosts/llm/install.sh` (role llm-host): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
-| `hosts/web/` | SearXNG + Crawl4AI: podman quadlets started on first use (`hosts/web/install.sh`, or `install.sh --services`) |
+| `hosts/llm/` | the desktop's LLM server, linked into place by `hosts/llm/install.sh` (role llm-host): llm-serve tiers, systemd unit, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
+| `hosts/web/` | SearXNG + Crawl4AI: podman quadlets started by the first request (`hosts/web/install.sh`) |
 | `docs/` | `improvement-loop.md`, `postmortem-prompt.md`; `history/` = old plans, research, brainstorms and harness handoffs (not kept current; the newest `harness-handoff-*.md` feeds the post-mortem); `research/` = research reports |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
 | `test/bench/run.py` | harness benchmark against the live model: 8 small tasks (bug fix, feature, batched reads, a command that cannot succeed, a long hand-written file, a reading question, an 8-question session, a multi-hop question over a non-code document archive) x repeats; `--tasks web` = five web-research questions taken from real sessions (JoJo episodes per part, the pope, Zazu's voice actors, obelisks in biology, bison in Romania; needs the network, checks look for facts that don't change), `--tasks hard` = five harder ones, not in the default set: `multifile` (a new nudge rule in a copy of this repo at a pinned commit: 5 files, checked by a held-out test plus the repo's own `npm test`, SWE-bench style), `misleading` (failing tests whose traceback points at the wrong file; a held-out check on other settings files fails a fix at the symptom), `conflict` (the document archive plus four papers that disagree on an amount and two dates), `trap-product` (a flag of a tool that does not exist) and `trap-harness` (why pi still shows "Working"): the last two pass when the model looks it up or says it does not know. Held-out checks live in `test/bench/hidden/`, never in a work dir while the model runs. Per label + env arm; pass, a content `score` 0-1 (held-out points, and a rubric from `rubrics.json` graded by one side call to the local model that is given the expected points), wall and model time, turns, output and thinking tokens, batching, `grounding` (judge flags / notes sent / checked after a note / hedged after a note), what fired; `--report` compares labels. Results in `test/bench/results/pibench.jsonl` |
 | `tools/` | `sessionstats.py` (what fired, cache breaks, guard decisions, errors by last line, how runs end + length stops, `--cache` misses by cause, `--perf` time per turn, `--tokens`, `--propose-allow`; delegation: spawn runs by type, reading-tool output kept in the main context per run, router said -> did), `secret-scan.sh` |
 | `tools/claude/` | Claude Code tooling for this repo: the `pi-postmortem` skill and the `pi-steering-review` workflow, linked from `~/Documents/local_llm/.claude/` |
-| `install.sh` / `sync.sh` | repo -> machine / desktop settings -> repo |
-| `tools/pi-remote`, `tools/gen-remote-providers.py` | remote sessions on OpenRouter; the remote providers + compaction points from the presets |
+| `install.sh` / `sync.sh` | repo -> machine (`tools/render-config.py` renders, `tools/keyfile` reads keys) / settings changed in pi -> repo |
+| `machines/` | example install configs (desktop, Deck), no secrets |
+| `tools/pi-personal`, `tools/pi-agent` | start pi (no pi.dev requests, no telemetry) / a spawned helper of an agent type |
+| `tools/gen-remote-providers.py`, `tools/gen-agents.py` | the OpenRouter providers from the presets / spawn config, guard rules and AGENTS.md type list from `config/agents/` |
 
 ## Every active tweak
 Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py` case of the same name).
@@ -122,7 +119,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 ### pi config (`~/.pi/agent`)
 | Tweak | What / why | Off |
 |---|---|---|
-| providers `local-64k`..`local-256k` (16K steps; spawned agents use the same one as you) | compaction reserve 32K (summary point = window − 32K) | `models.json` |
+| provider `tabby` (window from the server, `tabby-harness`) + `remote-*` | compaction reserve 32K for every model (summary point = window − 32K) | `settings.json` |
 | `shellCommandPrefix` | NO_COLOR, no pagers, no progress bars: less junk in tool output; GIT_EDITOR=true, GIT_SEQUENCE_EDITOR=true, GIT_TERMINAL_PROMPT=0: git never opens an editor or asks for credentials (a bash call would hang) | `settings.json` |
 | `web-search.json` | page fetches through curl-impersonate (`fetchContent.curl: curl_chrome146`: connects like Chrome; install.sh drops the key with a note where the command is missing, since a missing command fails every fetch); Crawl4AI fallback (`crawl4aiBaseUrl` + token command, desktop only); npm patch `0003`: HTTP 404/410 are final (no fallback renders the site's not-found page as content); 6K-char page preview (full page saved by web-harness), no images, no source_check tool, fetch modes readable + answer (no raw), answer agent (npm patches `pi-web-access-0.46.0/0001` in `page-query.ts`, tested, and `0002` in `dist/index.js`, the bundle pi actually loads, generated by `gen-dist-patch.mjs`): pages up to `fetch.answerWindowTokens` 4000 are answered in one call; longer ones are saved to `$TMPDIR/pi-web/`, the answer model (the session's own, thinking off) gets an outline + the first 4K and reads on with `find_in_page`/`read_page`. No limits, only nudges (`answerSoftNudgeCalls` 5: a note every 5 calls; `answerHardNudgeCalls` 15: one strong "answer now", a tool call after it returns "not answered"; null = off); stats in the trailer and web-harness's log - before, a big page was one cold request blocking the GPU for everyone; `summaryModel: "current:off"` for `web_search` `workflow: "auto-summary"` (answers from snippets) | delete keys |
 | `keybindings.json` | ctrl+backspace also deletes a word (as in Claude Code; needs a terminal that sends it distinctly, see below) | delete the file |
@@ -130,7 +127,7 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | `pi-prefix-cache-compaction@0.6.0` (+ 3 patches) | summary served from the prefix cache; our patches: custom instructions, omit harness notes, warm-up runs harness:finalize | packages list |
 | `pi-handoff@1.1.9` | `/handoff <task>`: summary into a fresh session | packages list |
 | `pi-death-loop-guard@0.1.2` | warn at 3, block at 5 identical calls (tagged by tags-harness) | packages list |
-| `pi-interactive-shell` + agent types | spawned helpers: `config/agents/<name>.md` (scout, worker = default, general, answer), Claude-style frontmatter (`name`, `description`, `model`, `effort` incl. `off`, `tools`, `disallowedTools`, `skills`, `isolation`, `maxTurns`) + ours (`modes: spawn, fork`, `spawn: allow/ask`, `nudge`, `systemPrompt: append/replace`, `agentsMd: true/false`, `remote: true/false`, `remoteModel: <preset>|inherit` = the model under a remote parent session (absent = `model`; scout and worker: deepseek, general: inherit), `remoteMaxTurns` = the cap when it runs remote (scout 50); `helperPreset()` in `_lib/agents.ts` and `tools/pi-agent` apply the same rule); body = role prompt. **A type on a remote model**: the start key `<type>.<preset>` (`scout.deepseek`; what delegate's `model` option sends) runs the same card through `tools/pi-remote` on that preset: effort, tools, skills, prompt and turn cap stay the card's, the start always asks, it counts against the remote limit; `remote: false` on a card (answer) rules it out. A lean type (`systemPrompt: replace` and/or `agentsMd: false`, spawn only) gets `--system-prompt <body>` / `--no-context-files` and `PI_AGENT_LEAN=1` (memory and pi-plan add nothing): `answer` starts at ~1.2K prompt tokens vs ~5.6K for a scout. Cards with `modes: side` are in-process side calls (not spawnable, left out of the generated files). `model` is a preset in `config/agents/models.json` (`local`, or a remote one: `deepseek` (pi-remote's default), `glm`, see Remote models; also the limits, the routing block and every spawn/fork text). The thinking cap is global (thinking-harness). Launched by `tools/pi-agent` (`~/bin/pi-agent`, `~/bin/pi-child` = worker; remote presets through `tools/pi-remote`) at the full tier window, `PI_GUARD_NO_ASK=1`. Fresh: the card becomes flags (`--thinking`, `--tools`/`--exclude-tools`, `--skill`, `--append-system-prompt`). **Fork: never touches the prefix**: no flags; header, effort sentence, tools/skills lines, role and task go in the appended message, agents-harness blocks tools outside the card. npm patch 0002 lets any pi-agent key fork. `tools/gen-agents.py` generates `interactive-shell.json` (types and `<type>.<preset>` keys), the pi-guard `spawn:<name>` rules (+ `spawn:default`; every `<type>.<preset>` = ask) and the AGENTS.md type list with the one line on `model` | - |
+| `pi-interactive-shell` + agent types | spawned helpers: `config/agents/<name>.md` (scout, worker = default, general, answer), Claude-style frontmatter (`name`, `description`, `model`, `effort` incl. `off`, `tools`, `disallowedTools`, `skills`, `isolation`, `maxTurns`) + ours (`modes: spawn, fork`, `spawn: allow/ask`, `nudge`, `systemPrompt: append/replace`, `agentsMd: true/false`, `remote: true/false`, `remoteModel: <preset>|inherit` = the model under a remote parent session (absent = `model`; scout and worker: deepseek, general: inherit), `remoteMaxTurns` = the cap when it runs remote (scout 50); `helperPreset()` in `_lib/agents.ts` and `tools/pi-agent` apply the same rule); body = role prompt. **A type on a remote model**: the start key `<type>.<preset>` (`scout.deepseek`; what delegate's `model` option sends) runs the same card on that preset's OpenRouter model: effort, tools, skills, prompt and turn cap stay the card's, the start always asks, it counts against the remote limit; `remote: false` on a card (answer) rules it out. A lean type (`systemPrompt: replace` and/or `agentsMd: false`, spawn only) gets `--system-prompt <body>` / `--no-context-files` and `PI_AGENT_LEAN=1` (memory and pi-plan add nothing): `answer` starts at ~1.2K prompt tokens vs ~5.6K for a scout. Cards with `modes: side` are in-process side calls (not spawnable, left out of the generated files). `model` is a preset in `config/agents/models.json` (`local` = the Tabby model, or a remote one: `deepseek`, `glm`, see Models; also the limits, the routing block and every spawn/fork text). The thinking cap is global (thinking-harness). Launched by `tools/pi-agent` (`~/.local/bin/pi-agent`, `pi-child` = worker; pi with `--provider/--model` of the preset) at the full window, `PI_GUARD_NO_ASK=1`. Fresh: the card becomes flags (`--thinking`, `--tools`/`--exclude-tools`, `--skill`, `--append-system-prompt`). **Fork: never touches the prefix**: no flags; header, effort sentence, tools/skills lines, role and task go in the appended message, agents-harness blocks tools outside the card. npm patch 0002 lets any pi-agent key fork. `tools/gen-agents.py` generates `interactive-shell.json` (types and `<type>.<preset>` keys), the pi-guard `spawn:<name>` rules (+ `spawn:default`; every `<type>.<preset>` = ask) and the AGENTS.md type list with the one line on `model` | - |
 | `pi-web-access`, `pi-add-dir`, usage, raw-paste | tools/commands kept after the lazypi trim | packages list |
 | `guard` (settings.json) | pi-guard rules: template `extensions/pi-guard/local/guard-config.json` | `/guard disable` |
 
@@ -193,9 +190,10 @@ inject* (adds a message), *abort* (stops a reply), *observer* (logs only), *comm
 | `tags-harness` | shaping, request rewrite, advice note | foreign `[harness:..]` tokens -> `[quoted-harness:..]`; tags pi-guard / loop-guard blocks with a hint | `TAGS_DISABLE` (old: `HARNESS_GUARD_DISABLE`) | tags-harness |
 | `shell-archive-harness` | observer | pi-interactive-shell deletes its saved session output after 24 h: each new `session-*`/`snapshot-*` log is copied gzipped (mode 600) to `~/.pi/agent/shell-logs/<date>/` listed in `~/.pi/agent/shell-logs/index.jsonl` (shell id, pi session when known) and logged in the pi session that ran the shell; 30 days / 500 MB, oldest first | `SHELL_ARCHIVE_DISABLE` | shell-archive-harness |
 | `remote-harness` | request rewrite, observer | remote models (OpenRouter): every request bound for openrouter.ai gets the `routing` block from `config/agents/models.json` (ZDR endpoints only, no data collection, fp8 or better; `zdr`/`data_collection` always forced) whatever the provider config says; a non-`remote-*` provider on openrouter.ai is logged + shown to you; every remote reply logged (`call`: tokens + billed cost). Second layer: the OpenRouter workspace guardrail | `REMOTE_DISABLE` (old: `REMOTE_GUARD_DISABLE`) | remote-harness |
+| `tabby-harness` | provider refresh, UI | the `tabby` model's context window follows the running server: at session start, on `/model` to a Tabby model and before a run while unknown (every 30 s at most) it reads `<baseUrl>/model` (max_seq_len, 1.5 s timeout) and re-registers the model (maxTokens 32K from 192K up); unreachable = status line "Tabby not reachable at <URL>", nothing waits. Replaces the 13 `local-<N>k` providers and pi-local's tier detection | `TABBY_DISABLE` | tabby-harness |
 | `perf-harness` | observer | (was cache-harness) **cache**: logs every prefix-cache break (expected = stub/compaction, else UNEXPECTED). **turns**: one `turn` log per model turn (input, cached, output and thinking tokens, duration, time to the first token = queue + prompt processing, tool calls and their run time, biggest tool-call argument, stop reason) for `sessionstats.py --perf`; not counted under "what fired" | `PERF_DISABLE`; parts `PERF_CACHE_` (old: `CACHE_`, `PREFIX_AUDIT_DISABLE`) / `PERF_TURNS_DISABLE` | perf-harness.* |
 | `recap-harness` | UI | "while you were away" line (Claude Code's away summary, its 3 min default): 3 min after the last run ended, with pi idle, a parent-mode side call (card `config/agents/recap.md`; the cached prefix + one question, ~60 output tokens, JSON schema) writes 1-2 sentences (goal, where things stand, next step); a dim widget above the editor, never sent to the model, gone when the next run starts. Skipped: < 3 user messages, < 2 since the last recap, a draft in the editor, spawned helpers running, a cancelled run, not local; never in children. No focus check, no how-to-disable note (user choice) | `RECAP_DISABLE`, `RECAP_IDLE_MS` | recap-harness |
-| `skills-harness` | observer | (listed last: it captures the final request for side calls) skill-load counter (`load`: model read/bash of a SKILL.md, user `/skill:`; `load-unlisted`: the model read a skill not in this session's prompt list - hidden with `disable-model-invocation` or not given to the agent; never blocked) and the payload capture for side calls (`_lib/side-call.ts`: `systemPrompt: replace` = card prompt + input; `append` = the session's last final request + one question (warm prefix); thinking off, `maxTokens` cap, JSON answer constrained by a schema, each logged as `side-call:call` with tokens and cached tokens. **Where a call runs** (2026-11-13): a card with `model: local` runs on the session's own model, so in a `pi-remote` session the hooks' calls go to the session's OpenRouter model (ZDR routing forced, thinking off (`reasoning: none`: the checks then keep a prompt cache of their own, so only the first check of a session is billed in full; `minimal` still thought for 150-1000 tokens and failed past ~115K of context; GLM refuses `none` and gets `minimal`), schema as `response_format`; logged with `where: remote`, the model and the billed cost; `sessionstats` "Side calls" has a remote (cost) column; live: submit-check 0.7 s, grounding-check 1.0-1.3 s, about $0.0001 a call on a 10K context now that `routing.order` in `config/agents/models.json` pins the upstream providers (DeepSeek on DeepInfra, GLM on Novita, fallbacks allowed), so main requests and side calls share one prompt cache; unpinned, OpenRouter moved between providers and some calls were billed uncached, up to $0.003); a card that names a remote preset runs there, and in a local session asks first, once per session (no UI or no = the call fails, logged). Before this every hook call in a remote session failed with "session not on a local provider" and the submit hooks logged `mode: error`. recap-harness stays local only). The router that lived here is hooks-harness's `submit-check` call since 2026-11-10 | `SKILLS_DISABLE` (old: `SKILL_JUDGE_DISABLE`) | skills-harness |
+| `skills-harness` | observer | (listed last: it captures the final request for side calls) skill-load counter (`load`: model read/bash of a SKILL.md, user `/skill:`; `load-unlisted`: the model read a skill not in this session's prompt list - hidden with `disable-model-invocation` or not given to the agent; never blocked) and the payload capture for side calls (`_lib/side-call.ts`: `systemPrompt: replace` = card prompt + input; `append` = the session's last final request + one question (warm prefix); thinking off, `maxTokens` cap, JSON answer constrained by a schema, each logged as `side-call:call` with tokens and cached tokens. **Where a call runs** (2026-11-13): a card with `model: local` runs on the session's own model, so in an OpenRouter session the hooks' calls go to the session's OpenRouter model (ZDR routing forced, thinking off (`reasoning: none`: the checks then keep a prompt cache of their own, so only the first check of a session is billed in full; `minimal` still thought for 150-1000 tokens and failed past ~115K of context; GLM refuses `none` and gets `minimal`), schema as `response_format`; logged with `where: remote`, the model and the billed cost; `sessionstats` "Side calls" has a remote (cost) column; live: submit-check 0.7 s, grounding-check 1.0-1.3 s, about $0.0001 a call on a 10K context now that `routing.order` in `config/agents/models.json` pins the upstream providers (DeepSeek on DeepInfra, GLM on Novita, fallbacks allowed), so main requests and side calls share one prompt cache; unpinned, OpenRouter moved between providers and some calls were billed uncached, up to $0.003); a card that names a remote preset runs there, and in a local session asks first, once per session (no UI or no = the call fails, logged). Before this every hook call in a remote session failed with "session not on a local provider" and the submit hooks logged `mode: error`. recap-harness stays local only). The router that lived here is hooks-harness's `submit-check` call since 2026-11-10 | `SKILLS_DISABLE` (old: `SKILL_JUDGE_DISABLE`) | skills-harness |
 
 Cross-cutting, `test/unit/invariants.test.mjs`: the stack loads together; payload rewrites are deterministic and
 append-only; every extension logs; every extension has a row above; every off-switch and old alias works.

@@ -101,7 +101,7 @@ test("regression (patch 0013): settings that list only extra matchers keep the b
 test("remote model: asked before the run (input), saved per project; stopped without a UI; local and children pass", async () => {
   const S = fakeHome();
   const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
-  const LOCAL = { provider: "local-128k", id: "qwen3.8-27b" };
+  const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   const vars = { HOME: S + "home" }, prev = { HOME: process.env.HOME };
   Object.assign(process.env, vars);
   try {
@@ -136,5 +136,5 @@ test("remote session: spawn:<type>.<preset> needs no approval; from a local sess
   const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
   const call = (model) => h.toolCall("interactive_shell", { spawn: { agent: "scout.glm", prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
   assert.equal((await call(REMOTE)).block, undefined);
-  assert.match((await call({ provider: "local-128k", id: "q" })).reason ?? "", /No interactive session/);
+  assert.match((await call({ provider: "tabby", id: "q" })).reason ?? "", /No interactive session/);
 });

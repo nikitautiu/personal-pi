@@ -1,4 +1,4 @@
-// _lib/side-call.ts, where a call runs: the session's own model (local, or OpenRouter in a pi-remote session); a card
+// _lib/side-call.ts, where a call runs: the session's own model (Tabby, or OpenRouter in an OpenRouter session); a card
 // that names a remote preset asks once in a local session. Remote bodies: ZDR routing, thinking off, response_format.
 import { test } from "node:test";
 import assert from "node:assert/strict";

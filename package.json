@@ -12,6 +12,7 @@
       "./extensions/plate-harness/index.ts",
       "./extensions/pi-plan/src/index.ts",
       "./extensions/thinking-harness/index.ts",
+      "./extensions/tabby-harness/index.ts",
       "./extensions/compaction-harness/index.ts",
       "./extensions/toolcall-harness/index.ts",
       "./extensions/agents-harness/index.ts",

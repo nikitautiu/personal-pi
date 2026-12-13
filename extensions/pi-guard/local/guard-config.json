@@ -36,7 +36,9 @@
   },
   "denyText": [
     "api_tokens.yml",
-    "pi-local-llm/api_key",
+    ".config/pi/",
+    "openrouter.key",
+    "crawl4ai/env",
     ".pi/agent/auth.json",
     ".ssh",
     ".gnupg",

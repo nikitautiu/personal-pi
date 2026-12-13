@@ -35,10 +35,10 @@
 //      COMPACTION_DISABLE=1 (alias COMPACT_MANAGER_DISABLE).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, relative } from "node:path";
+import { relative } from "node:path";
 import { createHash } from "node:crypto";
 import { CONTEXT_LOST, FINALIZE, finalizePayload, HT, LOG, normPath, disabled } from "../_lib/harness.ts";
+import { endpointOf, isOpenRouter, isTabby } from "../_lib/agents.ts";
 
 const PLAN_FILE = /\/\.agent\/plan[^/]*\.md$/;
 
@@ -68,9 +68,6 @@ const h = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 16)
 const textOf = (c: any): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((x: any) => x.text ?? "").join("\n") : "");
 const hasImage = (c: any) => Array.isArray(c) && c.some((x: any) => x.type === "image_url");
 
-function apiKey(): string | undefined {
-  try { return /^api_key:\s*(\S+)/m.exec(readFileSync(join(homedir(), ".config/llm-serve/api_tokens.yml"), "utf8"))?.[1]; } catch { return undefined; }
-}
 
 /** After a compaction: the plan file and the files edited this session, so the model resumes without re-discovery. */
 export function resumePointers(ctx: any): string {
@@ -118,8 +115,8 @@ export default function (pi: ExtensionAPI) {
   const usage = (ctx: any) => Number(ctx?.getContextUsage?.()?.tokens ?? 0);
   // managed = stubs, summary format, resume pointers, handoff notice: local AND remote (same treatment);
   // isLocal = the Tabby-only parts: idle pre-warm, /v1/status idle check, idle-first stub/summary
-  const isLocal = (ctx: any) => String(ctx?.model?.provider ?? "").startsWith("local-");
-  const managed = (ctx: any) => isLocal(ctx) || String(ctx?.model?.provider ?? "").startsWith("remote-");
+  const isLocal = (ctx: any) => isTabby(ctx?.model);
+  const managed = (ctx: any) => isLocal(ctx) || isOpenRouter(ctx?.model);
 
   // ---- payload transform -------------------------------------------------------------------------------
   function keyOf(m: any): string | null {
@@ -300,7 +297,7 @@ export default function (pi: ExtensionAPI) {
     description: "Stage-1 compaction now: replace old tool outputs/images with short stubs (no summary), then pre-warm the cache",
     handler: async (_args: string, ctx: any) => {
       const say = (t: string, level = "info") => { try { ctx.ui?.notify?.(t, level); } catch {} };
-      if (!managed(ctx)) return say("compact-stub: only for the local-* and remote-* providers");
+      if (!managed(ctx)) return say("compact-stub: only for Tabby and OpenRouter models");
       if (!ctx.isIdle?.()) return say("compact-stub: wait until the current reply is done", "warning");
       if (!lastRaw) return say("compact-stub: no request seen since pi started; send a message first", "warning");
       lastCandidate = 0;
@@ -310,8 +307,9 @@ export default function (pi: ExtensionAPI) {
         return say(`compact-stub: nothing worth stubbing (~${Math.round(lastCandidate / 1000)}K tokens in old outputs; the last ${KEEP_TOOL} are kept)`);
       }
       if (!isLocal(ctx)) return say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed (remote: no pre-warm; your next message re-reads the context)`);
-      const base = String(ctx.model?.baseUrl ?? "http://127.0.0.1:8183/v1"), key = apiKey();
-      if (!(await tabbyIdle(base, key))) {
+      const e = await endpointOf(ctx);
+      const base = e?.base ?? "", key = e?.key;
+      if (!e || !(await tabbyIdle(base, key))) {
         return say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed; GPU busy, no pre-warm (your next message re-reads the context)`);
       }
       say(`compact-stub: ~${Math.round(freed / 1000)}K tokens freed; pre-warming the cache...`);
@@ -323,7 +321,9 @@ export default function (pi: ExtensionAPI) {
   async function onIdle(ctx: any) {
     timer = null;
     if (!ctx.isIdle?.()) { LOG(pi, EXT, "idle-skip", { reason: "not-idle" }); return; }
-    const base = String(ctx.model?.baseUrl ?? "http://127.0.0.1:8183/v1"), key = apiKey();
+    const e = await endpointOf(ctx);
+    if (!e) { LOG(pi, EXT, "idle-skip", { reason: "no-endpoint" }); return; }
+    const base = e.base, key = e.key;
     if (!(await tabbyIdle(base, key))) { console.error(`[${TAG}] idle: GPU busy, skipped`); LOG(pi, EXT, "idle-skip", { reason: "busy" }); return; }
     const u = usage(ctx), pt = points(ctx);
     if (u >= pt.idleSummary && !tripped) {

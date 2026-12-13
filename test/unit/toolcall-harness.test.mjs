@@ -34,7 +34,7 @@ test("normal answers are untouched", async () => {
 test("a call lost at the output limit gets its own note: parts, not the same call again", async () => {
   const h = await load(["toolcall-harness"]);
   await h.emit("agent_start");
-  const ctx = h.ctx({ model: { provider: "local-160k", id: "q", maxTokens: 16384 } });
+  const ctx = h.ctx({ model: { provider: "tabby", id: "q", maxTokens: 16384 } });
   const cutTurn = { ...turn([{ type: "thinking", thinking: "plan" }], "toolUse") };
   cutTurn.message.usage = { output: 16384 };
   const r = await h.turnEnd(cutTurn, ctx);

@@ -14,68 +14,7 @@
     "npm:pi-handoff@1.1.9"
   ],
   "compaction": {
-    "modelOverrides": {
-      "local-128k-nothink/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-64k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-80k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-96k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-112k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-128k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-144k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-160k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-176k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-192k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-208k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-224k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-240k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "local-256k/qwen3.8-27b": {
-        "reserveTokens": 32768
-      },
-      "remote-256k/deepseek/deepseek-v4.1-flash-1017": {
-        "reserveTokens": 32768
-      },
-      "remote-256k/z-ai/glm-5.3": {
-        "reserveTokens": 32768
-      },
-      "remote-400k/deepseek/deepseek-v4.1-flash-1017": {
-        "reserveTokens": 32768
-      },
-      "remote-400k/z-ai/glm-5.3": {
-        "reserveTokens": 32768
-      },
-      "remote-1m/deepseek/deepseek-v4.1-flash-1017": {
-        "reserveTokens": 32768
-      },
-      "remote-1m/z-ai/glm-5.3": {
-        "reserveTokens": 32768
-      }
-    }
+    "reserveTokens": 32768
   },
   "shellCommandPrefix": "export NO_COLOR=1 TQDM_DISABLE=1 PIP_PROGRESS_BAR=off PAGER=cat GIT_PAGER=cat GIT_EDITOR=true GIT_SEQUENCE_EDITOR=true GIT_TERMINAL_PROMPT=0",
   "showCacheMissNotices": true,
@@ -117,7 +56,9 @@
     },
     "denyText": [
       "api_tokens.yml",
-      "pi-local-llm/api_key",
+      ".config/pi/",
+      "openrouter.key",
+      "crawl4ai/env",
       ".pi/agent/auth.json",
       ".ssh",
       ".gnupg",

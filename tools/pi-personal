@@ -1,0 +1,5 @@
+#!/bin/sh
+# pi with this setup: no startup requests to pi.dev (version check, model catalog refresh) and no telemetry.
+# Same arguments as pi; the model comes from settings (default) or --model / /model. Installed into ~/.local/bin.
+export PI_OFFLINE=1 PI_TELEMETRY=0
+exec "${PI_BIN:-$HOME/.local/bin/pi}" "$@"

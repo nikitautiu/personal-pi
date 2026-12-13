@@ -1,6 +1,13 @@
 // usage: HOME=<fake> node run.mjs <cases.json>  — loads pi-guard with a mock pi, runs tool_call cases
-import { createJiti } from "/home/nikita/.pi/agent/install/releases/1.5.0/node_modules/jiti/lib/jiti.mjs";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+// jiti from the active pi release (PI_INSTALL=<.../node_modules> overrides); HOME may be a fake one, so ask the real one
+const realHome = os.userInfo().homedir;
+const piInstall = path.join(realHome, ".pi/agent/install");
+const NM = process.env.PI_INSTALL ??
+  path.join(piInstall, "releases", fs.readFileSync(path.join(piInstall, "current-version"), "utf8").trim(), "node_modules");
+const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
 const S = new URL(".", import.meta.url).pathname;
 const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
 const ext = await jiti.import(S + "pi-guard/src/index.ts", { default: true });
