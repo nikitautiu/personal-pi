@@ -36,13 +36,14 @@ for f in web-search.json pi-prefix-cache-compaction.json; do [ -e "$AGENT/$f" ] 
 
 # ---- desktop/ ---------------------------------------------------------------------------------------------------
 D=$HERE/desktop
-rm -rf "$D"; mkdir -p "$D"/{llm-serve,bin,systemd,bridge,pi}
+# only the copied subfolders: desktop/*.md are documents kept in the repo itself
+rm -rf "$D"/{llm-serve,bin,systemd,bridge,pi}; mkdir -p "$D"/{llm-serve,bin,systemd,bridge,pi}
 cp "$LLM"/tabby-*.yml "$LLM"/sampling-*.yml "$D/llm-serve/"
 for f in "$HOME"/bin/llm-serve*.sh "$HOME"/bin/llm-serve-plan.py "$HOME"/bin/pi-local "$HOME"/bin/claude-local "$HOME"/bin/claude-remote; do
   [ -e "$f" ] && cp "$f" "$D/bin/"
 done
 # ~/bin/pi-agent and pi-child are links into this repo (tools/pi-agent), made by install.sh
-for f in llm-serve@.service searxng.service crawl4ai.service; do
+for f in llm-serve@.service; do   # searxng/crawl4ai: services/ is their source (linked, not copied)
   [ -e "$HOME/.config/systemd/user/$f" ] && cp "$HOME/.config/systemd/user/$f" "$D/systemd/"
 done
 for f in sched_proxy.py anthropic_bridge.py warm_tails.py requirements.lock; do
