@@ -348,6 +348,8 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Machine profiles** (2026-12-13): `machines/<name>.env` (roles, LLM_URL, WEB_HOST, ...; no secrets),
+  `./install.sh` picks one by hostname and installs its roles; old flags override for now.
 - **Repo split by role** (2026-12-13, user: "separate concerns, reproducible setup"): `desktop/` -> `hosts/llm/`,
   `services/` -> `hosts/web/` (installer `hosts/web/install.sh`), generated `interactive-shell.json` -> `config/`.
   Next: machine profiles, linked llm host files, desktop-hosted web services for every machine, pins, install test.

@@ -9,20 +9,40 @@ History and rejected ideas: `docs/history/` (old plans, research, handoffs; `twe
 
 ## Install (any machine)
 ```sh
-git clone nikita@192.168.10.238:Documents/local_llm/pi-config ~/Documents/local_llm/pi-config   # or anywhere
-cd ~/Documents/local_llm/pi-config && ./install.sh          # --host <desktop-ip>, --port 8183, --yes
+git clone git@github.com:nikitautiu/personal-pi.git ~/Documents/local_llm/pi-config   # or anywhere
+cd ~/Documents/local_llm/pi-config && ./install.sh --yes      # picks machines/<profile> by hostname
 git pull && ./install.sh                                      # update later
 ```
-No access to the desktop's Tabby (the Deck, a laptop away from home): `./install.sh --remote-only` = OpenRouter only:
-no Tabby key, no `local-*` providers, DeepSeek as the default model; put the key in `~/.config/llm-serve/openrouter.key`
-(only the key, chmod 600; the installer tests it). On SteamOS everything lands in `$HOME`; `images-harness` needs
-ImageMagick (`magick`, e.g. the AppImage in `~/.local/bin`), else image reads are replaced by a note.
+Each machine has a profile in `machines/` (`desktop.env`, `deck.env`; no secrets, see `machines/README.md`): its
+**roles** and where its services are. `./install.sh` picks the profile whose `MACHINE_HOSTNAME` is `uname -n`
+(`./install.sh <name>` to choose) and installs the roles:
 
-Web services (any machine with podman >= 5, SteamOS included): `./install.sh --services searxng,crawl4ai` (or
-`hosts/web/install.sh searxng crawl4ai`). Rootless podman quadlets started on first use: systemd holds the
-port from login (`NAME.socket`, no process), the first request starts the container through `NAME-proxy.service`
-(SearXNG ~2 s, Crawl4AI ~3 s), 10 idle minutes stop it. Settings and the Crawl4AI token are made once in
-`~/.config/searxng/`, `~/.config/crawl4ai/env` (never in the repo). Crawl4AI's image is ~5.8 GB.
+| Role | Installer | On |
+|---|---|---|
+| `pi` | `install.sh` | every machine: pi, this repo as its package, settings/models/web-search for the machine |
+| `llm-host` | `hosts/llm/install.sh` | the desktop: llm-serve tiers, bridge, wrappers (`hosts/llm/README-server.md`) |
+| `web-host` | `hosts/web/install.sh` | the desktop: SearXNG + Crawl4AI, started on first use |
+
+Profile keys: `LLM_URL` (empty = remote-only: OpenRouter, no `local-*` providers, `DEFAULT_PRESET` e.g. deepseek),
+`WEB_HOST` (where SearXNG :18731 / Crawl4AI :11235 are; another machine needs `WEB_ALLOW` ssrf ranges and a copy of
+the Crawl4AI token; unreachable = Exa / plain fetch). Old flags (`--host`, `--remote-only`, `--services`, ...)
+still override the profile for now.
+
+Secrets (one place each, never in the repo, mode 600):
+
+| Secret | Where |
+|---|---|
+| Tabby key | desktop `~/.config/llm-serve/api_tokens.yml`; other local-LLM clients `~/.config/pi-local-llm/api_key` (asked once) |
+| OpenRouter key | `~/.config/llm-serve/openrouter.key` (only the key; tested by the installer) |
+| SearXNG secret | web host `~/.config/searxng/settings.yml` (made by `hosts/web/install.sh`) |
+| Crawl4AI token | web host `~/.config/crawl4ai/env` (made by `hosts/web/install.sh`); clients: a copy |
+
+SteamOS: everything lands in `$HOME`; `images-harness` needs ImageMagick (`magick`, e.g. the AppImage in
+`~/.local/bin`), else image reads are replaced by a note.
+
+Web services (`hosts/web/`, podman >= 5): rootless quadlets started on first use: systemd holds the port from login
+(`NAME.socket`, no process), the first request starts the container through `NAME-proxy.service` (SearXNG ~2 s,
+Crawl4AI ~3 s), 10 idle minutes stop it. Crawl4AI's image is ~5.8 GB.
 The whole repo is one pi package (`package.json`: extensions in load order + skills). `install.sh` writes
 `~/.pi/agent/settings.json` with this repo as the first entry in `packages` (`~/...` path, loaded in place: no copies,
 no extension links), `models.json` for this machine, links `~/.pi/agent/AGENTS.md` -> `config/AGENTS.md`, and applies

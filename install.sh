@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Install this repo as the local pi setup. Clone it anywhere, run ./install.sh; after `git pull`, run it again.
 #
-#   ./install.sh [--host 192.168.10.238] [--port 8183] [--desktop | --remote | --remote-only]
-#                [--services searxng,crawl4ai] [--yes]
+#   ./install.sh [machine] [--yes]          machine = machines/<machine>.env; default: the profile whose
+#                                           MACHINE_HOSTNAME is `uname -n` (machines/README.md)
+#   overrides (one release, then profiles only): [--host H] [--port P] [--desktop|--remote|--remote-only]
+#                                                [--services searxng,crawl4ai]
+#
+# The profile's ROLES say what this machine is: pi (this script), llm-host (hosts/llm/install.sh), web-host
+# (hosts/web/install.sh). LLM_URL empty = remote-only; WEB_HOST = where pi's SearXNG/Crawl4AI are.
 #
 # The repo is one pi package (package.json: extensions in load order + skills). settings.json lists it as a local
 # package ("~/<path to this repo>"), so pi loads it in place: no copies, no extension links. What it does:
@@ -30,7 +35,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 SERVER_KEYS=$HOME/.config/llm-serve/api_tokens.yml
-HOST=""; PORT=8183; YES=0; MODE=auto; SERVICES=""
+HOST=""; PORT=8183; YES=0; MODE=auto; SERVICES=""; PROFILE=""
 while [ $# -gt 0 ]; do
   case $1 in
     --host) HOST=$2; shift 2 ;;
@@ -40,15 +45,41 @@ while [ $# -gt 0 ]; do
     --remote-only) MODE=remote-only; shift ;;
     --services) SERVICES=$2; shift 2 ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
-    *) echo "unknown option: $1" >&2; exit 2 ;;
+    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    -*) echo "unknown option: $1" >&2; exit 2 ;;
+    *) PROFILE=$1; shift ;;
   esac
 done
+# machine profile (machines/<name>.env, no secrets); the flags above override it
+PROFILE_FILE=""
+if [ -n "$PROFILE" ]; then
+  PROFILE_FILE=$HERE/machines/$PROFILE.env
+  [ -f "$PROFILE_FILE" ] || { echo "no profile $PROFILE_FILE (see machines/README.md)" >&2; exit 2; }
+else
+  for f in "$HERE"/machines/*.env; do
+    [ "$(sed -n 's/^MACHINE_HOSTNAME=\([^ #]*\).*/\1/p' "$f")" = "$(uname -n)" ] && PROFILE_FILE=$f
+  done
+fi
+ROLES="pi"; LLM_URL=""; LLM_KEY=""; DEFAULT_PRESET=""; WEB_HOST=""; WEB_ALLOW=""; WEB_SERVICES=""; WEB_LISTEN=""
+PROFILE_URL=""
+if [ -n "$PROFILE_FILE" ]; then
+  # shellcheck source=/dev/null
+  . "$PROFILE_FILE"
+  if [ "$MODE" = auto ] && [ -z "$HOST" ]; then
+    if [ -z "$LLM_URL" ]; then MODE=remote-only
+    elif [ "$LLM_KEY" = server-file ]; then MODE=desktop; PROFILE_URL=$LLM_URL
+    else MODE=remote; PROFILE_URL=$LLM_URL; fi
+  fi
+  case " $ROLES " in *" web-host "*) [ -n "$SERVICES" ] || SERVICES=${WEB_SERVICES// /,} ;; esac
+  echo "profile: $(basename "$PROFILE_FILE" .env) (roles: $ROLES)"
+else
+  echo "note: no machine profile for $(uname -n) (machines/README.md); using flags / auto-detection" >&2
+fi
 if [ "$MODE" = auto ]; then
   if [ -z "$HOST" ] && [ -f "$SERVER_KEYS" ]; then MODE=desktop; else MODE=remote; fi
 fi
 [ "$MODE" = desktop ] && HOST=${HOST:-127.0.0.1} || HOST=${HOST:-192.168.10.238}
-BASE_URL=http://$HOST:$PORT/v1
+BASE_URL=${PROFILE_URL:-http://$HOST:$PORT/v1}
 STAMP=$(date +%Y%m%dT%H%M%S)
 confirm() { [ "$YES" = 1 ] && return 0; read -r -p "$1 [y/N] " a; [[ $a =~ ^[Yy] ]]; }
 ORKEY=$HOME/.config/llm-serve/openrouter.key
@@ -94,9 +125,9 @@ echo "backup: $BK"
 
 # 4. settings.json + models.json
 REPO_REF=$HERE; case $HERE in "$HOME"/*) REPO_REF="~/${HERE#"$HOME"/}" ;; esac
-python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" "$MODE" <<'PY'
+python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" "$MODE" "$DEFAULT_PRESET" <<'PY'
 import json, os, sys
-here, agent, bk, repo_ref, base_url, key_cmd, mode = sys.argv[1:8]
+here, agent, bk, repo_ref, base_url, key_cmd, mode, preset = sys.argv[1:9]
 s = json.load(open(f"{here}/config/settings.json"))
 old = {}
 try: old = json.load(open(f"{bk}/settings.json"))
@@ -109,8 +140,9 @@ auto = old.get("guard", {}).get("autoProjects")                         # auto m
 if auto: s.setdefault("guard", {})["autoProjects"] = auto
 local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "github:", "http:", "https:", "ssh:"))
 s["packages"] = [repo_ref] + [p for p in s.get("packages", []) if not local(p)]
-if mode == "remote-only":                 # no local server: start on the deepseek preset
-    ds = json.load(open(f"{here}/config/agents/models.json"))["models"]["deepseek"]
+preset = preset or ("deepseek" if mode == "remote-only" else "")   # no local server: a remote preset
+if preset and preset != "local":
+    ds = json.load(open(f"{here}/config/agents/models.json"))["models"][preset]
     s["defaultProvider"], s["defaultModel"] = ds["provider"], ds["model"]
 json.dump(s, open(f"{agent}/settings.json", "w"), indent=2); open(f"{agent}/settings.json", "a").write("\n")
 m = json.load(open(f"{here}/config/models.json.template"))
@@ -128,16 +160,35 @@ PY
 ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
 cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
 cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
-# web services (podman quadlets) first, so web-search.json below sees them
-if [ -n "$SERVICES" ]; then "$HERE/hosts/web/install.sh" ${SERVICES//,/ } || echo "warning: services not installed" >&2; fi
-# web-search.json: SearXNG/Crawl4AI URLs only where their quadlet is installed (localhost-only services);
-# fetchContent.curl needs curl-impersonate
-python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$MODE" <<'PY'
-import json, os, shutil, sys
+# host roles of this machine (profile ROLES), before web-search.json below
+case " $ROLES " in *" llm-host "*)
+  if [ -x "$HERE/hosts/llm/install.sh" ]; then "$HERE/hosts/llm/install.sh" || echo "warning: llm host not installed" >&2; fi ;;
+esac
+if [ -n "$SERVICES" ]; then
+  WEB_LISTEN="$WEB_LISTEN" "$HERE/hosts/web/install.sh" ${SERVICES//,/ } || echo "warning: web services not installed" >&2
+fi
+# web-search.json: with a profile, SearXNG/Crawl4AI at WEB_HOST (none when empty); without one, only services
+# installed on this machine. fetchContent.curl needs curl-impersonate
+python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$PROFILE_FILE" "$WEB_HOST" "$WEB_ALLOW" <<'PY'
+import json, os, shutil, sys, urllib.parse
 d = json.load(open(sys.argv[1]))
-q = os.path.expanduser("~/.config/containers/systemd")
-if not os.path.exists(f"{q}/searxng.container"): d.pop("searxngBaseUrl", None)
-if not os.path.exists(f"{q}/crawl4ai.container"): d.pop("crawl4aiBaseUrl", None); d.pop("crawl4aiApiToken", None)
+profile, web_host, allow = sys.argv[3], sys.argv[4], sys.argv[5].split()
+def drop(*keys):
+    for k in keys: d.pop(k, None)
+if profile:
+    if not web_host:
+        drop("searxngBaseUrl", "crawl4aiBaseUrl", "crawl4aiApiToken")
+    else:
+        for k in ("searxngBaseUrl", "crawl4aiBaseUrl"):
+            if k in d: d[k] = f"http://{web_host}:{urllib.parse.urlsplit(d[k]).port}"
+        if not os.path.exists(os.path.expanduser("~/.config/crawl4ai/env")):
+            drop("crawl4aiBaseUrl", "crawl4aiApiToken")
+            print(f"note: no Crawl4AI token (~/.config/crawl4ai/env); copy it from {web_host} to use its Crawl4AI")
+        if allow: d.setdefault("ssrf", {})["allowRanges"] = allow   # non-loopback WEB_HOST: narrow ranges only
+else:
+    q = os.path.expanduser("~/.config/containers/systemd")
+    if not os.path.exists(f"{q}/searxng.container"): drop("searxngBaseUrl")
+    if not os.path.exists(f"{q}/crawl4ai.container"): drop("crawl4aiBaseUrl", "crawl4aiApiToken")
 cmd = (d.get("fetchContent") or {}).get("curl")
 if cmd and not shutil.which(cmd if isinstance(cmd, str) else cmd[0]):
     d["fetchContent"].pop("curl")   # a missing command would fail every page fetch
@@ -201,7 +252,7 @@ if [ "$MODE" = remote-only ]; then
 
 Done. Start pi with: pi   (DeepSeek, the default here; pi-remote --preset glm for GLM)
 The first prompt in a project asks before anything is sent to OpenRouter (pi-guard remote_model).
-Update: git -C $HERE pull && $HERE/install.sh --remote-only
+Update: git -C $HERE pull && $HERE/install.sh
 EOF
   exit 0
 fi
