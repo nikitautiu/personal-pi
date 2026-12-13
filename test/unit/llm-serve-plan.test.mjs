@@ -1,10 +1,10 @@
-// llm-serve-plan.py (desktop/bin): instance name -> cache choice, spec validation. Pure parts only, no GPU.
+// llm-serve-plan.py (hosts/llm/bin): instance name -> cache choice, spec validation. Pure parts only, no GPU.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const PLAN = fileURLToPath(new URL("../../desktop/bin/llm-serve-plan.py", import.meta.url));
+const PLAN = fileURLToPath(new URL("../../hosts/llm/bin/llm-serve-plan.py", import.meta.url));
 const run = (...args) => spawnSync("python3", ["-I", PLAN, ...args], { encoding: "utf8" });
 
 function table(desktop) {

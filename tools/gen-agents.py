@@ -4,7 +4,7 @@
     tools/gen-agents.py          write the generated parts
     tools/gen-agents.py --check  exit 1 if any generated part is out of date (unit test)
 
-1. desktop/pi/interactive-shell.json: spawn.commands.<name> = ~/bin/pi-agent, defaultArgs.<name> = [<name>, --spawned],
+1. config/interactive-shell.json: spawn.commands.<name> = ~/bin/pi-agent, defaultArgs.<name> = [<name>, --spawned],
    and the same for every <name>.<preset> (a type on a remote model: delegate's `model` option),
    defaultAgent = worker, handsFreeMaxTotalChars 20000 (install.sh copies it to ~/.pi/agent on the desktop).
 2. pi-guard rules interactive_shell spawn:<name> = allow|ask (patch 0010; remote types and every <name>.<preset>
@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agents  # noqa: E402
 
 ROOT = agents.ROOT
-SHELL = os.path.join(ROOT, "desktop", "pi", "interactive-shell.json")
+SHELL = os.path.join(ROOT, "config", "interactive-shell.json")
 GUARD = os.path.join(ROOT, "extensions", "pi-guard", "local", "guard-config.json")
 SETTINGS = os.path.join(ROOT, "config", "settings.json")
 RULES = os.path.join(ROOT, "config", "AGENTS.md")

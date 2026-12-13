@@ -23,7 +23,7 @@
 # default model is the `deepseek` preset (config/agents/models.json); the OpenRouter key goes in
 # ~/.config/llm-serve/openrouter.key (only the key, chmod 600) and is tested at the end.
 # --services: rootless podman services for the web tools, started on first use, never at login
-# (services/install-services.sh: SearXNG 127.0.0.1:18731, Crawl4AI 127.0.0.1:11235; 10 idle minutes stop them).
+# (hosts/web/install.sh: SearXNG 127.0.0.1:18731, Crawl4AI 127.0.0.1:11235; 10 idle minutes stop them).
 # web-search.json gets a service's URL when it is installed (~/.config/containers/systemd/NAME.container).
 set -euo pipefail
 
@@ -129,7 +129,7 @@ ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
 cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
 cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
 # web services (podman quadlets) first, so web-search.json below sees them
-if [ -n "$SERVICES" ]; then "$HERE/services/install-services.sh" ${SERVICES//,/ } || echo "warning: services not installed" >&2; fi
+if [ -n "$SERVICES" ]; then "$HERE/hosts/web/install.sh" ${SERVICES//,/ } || echo "warning: services not installed" >&2; fi
 # web-search.json: SearXNG/Crawl4AI URLs only where their quadlet is installed (localhost-only services);
 # fetchContent.curl needs curl-impersonate
 python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$MODE" <<'PY'
@@ -149,7 +149,7 @@ if [ "$MODE" = desktop ]; then
   if [ -x "$HOME/bin/pi-local" ]; then
     ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-agent"
     ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-child"
-    cp "$HERE/desktop/pi/interactive-shell.json" "$AGENT/interactive-shell.json"
+    cp "$HERE/config/interactive-shell.json" "$AGENT/interactive-shell.json"
   fi
 fi
 # remote models (OpenRouter, any machine): ~/bin/pi-remote; the key file is yours to create (see README)

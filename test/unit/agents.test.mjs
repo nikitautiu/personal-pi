@@ -116,7 +116,7 @@ test("<type>.<preset> launches the same card through pi-remote on that preset", 
 });
 
 test("generated start keys: every type that may run remotely x every remote preset, all ask", () => {
-  const shell = JSON.parse(fs.readFileSync(path.join(ROOT, "desktop/pi/interactive-shell.json"), "utf8")).spawn;
+  const shell = JSON.parse(fs.readFileSync(path.join(ROOT, "config/interactive-shell.json"), "utf8")).spawn;
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, "config/settings.json"), "utf8")).guard.rules.interactive_shell;
   for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek", "glm"]) {
     assert.deepEqual(shell.defaultArgs[`${t}.${p}`], [`${t}.${p}`, "--spawned"]);

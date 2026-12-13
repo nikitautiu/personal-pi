@@ -348,6 +348,9 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **Repo split by role** (2026-12-13, user: "separate concerns, reproducible setup"): `desktop/` -> `hosts/llm/`,
+  `services/` -> `hosts/web/` (installer `hosts/web/install.sh`), generated `interactive-shell.json` -> `config/`.
+  Next: machine profiles, linked llm host files, desktop-hosted web services for every machine, pins, install test.
 - **`remote-400k`, DeepSeek's default window** (2026-12-11, user: "400k is much more reliable"): `pi-remote --400k`,
   compaction 32K below 409,600; `--1m` keeps the full window. Children get the parent's window when it is larger.
 - **SearXNG + Crawl4AI in the repo, started on first use** (2026-12-11, user: "I would not start them on login"):

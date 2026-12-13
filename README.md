@@ -5,7 +5,7 @@ RTX 3090, in one repo: the harness extensions, skills, rules, pi settings, patch
 snapshot of the desktop server config. Goals: good daily experience, small context, a stable prompt-prefix cache
 (requests should only ever *append*), and an audit trail (every harness action is logged).
 History and rejected ideas: `docs/history/` (old plans, research, handoffs; `tweaks-backlog.md`). Server details:
-`desktop/README-server.md`. Research reports: `docs/research/`.
+`hosts/llm/README-server.md`. Research reports: `docs/research/`.
 
 ## Install (any machine)
 ```sh
@@ -19,7 +19,7 @@ no Tabby key, no `local-*` providers, DeepSeek as the default model; put the key
 ImageMagick (`magick`, e.g. the AppImage in `~/.local/bin`), else image reads are replaced by a note.
 
 Web services (any machine with podman >= 5, SteamOS included): `./install.sh --services searxng,crawl4ai` (or
-`services/install-services.sh searxng crawl4ai`). Rootless podman quadlets started on first use: systemd holds the
+`hosts/web/install.sh searxng crawl4ai`). Rootless podman quadlets started on first use: systemd holds the
 port from login (`NAME.socket`, no process), the first request starts the container through `NAME-proxy.service`
 (SearXNG ~2 s, Crawl4AI ~3 s), 10 idle minutes stop it. Settings and the Crawl4AI token are made once in
 `~/.config/searxng/`, `~/.config/crawl4ai/env` (never in the repo). Crawl4AI's image is ~5.8 GB.
@@ -66,7 +66,8 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `prompts/<name>.md` | pi prompt templates: `/name [args]` expands the file into your message (`/uncensored`: no refusals, moralizing or disclaimers for the rest of the session) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), `hooks.json` (the mode of each hook, per model), web-search / compaction json |
-| `desktop/` | desktop-only snapshot (not installed): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
+| `hosts/llm/` | the desktop's LLM server, snapshot (not installed yet): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
+| `hosts/web/` | SearXNG + Crawl4AI: podman quadlets started on first use (`hosts/web/install.sh`, or `install.sh --services`) |
 | `docs/` | `improvement-loop.md`, `postmortem-prompt.md`; `history/` = old plans, research, brainstorms and harness handoffs (not kept current; the newest `harness-handoff-*.md` feeds the post-mortem); `research/` = research reports |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |
 | `test/integration/exttest.py` | one `pi -p` run per extension against the **live** model (desktop, server running) |
@@ -85,8 +86,8 @@ Off = how to switch it off. Test = unit test file in `test/unit/` (+ `exttest.py
 | Dynamic tiers `llm-serve@<model>-<ctx>k[-flag]` | one template unit, `llm-serve-plan.py` builds the Tabby config from `tabby-base.yml`: DFlash2 drafter (+17-33% decode vs MTP), best cache of 8,8 > 8,6 > 8,4 > 6,4 > 4,4 that fits at a 1.25 GB desktop (128K -> 8,6, 144K -> 8,4, 160K -> 6,4, 176K+ -> 4,4); memory model fitted to 22 load tests; refuses if it won't fit now | `-mtp`, `-kv<K><V>`, `LLM_FORCE=1`; `flags/<flag>.yml` overlays; hand-written `tabby-<spec>.yml` wins |
 | Fair scheduler `sched_proxy.py` | round-robin across sessions + aging: a short turn never waits behind a long one | `LLM_SCHED=0` |
 | Single slot (max_batch_size 1) | batch 2 OOMed on images and was slower | - |
-| SearXNG (127.0.0.1:18731, started on first use: `services/`) | first web-search backend (Exa fallback) | `systemctl --user disable --now searxng.socket`, drop `searxngBaseUrl` |
-| Crawl4AI 0.9.5 (127.0.0.1:11235, started on first use: `services/`, image pinned by digest) | headless Chromium fallback for `fetch_content` when the plain fetch fails (JS-only pages: Reddit, YouTube results); token in `~/.config/crawl4ai/env` (mode 600; without one the server is unreachable), read by pi-web-access via `crawl4aiApiToken`; ~300 MB idle; also `/screenshot` (web-research skill) | `systemctl --user disable --now crawl4ai.socket`, drop `crawl4aiBaseUrl` |
+| SearXNG (127.0.0.1:18731, started on first use: `hosts/web/`) | first web-search backend (Exa fallback) | `systemctl --user disable --now searxng.socket`, drop `searxngBaseUrl` |
+| Crawl4AI 0.9.5 (127.0.0.1:11235, started on first use: `hosts/web/`, image pinned by digest) | headless Chromium fallback for `fetch_content` when the plain fetch fails (JS-only pages: Reddit, YouTube results); token in `~/.config/crawl4ai/env` (mode 600; without one the server is unreachable), read by pi-web-access via `crawl4aiApiToken`; ~300 MB idle; also `/screenshot` (web-research skill) | `systemctl --user disable --now crawl4ai.socket`, drop `crawl4aiBaseUrl` |
 
 ### pi config (`~/.pi/agent`)
 | Tweak | What / why | Off |

@@ -2,7 +2,7 @@
 # Podman quadlet, started on first use: install.sh links it into ~/.config/containers/systemd/ and enables
 # searxng.socket (systemd holds the port from login; the first connection starts the container, 10 idle minutes stop
 # it). Rootless, everything under $HOME.
-# Settings: ~/.config/searxng/settings.yml, made by install.sh from services/searxng/settings.yml (own secret_key).
+# Settings: ~/.config/searxng/settings.yml, made by install.sh from hosts/web/searxng/settings.yml (own secret_key).
 [Unit]
 # started by the socket's proxy (searxng-proxy.service) and stopped with it: never at login
 StopWhenUnneeded=true

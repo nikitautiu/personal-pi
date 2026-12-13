@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rootless podman services for pi's web tools, started on first use (podman >= 5; SteamOS ships podman):
-#   ./services/install-services.sh searxng crawl4ai
+#   ./hosts/web/install.sh searxng crawl4ai
 # Per NAME: NAME.container (quadlet) -> ~/.config/containers/systemd/; NAME.socket + NAME-proxy.service ->
 # ~/.config/systemd/user/ (links into this repo). Only NAME.socket is enabled: systemd holds the port from login,
 # the first connection starts the container, 10 idle minutes stop it. Nothing runs at login.
