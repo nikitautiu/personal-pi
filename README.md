@@ -31,7 +31,7 @@ Host roles have their own installers, run by hand where a machine serves somethi
 
 | Role | Installer | What |
 |---|---|---|
-| llm-host | `hosts/llm/install.sh [--config F] [--listen "ADDR ..."]` | Tabby tiers + fair scheduler on port 8183 of the listen addresses (default 127.0.0.1), systemd unit; never started by the installer (`hosts/llm/README-server.md`) |
+| llm-host | `hosts/llm/install.sh [--config F] [--listen "ADDR ..."]` | Tabby tiers + fair scheduler on port 8183 of 127.0.0.1 and the listen addresses, systemd unit; never started by the installer (`hosts/llm/README-server.md`) |
 | web-host | `hosts/web/install.sh [--config F] [--listen "ADDR ..."] [--searxng-idle T] [--crawl4ai-idle T] searxng crawl4ai` | only the services named; each started by the first request, stopped after its idle time (10m default, or `never`) |
 
 `LLM_LISTEN`, `WEB_LISTEN`, `SEARXNG_IDLE`, `CRAWL4AI_IDLE` can come from the same config file; 0.0.0.0 is refused

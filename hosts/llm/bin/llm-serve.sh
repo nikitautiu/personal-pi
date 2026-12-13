@@ -11,8 +11,8 @@
 #   client's values (sampling-unsloth.yml); LLM_SAMPLING=client uses what the client sends, with Tabby's
 #   safe_defaults filling in anything it omits. Under systemd:
 #   systemctl --user set-environment LLM_SAMPLING=client   (then restart; unset-environment to go back)
-# Endpoint: OpenAI /v1/chat/completions on port 8183 of every address in LLM_LISTEN (default 127.0.0.1; set by
-#   hosts/llm/install.sh --listen as a drop-in of the unit; never 0.0.0.0), with the api_key from
+# Endpoint: OpenAI /v1/chat/completions on port 8183 of 127.0.0.1 and of every address in LLM_LISTEN (LAN, Tailscale;
+#   set by hosts/llm/install.sh --listen as a drop-in of the unit; never 0.0.0.0), with the api_key from
 #   ~/.config/llm-serve/api_tokens.yml. The scheduler (helpers/sched_proxy.py) owns 8183, Tabby sits on 127.0.0.1:8184.
 #   LLM_SCHED=0: no scheduler, Tabby published on the LLM_LISTEN addresses directly.
 # Disk cache tier: /mnt/data/models/kvcache -> /app/kvcache (disk_cache_dir in the tier configs). LLM_EXTRA_MOUNT=host:container adds one more volume.
@@ -34,7 +34,7 @@ esac
 # runtime config = tier config + the sampling preset choice (kept in the per-user tmpfs)
 RUNCFG=${XDG_RUNTIME_DIR:-/tmp}/llm-serve-tabby.yml
 STATE=${XDG_RUNTIME_DIR:-/tmp}/llm-serve.state   # what is running (spec, context), for the bench scripts
-LISTEN=${LLM_LISTEN:-127.0.0.1}
+LISTEN=127.0.0.1; for a in ${LLM_LISTEN:-}; do [ "$a" = 127.0.0.1 ] || LISTEN="$LISTEN $a"; done   # loopback always
 for a in $LISTEN; do case $a in 0.0.0.0|::|'*') echo "LLM_LISTEN: refusing to listen on $a (list addresses)" >&2; exit 2 ;; esac; done
 # the GPU check below reads the desktop's memory use, so refuse first if a server is already on the GPU
 for c in llmbench llm-serve; do

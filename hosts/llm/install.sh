@@ -7,7 +7,7 @@
 #   helpers/*        -> ~/models/llm-helpers/     fair scheduler, kernel warm-up, requirements.lock (+ its .venv)
 #
 #   hosts/llm/install.sh [--config FILE] [--listen "ADDR ..."]
-#     --listen / LLM_LISTEN: the addresses the server listens on, port 8183 (default 127.0.0.1; e.g. the LAN and
+#     --listen / LLM_LISTEN: addresses the server listens on besides 127.0.0.1, port 8183 (e.g. the LAN and
 #     Tailscale addresses; never 0.0.0.0). Written to ~/.config/systemd/user/llm-serve@.service.d/listen.conf;
 #     applies from the next start.
 # A regular file at a target is replaced only when it is identical; a different one is moved to
@@ -66,5 +66,5 @@ if [ ! -x "$HELPERS/.venv/bin/python" ]; then
   echo "llm-host: creating $HELPERS/.venv from requirements.lock"
   python3 -m venv "$HELPERS/.venv" && "$HELPERS/.venv/bin/pip" install -q -r "$H/helpers/requirements.lock"
 fi
-echo "llm-host: $n link(s) made; listens on ${LISTEN:-127.0.0.1} port 8183 from the next start"
+echo "llm-host: $n link(s) made; listens on 127.0.0.1${LISTEN:+ $LISTEN} port 8183 from the next start"
 echo "  start: systemctl --user start llm-serve@swiftheretic-128k   (specs: ~/bin/llm-serve-plan.py --table)"

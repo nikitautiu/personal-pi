@@ -3,8 +3,8 @@
 > **How it runs today (2026-12-13):** `hosts/llm/install.sh [--config machines/desktop.env] [--listen "ADDR ..."]`
 > links `bin/`, `llm-serve/`, `systemd/` and `helpers/` (scheduler, kernel warm-up) into place (`~/bin`,
 > `~/.config/llm-serve`, `~/.config/systemd/user`, `~/models/llm-helpers`). `systemctl --user start
-> llm-serve@<spec>` starts Tabby (127.0.0.1:8184) and the fair scheduler in the foreground on port 8183 of each
-> `LLM_LISTEN` address (default 127.0.0.1; the desktop config adds its LAN and Tailscale addresses; never 0.0.0.0).
+> llm-serve@<spec>` starts Tabby (127.0.0.1:8184) and the fair scheduler in the foreground on port 8183
+> of 127.0.0.1 and each `LLM_LISTEN` address (the desktop config adds its LAN and Tailscale addresses; never 0.0.0.0).
 > One endpoint, OpenAI `/v1/chat/completions`, key from `~/.config/llm-serve/api_tokens.yml`. pi reaches it as the
 > `tabby` provider (pi-config `README.md`, "Models"). The Claude Code bridge and wrappers were removed on 2026-12-13;
 > the sections below are the benchmark and setup history, written when they still existed.

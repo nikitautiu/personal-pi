@@ -161,7 +161,7 @@ key() { "$HERE/tools/keyfile" "${1/#\~/$HOME}" ${2:-} 2>/dev/null; }
 if [ -n "$TABBY_URL" ]; then
   if printf "Authorization: Bearer %s\n" "$(key "$TABBY_KEY_FILE" api_key)" | curl -fsS -m 5 -H @- "$TABBY_URL/models" >/dev/null 2>&1
   then echo "OK: Tabby reachable at $TABBY_URL, key accepted"
-  else echo "note: Tabby not reachable at $TABBY_URL with that key (server stopped? it starts with the llm-host role)"; fi
+  else echo "note: Tabby not reachable at $TABBY_URL with that key (server stopped? start it on its machine: systemctl --user start llm-serve@<spec>)"; fi
 fi
 if [ -s "${OPENROUTER_KEY_FILE/#\~/$HOME}" ]; then
   if printf "Authorization: Bearer %s\n" "$(key "$OPENROUTER_KEY_FILE")" | curl -fsS -m 10 -H @- https://openrouter.ai/api/v1/key >/dev/null 2>&1
