@@ -1,7 +1,8 @@
 # Post-mortem prompt (reusable; run by hand, never on a schedule)
 
-Two ways to start one, both in a Claude Code session opened in `~/Documents/local_llm`:
-- type `/pi-postmortem <YYYY-MM-DD> [focus]` (a skill that runs the block below), or
+Two ways to start one, in any agent session that can read this repo and `~/.pi/agent/sessions` (best on a large
+remote model, e.g. pi on `remote-400k`):
+- in pi, `/skill:pi-postmortem <YYYY-MM-DD> [focus]` (`skills/pi-postmortem`, which runs the block below), or
 - paste the block with the period filled in.
 It reads what the harness did over a period, finds what went wrong or was wasted, and proposes changes. It proposes;
 nothing is edited until you say go. After a go, `docs/improvement-loop.md` says how changes are made.

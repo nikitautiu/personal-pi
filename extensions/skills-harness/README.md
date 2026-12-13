@@ -1,0 +1,11 @@
+# skills-harness
+
+Part of pi-config's harness (overview and conventions: the repo's `README.md`, "Extensions").
+
+**Acts:** observer
+
+(listed last: it captures the final request for side calls) skill-load counter (`load`: model read/bash of a SKILL.md, user `/skill:`; `load-unlisted`: the model read a skill not in this session's prompt list - hidden with `disable-model-invocation` or not given to the agent; never blocked) and the payload capture for side calls (`_lib/side-call.ts`: `systemPrompt: replace` = card prompt + input; `append` = the session's last final request + one question (warm prefix); thinking off, `maxTokens` cap, JSON answer constrained by a schema, each logged as `side-call:call` with tokens and cached tokens. **Where a call runs** (2026-11-13): a card with `model: local` runs on the session's own model, so in an OpenRouter session the hooks' calls go to the session's OpenRouter model (ZDR routing forced, thinking off (`reasoning: none`: the checks then keep a prompt cache of their own, so only the first check of a session is billed in full; `minimal` still thought for 150-1000 tokens and failed past ~115K of context; GLM refuses `none` and gets `minimal`), schema as `response_format`; logged with `where: remote`, the model and the billed cost; `sessionstats` "Side calls" has a remote (cost) column; live: submit-check 0.7 s, grounding-check 1.0-1.3 s, about $0.0001 a call on a 10K context now that `routing.order` in `config/agents/models.json` pins the upstream providers (DeepSeek on DeepInfra, GLM on Novita, fallbacks allowed), so main requests and side calls share one prompt cache; unpinned, OpenRouter moved between providers and some calls were billed uncached, up to $0.003); a card that names a remote preset runs there, and in a local session asks first, once per session (no UI or no = the call fails, logged). Before this every hook call in a remote session failed with "session not on a local provider" and the submit hooks logged `mode: error`. recap-harness stays local only). The router that lived here is hooks-harness's `submit-check` call since 2026-11-10
+
+**Off:** `SKILLS_DISABLE` (old: `SKILL_JUDGE_DISABLE`)
+
+**Tests:** `test/unit/skills-harness.test.mjs` (unit), and the case of the same name in `test/integration/exttest.py`.
