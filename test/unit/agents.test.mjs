@@ -172,3 +172,19 @@ test("remote providers are in sync with the presets (run tools/gen-remote-provid
   }
   assert.equal(t.providers["remote-256k"].models[0].contextWindow, 262144);
 });
+
+test("an OpenRouter start key is a permission like any other: a synced allow/deny survives regeneration", () => {
+  const out = JSON.parse(py(["-c", `
+import importlib.util, json, sys
+sys.path.insert(0, "tools")
+spec = importlib.util.spec_from_file_location("ga", "tools/gen-agents.py"); ga = importlib.util.module_from_spec(spec); spec.loader.exec_module(ga)
+import agents
+defs = agents.spawnable(agents.load_all())
+s = json.load(open("config/settings.json")); r = s["guard"]["rules"]["interactive_shell"]
+r["spawn:scout.deepseek"] = "allow"; r["spawn:worker.glm"] = "deny"; r["spawn:scout"] = "deny"
+print(json.dumps(json.loads(ga.settings_guard(defs, json.dumps(s)))["guard"]["rules"]["interactive_shell"]))`]));
+  assert.equal(out["spawn:scout.deepseek"], "allow");
+  assert.equal(out["spawn:worker.glm"], "deny");
+  assert.equal(out["spawn:scout.glm"], "ask", "default");
+  assert.equal(out["spawn:scout"], "allow", "plain types follow their card");
+});

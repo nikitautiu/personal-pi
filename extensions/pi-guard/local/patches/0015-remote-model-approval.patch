@@ -8,9 +8,9 @@ children skip it. A session already on a remote model starts spawn:<type>.<prese
  	ToolRules,
  } from "./types.ts";
  
-+// LOCAL PATCH 0015: a model behind OpenRouter (our remote-* providers, or any baseUrl on openrouter.ai)
++// LOCAL PATCH 0015: a model behind OpenRouter, decided by its endpoint (docs/spec.md), never by a provider name
 +const isRemoteModel = (m: any): boolean =>
-+	String(m?.provider ?? "").startsWith("remote-") || String(m?.baseUrl ?? "").includes("openrouter.ai");
++	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
 +
  const block = (reason: string): { block: true; reason: string } => ({
  	block: true,

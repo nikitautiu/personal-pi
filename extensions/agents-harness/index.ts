@@ -12,7 +12,7 @@
 // - per-location limits (models.json "limits") counted from the pid files tools/pi-agent writes
 // - strong fork nudge before the first fork per session (fork.nudge; fork.nudge_remote for a remote model)
 // - nudge (soft block, repeat to pass) before the first spawn of a `nudge: true` type per session
-// pi-guard then asks for `spawn:<name>` rules that say ask (patch 0010; remote types are always ask).
+// pi-guard then asks for `spawn:<name>` rules that say ask (patch 0010; OpenRouter start keys default to ask).
 // In a spawned child (PI_SPAWNED=1, set by tools/pi-agent --spawned):
 // - no spawning at all (monitors and command dispatch still work, so wait-and-watch does)
 // - in a fork (PI_FORKED=1): tools outside the card's tools/disallowedTools are blocked (a fork keeps the

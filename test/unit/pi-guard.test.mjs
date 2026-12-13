@@ -130,11 +130,15 @@ test("remote model: asked before the run (input), saved per project; stopped wit
   } finally { delete process.env.PI_GUARD_NO_ASK; }
 });
 
-test("remote session: spawn:<type>.<preset> needs no approval; from a local session it still asks", async () => {
+test("OpenRouter session: spawn:<type>.<preset> needs no approval; from any other session it still asks", async () => {
   const S = fakeHome();
-  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017" };
+  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
   const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
   const call = (model) => h.toolCall("interactive_shell", { spawn: { agent: "scout.glm", prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
   assert.equal((await call(REMOTE)).block, undefined);
   assert.match((await call({ provider: "tabby", id: "q" })).reason ?? "", /No interactive session/);
+  assert.match((await call({ provider: "tabby", id: "q", baseUrl: "http://10.0.0.5:8183/v1" })).reason ?? "", /No interactive session/,
+    "a Tabby on another machine is not OpenRouter");
+  assert.match((await call({ ...REMOTE, baseUrl: "http://10.0.0.5:8183/v1" })).reason ?? "", /No interactive session/,
+    "decided by the endpoint, not the provider name");
 });

@@ -44,7 +44,7 @@ def shell_config(defs, cur):
 def spawn_rules(defs):
     rules = {"spawn:default": defs[DEFAULT]["spawn"]}
     rules.update({f"spawn:{n}": defs[n]["spawn"] for n in sorted(defs)})
-    rules.update({f"spawn:{k}": "ask" for k in sorted(agents.variants(defs))})      # remote: always asked
+    rules.update({f"spawn:{k}": "ask" for k in sorted(agents.variants(defs))})      # OpenRouter: ask by default
     return rules
 
 
@@ -65,7 +65,12 @@ def settings_guard(defs, text):
     s = json.loads(text)
     rules = s.setdefault("guard", {}).setdefault("rules", {}).setdefault("interactive_shell", {})
     keep = {k: v for k, v in rules.items() if not k.startswith("spawn:")}
-    s["guard"]["rules"]["interactive_shell"] = {**keep, **spawn_rules(defs)}
+    new = spawn_rules(defs)
+    # an OpenRouter start key is a permission like any other: a decision saved through pi-guard and synced back
+    # (allow / deny instead of the default ask) survives regeneration; plain types follow their card's `spawn`
+    for k in agents.variants(defs):
+        if rules.get(f"spawn:{k}") in ("allow", "deny"): new[f"spawn:{k}"] = rules[f"spawn:{k}"]
+    s["guard"]["rules"]["interactive_shell"] = {**keep, **new}
     return json.dumps(s, indent=2) + "\n"
 
 
