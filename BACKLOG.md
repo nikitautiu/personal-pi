@@ -348,6 +348,9 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **`install.sh --check` + installer test** (2026-12-13): drift report without changes; hermetic test per profile
+  (temp HOME, SteamOS base tools only); secret scan in pre-commit, also for the OpenRouter key and Crawl4AI token.
+  Later: GitHub Actions (tests, installer test, secret scan on push).
 - **Pinned versions everywhere** (2026-12-13): pi 1.9.1 (`config/pi-version`, `tools/pi-pin.sh`; desktop moved from
   1.5.0 after unit tests + a real local and remote session), all npm packages pinned (desktop/Deck had drifted:
   pi-usage-extension 0.10.1 vs 0.10.2), invariant test for pins and machine profiles; Radius intro off.

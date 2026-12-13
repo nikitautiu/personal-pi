@@ -37,6 +37,11 @@ Secrets (one place each, never in the repo, mode 600):
 | SearXNG secret | web host `~/.config/searxng/settings.yml` (made by `hosts/web/install.sh`) |
 | Crawl4AI token | web host `~/.config/crawl4ai/env` (made by `hosts/web/install.sh`); clients: a copy |
 
+Drift: `./install.sh --check` compares what the profile would install with this machine (pi config files, pi
+version, package pins, npm patches, the rules link) and changes nothing; exit 1 = drift. `test/unit/install.test.mjs`
+runs every profile hermetically (temp HOME, only tools SteamOS ships). The pre-commit hook runs the unit tests and
+`tools/secret-scan.sh` (key-like strings and the actual Tabby key, OpenRouter key and Crawl4AI token values).
+
 Versions are pinned (a test checks it): pi in `config/pi-version` (`install.sh` switches to it with
 `tools/pi-pin.sh`, the older release stays for rollback), every npm package as `npm:name@x.y.z` in
 `config/settings.json` (a missing one or one at another version is installed at its pin), container images by

@@ -2,6 +2,8 @@
 # Install this repo as the local pi setup. Clone it anywhere, run ./install.sh; after `git pull`, run it again.
 #
 #   ./install.sh [machine] [--yes]          machine = machines/<machine>.env; default: the profile whose
+#   ./install.sh [machine] --check          report drift (installed pi config vs what this would write, pi
+#                                           version, package pins, npm patches) without changing anything
 #                                           MACHINE_HOSTNAME is `uname -n` (machines/README.md)
 #   overrides (one release, then profiles only): [--host H] [--port P] [--desktop|--remote|--remote-only]
 #                                                [--services searxng,crawl4ai]
@@ -35,7 +37,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 SERVER_KEYS=$HOME/.config/llm-serve/api_tokens.yml
-HOST=""; PORT=8183; YES=0; MODE=auto; SERVICES=""; PROFILE=""
+HOST=""; PORT=8183; YES=0; MODE=auto; SERVICES=""; PROFILE=""; CHECK=0
 while [ $# -gt 0 ]; do
   case $1 in
     --host) HOST=$2; shift 2 ;;
@@ -45,7 +47,8 @@ while [ $# -gt 0 ]; do
     --remote-only) MODE=remote-only; shift ;;
     --services) SERVICES=$2; shift 2 ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,35p' "$0"; exit 0 ;;
+    --check) CHECK=1; YES=1; shift ;;
+    -h|--help) sed -n '2,37p' "$0"; exit 0 ;;
     -*) echo "unknown option: $1" >&2; exit 2 ;;
     *) PROFILE=$1; shift ;;
   esac
@@ -87,6 +90,7 @@ if [ "$MODE" = remote-only ]; then echo "mode: remote-only (OpenRouter), repo: $
 
 # 1. pi
 export PATH=$HOME/.local/bin:$PATH
+if [ "$CHECK" = 1 ] && ! command -v pi >/dev/null 2>&1; then echo "DRIFT: pi is not installed"; exit 1; fi
 if ! command -v pi >/dev/null 2>&1; then
   if confirm "pi is not installed. Install it now (curl -fsSL https://pi.dev/install.sh | sh)?"; then
     curl -fsSL https://pi.dev/install.sh | sh
@@ -96,8 +100,10 @@ if ! command -v pi >/dev/null 2>&1; then
     echo "pi is required; aborting" >&2; exit 1
   fi
 fi
+DRIFT=0
 PIN=$(tr -d ' \n' < "$HERE/config/pi-version")
-if [ "$(pi --version)" != "$PIN" ]; then
+if [ "$(pi --version)" != "$PIN" ] && [ "$CHECK" = 1 ]; then echo "DRIFT: pi $(pi --version) != pinned $PIN"; DRIFT=1
+elif [ "$(pi --version)" != "$PIN" ]; then
   if confirm "pi $(pi --version) is installed; this repo is tested on $PIN. Switch to $PIN (tools/pi-pin.sh)?"; then
     "$HERE/tools/pi-pin.sh" "$PIN" || echo "warning: could not switch to pi $PIN" >&2
   else echo "warning: pi $(pi --version) != tested $PIN (config/pi-version)" >&2; fi
@@ -112,6 +118,9 @@ elif [ "$MODE" = desktop ]; then
   KEY=$(sed -n 's/^api_key: *//p' "$SERVER_KEYS")
 else
   KEYDIR=$HOME/.config/pi-local-llm; KEYFILE=$KEYDIR/api_key
+  if [ "$CHECK" = 1 ]; then KEY=""; KEY_CMD="!cat $KEYFILE"; [ -s "$KEYFILE" ] || { echo "DRIFT: no stored key $KEYFILE"; DRIFT=1; }; fi
+fi
+if [ "$MODE" = remote ] && [ "$CHECK" = 0 ]; then
   mkdir -p "$KEYDIR"; chmod 700 "$KEYDIR"
   if [ -n "${LLM_API_KEY:-}" ]; then KEY=$LLM_API_KEY
   elif [ -s "$KEYFILE" ] && ! { [ "$YES" = 0 ] && confirm "API key already stored in $KEYFILE. Replace it?"; }; then KEY=$(cat "$KEYFILE")
@@ -121,17 +130,23 @@ else
   KEY_CMD="!cat $KEYFILE"
 fi
 
-# 3. backup
+# 3. backup (check mode: no backup; files are written to a temp dir OUT and compared with $AGENT)
+if [ "$CHECK" = 1 ]; then BK=$AGENT
+  if [ -n "${PI_INSTALL_OUT:-}" ]; then OUT=$PI_INSTALL_OUT; mkdir -p "$OUT"   # tests: keep what would be written
+  else OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT; fi
+else
+OUT=$AGENT
 mkdir -p "$AGENT"
 BK=$AGENT/backup-$STAMP; mkdir -p "$BK"
 for f in settings.json models.json AGENTS.md web-search.json pi-prefix-cache-compaction.json interactive-shell.json keybindings.json; do
   [ -e "$AGENT/$f" ] || [ -L "$AGENT/$f" ] && cp -P "$AGENT/$f" "$BK/" || true
 done
 echo "backup: $BK"
+fi
 
 # 4. settings.json + models.json
 REPO_REF=$HERE; case $HERE in "$HOME"/*) REPO_REF="~/${HERE#"$HOME"/}" ;; esac
-python3 -I - "$HERE" "$AGENT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" "$MODE" "$DEFAULT_PRESET" <<'PY'
+python3 -I - "$HERE" "$OUT" "$BK" "$REPO_REF" "$BASE_URL" "$KEY_CMD" "$MODE" "$DEFAULT_PRESET" <<'PY'
 import json, os, sys
 here, agent, bk, repo_ref, base_url, key_cmd, mode, preset = sys.argv[1:9]
 s = json.load(open(f"{here}/config/settings.json"))
@@ -163,19 +178,19 @@ print(f"settings: package {repo_ref} first; kept {len(projects or {})} project a
 PY
 
 # 5. rules link, other config, harness tag, hooks
-ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
-cp "$HERE/config/pi-prefix-cache-compaction.json" "$AGENT/"
-cp "$HERE/config/keybindings.json" "$AGENT/"   # ctrl+backspace deletes a word, as in Claude Code
+[ "$CHECK" = 1 ] || ln -sfn "$HERE/config/AGENTS.md" "$AGENT/AGENTS.md"
+cp "$HERE/config/pi-prefix-cache-compaction.json" "$OUT/"
+cp "$HERE/config/keybindings.json" "$OUT/"   # ctrl+backspace deletes a word, as in Claude Code
 # host roles of this machine (profile ROLES), before web-search.json below
-case " $ROLES " in *" llm-host "*)
+[ "$CHECK" = 1 ] || case " $ROLES " in *" llm-host "*)
   if [ -x "$HERE/hosts/llm/install.sh" ]; then "$HERE/hosts/llm/install.sh" || echo "warning: llm host not installed" >&2; fi ;;
 esac
-if [ -n "$SERVICES" ]; then
+if [ -n "$SERVICES" ] && [ "$CHECK" = 0 ]; then
   WEB_LISTEN="$WEB_LISTEN" "$HERE/hosts/web/install.sh" ${SERVICES//,/ } || echo "warning: web services not installed" >&2
 fi
 # web-search.json: with a profile, SearXNG/Crawl4AI at WEB_HOST (none when empty); without one, only services
 # installed on this machine. fetchContent.curl needs curl-impersonate
-python3 -I - "$HERE/config/web-search.json" "$AGENT/web-search.json" "$PROFILE_FILE" "$WEB_HOST" "$WEB_ALLOW" <<'PY'
+python3 -I - "$HERE/config/web-search.json" "$OUT/web-search.json" "$PROFILE_FILE" "$WEB_HOST" "$WEB_ALLOW" <<'PY'
 import json, os, shutil, sys, urllib.parse
 d = json.load(open(sys.argv[1]))
 profile, web_host, allow = sys.argv[3], sys.argv[4], sys.argv[5].split()
@@ -204,11 +219,33 @@ PY
 if [ "$MODE" = desktop ]; then
   # agent types (config/agents/): launcher + old pi-child alias, generated spawn config
   if [ -x "$HOME/bin/pi-local" ]; then
-    ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-agent"
-    ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-child"
-    cp "$HERE/config/interactive-shell.json" "$AGENT/interactive-shell.json"
+    if [ "$CHECK" = 0 ]; then ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-agent"; ln -sfn "$HERE/tools/pi-agent" "$HOME/bin/pi-child"; fi
+    cp "$HERE/config/interactive-shell.json" "$OUT/interactive-shell.json"
   fi
 fi
+if [ "$CHECK" = 1 ]; then
+  python3 -I - "$OUT" "$AGENT" <<'PY' || DRIFT=1
+import json, os, sys
+out, agent = sys.argv[1:3]
+PI_STATE = {"lastChangelogVersion", "extensionChangelogVersions"}   # pi's own per-machine state
+bad = 0
+for f in sorted(os.listdir(out)):
+    want, have = json.load(open(f"{out}/{f}")), None
+    try: have = json.load(open(f"{agent}/{f}"))
+    except (OSError, ValueError): pass
+    if isinstance(want, dict) and isinstance(have, dict):
+        for k in PI_STATE: want.pop(k, None); have.pop(k, None)
+    if have is None:
+        bad = 1; print(f"DRIFT: {f} (missing)")
+    elif want != have:
+        bad = 1; keys = sorted(k for k in set(want) | set(have) if want.get(k) != have.get(k)) if isinstance(want, dict) and isinstance(have, dict) else []
+        print(f"DRIFT: {f}" + (f" (keys: {', '.join(keys[:8])})" if keys else ""))
+sys.exit(bad)
+PY
+  [ "$(readlink "$AGENT/AGENTS.md")" = "$HERE/config/AGENTS.md" ] || { echo "DRIFT: $AGENT/AGENTS.md is not the link to config/AGENTS.md"; DRIFT=1; }
+  CHECK_PACKAGES=1
+fi
+if [ "$CHECK" = 0 ]; then
 # remote models (OpenRouter, any machine): ~/bin/pi-remote; the key file is yours to create (see README)
 if [ -d "$HOME/bin" ]; then ln -sfn "$HERE/tools/pi-remote" "$HOME/bin/pi-remote"
 else echo "note: no ~/bin, start remote sessions with $HERE/tools/pi-remote"; fi
@@ -223,12 +260,13 @@ done
 if [ -d "$AGENT/extensions/pi-plan" ] && [ ! -L "$AGENT/extensions/pi-plan" ]; then
   mv "$AGENT/extensions/pi-plan" "$BK/extensions-pi-plan"; echo "moved the old pi-plan copy to $BK"
 fi
+fi   # CHECK = 0
 
 # packages: every entry is pinned (npm:name@version); a missing one, or one at another version, is installed at its pin
-MISSING=$(python3 -I - "$AGENT" <<'PY'
+MISSING=$(python3 -I - "$AGENT" "$OUT" <<'PY'
 import json, os, re, sys
-agent = sys.argv[1]
-for p in json.load(open(f"{agent}/settings.json")).get("packages", []):
+agent, out = sys.argv[1:3]
+for p in json.load(open(f"{out}/settings.json")).get("packages", []):
     if isinstance(p, str) and p.startswith("npm:"):
         name = re.sub(r"(?<=.)@[^/@]*$", "", p[4:])
         pin = p[4 + len(name) + 1:] if p[4 + len(name):].startswith("@") else ""
@@ -236,6 +274,14 @@ for p in json.load(open(f"{agent}/settings.json")).get("packages", []):
         if not os.path.exists(f) or (pin and json.load(open(f)).get("version") != pin): print(p)
 PY
 )
+if [ "$CHECK" = 1 ]; then
+  for src in $MISSING; do echo "DRIFT: package $src missing or not at its pin"; DRIFT=1; done
+  for d in "$HERE"/npm-patches/*/; do
+    r=$(PI_NPM_DIR="$AGENT/npm/node_modules" "$d/apply.sh" 2>&1 | tail -1 || true); case $r in OK:*) ;; *) echo "DRIFT: $(basename "$d"): $r"; DRIFT=1 ;; esac
+  done
+  [ "$DRIFT" = 0 ] && echo "check: no drift ($(basename "${PROFILE_FILE:-none}" .env), pi $(pi --version))"
+  exit "$DRIFT"
+fi
 if [ -n "$MISSING" ]; then
   echo "installing packages (missing or not at their pinned version): $(echo $MISSING)"
   # pinned (npm:x@1.2.3) one by one with pi install (pi update skips pinned versions: a fresh machine got them only
