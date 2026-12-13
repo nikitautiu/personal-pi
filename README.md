@@ -86,7 +86,7 @@ after `/model`). Presets, limits and the routing block: `config/agents/models.js
 | `prompts/<name>.md` | pi prompt templates: `/name [args]` expands the file into your message (`/uncensored`: no refusals, moralizing or disclaimers for the rest of the session) |
 | `npm-patches/<pkg>/` | patches for npm packages pi installs itself (pristine tarball, patches, `apply.sh`) |
 | `config/` | `settings.json` template, `models.json.template`, `AGENTS.md` (the rules), `hooks.json` (the mode of each hook, per model), web-search / compaction json |
-| `hosts/llm/` | the desktop's LLM server, snapshot (not installed yet): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
+| `hosts/llm/` | the desktop's LLM server, linked into place by `hosts/llm/install.sh` (role llm-host): llm-serve tiers, `~/bin` wrappers, systemd units, scheduler; `README-server.md` (the server: benchmarks, tiers, rationale) and `llm-serve-tiers.md` |
 | `hosts/web/` | SearXNG + Crawl4AI: podman quadlets started on first use (`hosts/web/install.sh`, or `install.sh --services`) |
 | `docs/` | `improvement-loop.md`, `postmortem-prompt.md`; `history/` = old plans, research, brainstorms and harness handoffs (not kept current; the newest `harness-handoff-*.md` feeds the post-mortem); `research/` = research reports |
 | `test/unit/` | unit tests (mock pi, no model, ~3 s): `npm test`; run by the pre-commit hook |

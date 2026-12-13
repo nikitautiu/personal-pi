@@ -348,6 +348,8 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+- **LLM server files linked from the repo** (2026-12-13): `hosts/llm/install.sh` links bin, llm-serve yml, the unit
+  and the bridge into place; `sync.sh` no longer copies them back (it had missed the 2026-11-10 sampling change).
 - **Machine profiles** (2026-12-13): `machines/<name>.env` (roles, LLM_URL, WEB_HOST, ...; no secrets),
   `./install.sh` picks one by hostname and installs its roles; old flags override for now.
 - **Repo split by role** (2026-12-13, user: "separate concerns, reproducible setup"): `desktop/` -> `hosts/llm/`,

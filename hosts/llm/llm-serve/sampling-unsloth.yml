@@ -1,6 +1,6 @@
 # Unsloth's recommended sampling for Qwen3.8 in thinking mode (unsloth.ai/docs/models/qwen3.8).
-# force: true = ignore whatever the client (e.g. Claude Code) sends for that parameter.
-temperature:        {override: 1.0,  force: true}
+# force: true = ignore whatever the client (e.g. Claude Code) sends for that parameter; force: false = used only when the client sends none.
+temperature:        {override: 1.0,  force: false}  # 2026-11-10: default 1.0, but a client value wins: the harness side calls (judges) send 0. The rest stays forced.
 top_p:              {override: 0.95, force: true}
 top_k:              {override: 20,   force: true}
 min_p:              {override: 0.0,  force: true}
