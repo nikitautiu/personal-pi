@@ -54,8 +54,8 @@ test("--cache: expected reuse from the previous request; causes; small and reply
     log("compaction-manager", "stub"), reply(7000, 1024, 100, "toolUse", { calls: true }), tool(),   // stub batch
     log("prefix-audit", "cache-break", { expected: false }), reply(8000, 0, 100, "toolUse", { calls: true }), tool(),
     reply(9000, 0, 100, "stop", { gap: 20 * 60_000 }),                      // 20 min later: idle gap
-    user(), reply(9000, 0, 100, "stop", { provider: "remote-256k" }),       // switched provider: model change
-    user(), reply(9500, 0, 100, "stop", { provider: "remote-256k" }),          // remote, no break: provider side
+    user(), reply(9000, 0, 100, "stop", { provider: "remote-400k" }),       // switched provider: model change
+    user(), reply(9500, 0, 100, "stop", { provider: "remote-400k" }),          // remote, no break: provider side
   ]);
   const out = run(dir, "--cache");
   assert.match(out, /session starts: 1, 5,000 tokens/);

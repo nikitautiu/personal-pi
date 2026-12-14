@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { load } from "../harness.mjs";
 
-const OR = { provider: "remote-256k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 262144, baseUrl: "https://openrouter.ai/api/v1" };
+const OR = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
 const P = (extra = {}) => ({ model: "x", messages: [{ role: "system", content: "s" }, { role: "user", content: "hi" }], ...extra });
 
 test("openrouter-bound requests always carry ZDR routing, overriding a weaker block", async () => {

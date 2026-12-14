@@ -11,7 +11,7 @@ const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false })
 const SC = await jiti.import(path.join(ROOT, "extensions/_lib/side-call.ts"));
 
 const DEEPSEEK = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
-const GLM = { provider: "remote-256k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
 const registry = (key = "sk-test") => ({
   find: (p, id) => [DEEPSEEK, GLM].find((m) => m.id === id && (m.provider === p || true)),
   getApiKeyAndHeaders: async () => (key ? { ok: true, apiKey: key } : { ok: false, error: "no key" }),

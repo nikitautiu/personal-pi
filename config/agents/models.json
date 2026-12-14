@@ -1,5 +1,5 @@
 {
-  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). A start can name a remote preset instead (delegate's `model` option, start key `<type>.<preset>`): same card, that model, always with the user's approval; a card with `remote: false` is left out. location local = the Tabby model (provider `tabby`, at the server's window). The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-256k, remote-400k or remote-1m = the full window; /model switches), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). A start can name a remote preset instead (delegate's `model` option, start key `<type>.<preset>`): same card, that model, always with the user's approval; a card with `remote: false` is left out. location local = the Tabby model (provider `tabby`, at the server's window). The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-400k, or remote-1m = the full window; /model switches), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
   "limits": {
     "local": 3,
     "remote": 3
@@ -56,7 +56,7 @@
     },
     "glm": {
       "location": "remote",
-      "provider": "remote-256k",
+      "provider": "remote-400k",
       "model": "z-ai/glm-5.3",
       "label": "GLM-5.3",
       "contextWindow": 1048576,

@@ -222,16 +222,16 @@ test("every compaction path gets the summary format (threshold, manual focus kep
   assert.deepEqual(h.logsOf("compaction-harness", "summary-format").map((l) => l.focus), [false, true]);
 });
 
-const REMOTE = (W) => ({ provider: W > 262144 ? "remote-1m" : "remote-256k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
+const REMOTE = (W) => ({ provider: W > 409600 ? "remote-1m" : "remote-400k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
 
-test("remote: same stubs as local at the same points; remote-256k = local-256k, remote-1m = W - 32K", async () => {
+test("remote: same stubs as local at the same points; remote-400k = a local 400K model, remote-1m = W - 32K", async () => {
   const h = await load(["compaction-harness"], { env: ENV });
   const local = await load(["compaction-harness"], { env: ENV });
-  const lctx = local.ctx({ model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 262144 } });
-  const rctx = h.ctx({ model: REMOTE(262144) });
-  h.usage = local.usage = 16100;                      // just above 0.7 * S, S = 0.1 * (256K - 32K) ~ 22.9K
+  const lctx = local.ctx({ model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 409600 } });
+  const rctx = h.ctx({ model: REMOTE(409600) });
+  h.usage = local.usage = 27000;                      // just above 0.7 * S, S = 0.1 * (400K - 32K) ~ 36.9K
   const r = await h.payload(payload(), rctx), l = await local.payload(payload(), lctx);
-  assert.deepEqual(r, l, "same transform as the local 256K tier");
+  assert.deepEqual(r, l, "same transform as a local model at the same window");
   assert.ok(r.messages.some((m) => m.role === "tool" && m.content.startsWith(TAG)));
   const big = await load(["compaction-harness"], { env: ENV });
   big.usage = 16100;                                  // far below 0.7 * 0.1 * (1M - 32K) ~ 71K
@@ -241,8 +241,8 @@ test("remote: same stubs as local at the same points; remote-256k = local-256k, 
 
 test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown", async () => {
   const h = await load(["compaction-harness"], { env: { ...ENV, COMPACT_IDLE_MS: "1" } });
-  const ctx = h.ctx({ model: REMOTE(262144) });
-  h.usage = 16100;
+  const ctx = h.ctx({ model: REMOTE(409600) });
+  h.usage = 27000;
   await h.payload(payload(), ctx);
   await h.emit("agent_settled", {}, ctx);
   await new Promise((r) => setTimeout(r, 20));

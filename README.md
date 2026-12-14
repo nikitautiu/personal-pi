@@ -63,7 +63,7 @@ SteamOS: everything lands in `$HOME`; `images-harness` needs ImageMagick (`magic
 | Provider | Endpoint | Context | Compacts at |
 |---|---|---|---|
 | `tabby` (one model, `qwen3.8-27b`) | `TABBY_URL`: this machine or another (`llm-serve@<model>-<ctx>k` on the desktop) | the server's, read by `tabby-harness` | window − 32K |
-| `remote-256k` / `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | OpenRouter, ZDR only | 262,144 / 409,600 / full | window − 32K |
+| `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | OpenRouter, ZDR only | 409,600 / full | window − 32K |
 
 Compaction: `compaction.reserveTokens` 32,768 for every model. Switch models with `/model` or Ctrl+P; the default
 comes from the install config (`DEFAULT_MODEL`: `local` = Tabby, `deepseek`, `glm`). Desktop server:
@@ -71,7 +71,7 @@ comes from the install config (`DEFAULT_MODEL`: `local` = Tabby, `deepseek`, `gl
 pi never starts it, and shows "Tabby not reachable at <URL>" while it is down.
 
 OpenRouter: DeepSeek V4.1 Flash 1017 (text+image; `remote-400k` by default: much more reliable than near 1M) and
-GLM-5.3 (text only, `remote-256k`), with the same rules, extensions and compaction point as Tabby. The key belongs to
+GLM-5.3 (text only, `remote-400k`), with the same rules, extensions and compaction point as Tabby. The key belongs to
 the OpenRouter workspace whose guardrail enforces ZDR + the model allowlist + a budget (no EU-only: needs a Business
 plan). Privacy in three layers: that guardrail, `compat.openRouterRouting` on the providers, and `remote-harness`
 forcing the same block on anything bound for openrouter.ai. pi-guard asks before a session's first prompt to
