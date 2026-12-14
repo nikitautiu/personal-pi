@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { load, TAG, tmpdir } from "../harness.mjs";
+import { load, ROOT, TAG, tmpdir } from "../harness.mjs";
+const remotePresets = () => Object.entries(JSON.parse(fs.readFileSync(path.join(ROOT, "config/agents/models.json"), "utf8")).models)
+  .filter(([, p]) => p.location === "remote").map(([k]) => k);
 
 const BRIEF = "Goal: how many TV episodes each JoJo part has. Done when: a table with sources.";
 const dispatched = (id) => ({ content: [{ type: "text", text: `Session dispatched in background (id: ${id}).\nYou'll be notified when it completes.` }] });
@@ -36,7 +38,7 @@ test("model: the type starts under the key <type>.<preset>; the schema offers th
   await run(h, { agent: "worker", model: "glm", brief: BRIEF, mode: "fork" }, ctx);
   assert.deepEqual(calls[1].spawn, { agent: "worker.glm", prompt: BRIEF, mode: "fork" });
   const p = h.tools.delegate.parameters.properties;
-  assert.deepEqual(p.model.enum, ["deepseek", "glm"]);
+  assert.deepEqual(p.model.enum, remotePresets(), "the remote presets of models.json, in file order");
   assert.deepEqual(p.agent.enum.sort(), ["answer", "general", "scout", "worker"]);
   assert.equal(h.tools.delegate.parameters.required.includes("model"), false);
 });

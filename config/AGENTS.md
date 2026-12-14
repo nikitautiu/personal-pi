@@ -95,10 +95,10 @@
   - `scout`: Read-only lookup and research (code, docs, web, earlier sessions); reports findings with paths:lines. Not
     for anything that edits files or lookups you can do in 1-3 calls. Model local (deepseek when you run remote),
     effort medium, fresh or fork.
-- `model: "deepseek"` (DeepSeek V4.1 Flash) or `model: "glm"` (GLM-5.3) in the call runs a `worker`, `general` or
-  `scout` on that remote model (OpenRouter, ZDR, billed per token) instead of its own: work that should run next to
-  yours when the local slots are busy, or a second opinion from another model. From a local session it needs the
-  user's approval.
+- `model: "deepseek"` (DeepSeek V4.1 Flash) or `model: "glm"` (GLM-5.3) or `model: "glm-flash"` (GLM-5.3 Flash) in the
+  call runs a `worker`, `general` or `scout` on that remote model (OpenRouter, ZDR, billed per token) instead of its
+  own: work that should run next to yours when the local slots are busy, or a second opinion from another model. From
+  a local session it needs the user's approval.
 - The helper runs in the background: end your turn, its report arrives as a message. Don't poll it.
   `mode: "fork"` continues this whole conversation in the helper as that type: only when it truly
   needs this conversation.

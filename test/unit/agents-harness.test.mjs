@@ -195,7 +195,7 @@ test("a start key with a model: unknown presets and remote: false types are bloc
   process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
   delete process.env.PI_SESSION_MODEL;
   const bad = await h.toolCall("interactive_shell", spawn("scout.gpt"));
-  assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek, glm; types that take one: general, scout, worker\./);
+  assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek, glm, glm-flash; types that take one: general, scout, worker\./);
   assert.match((await h.toolCall("interactive_shell", spawn("scout.local"))).reason, /can't run on model "local"/);
   assert.match((await h.toolCall("interactive_shell", spawn("answer.deepseek"))).reason, /"answer" can't run on model "deepseek"/);
   assert.equal(h.logsOf("agents-harness", "model-blocked").length, 3);

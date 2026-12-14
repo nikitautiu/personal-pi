@@ -66,18 +66,21 @@ SteamOS: everything lands in `$HOME`; `images-harness` needs ImageMagick (`magic
 | `remote-400k` / `remote-1m` (`tools/gen-remote-providers.py`) | OpenRouter, ZDR only | 409,600 / full | window − 32K |
 
 Compaction: `compaction.reserveTokens` 32,768 for every model. Switch models with `/model` or Ctrl+P; the default
-comes from the install config (`DEFAULT_MODEL`: `local` = Tabby, `deepseek`, `glm`). Desktop server:
+comes from the install config (`DEFAULT_MODEL`: `local` = Tabby, `deepseek`, `glm`, `glm-flash`). Desktop server:
 `systemctl --user start llm-serve@<model>-<ctx>k` (model `swift` or `swiftheretic`, ctx 64..256 in 16K steps);
 pi never starts it, and shows "Tabby not reachable at <URL>" while it is down.
 
-OpenRouter: DeepSeek V4.1 Flash 1017 (text+image; `remote-400k` by default: much more reliable than near 1M) and
-GLM-5.3 (text only, `remote-400k`), with the same rules, extensions and compaction point as Tabby. The key belongs to
+OpenRouter: DeepSeek V4.1 Flash 1017 (text+image; `remote-400k` by default: much more reliable than near 1M),
+GLM-5.3 (text only) and GLM-5.3 Flash (text+image; the cheap tier), all on `remote-400k`, with the same rules,
+extensions and compaction point as Tabby. GLM-5.3 Flash is served mostly at fp4/nvfp4: its preset carries its own
+`routing.quantizations` (fp8 down to nvfp4), which `remote-harness` applies to that model only — ZDR is not
+relaxed. The key belongs to
 the OpenRouter workspace whose guardrail enforces ZDR + the model allowlist + a budget (no EU-only: needs a Business
 plan). Privacy in three layers: that guardrail, `compat.openRouterRouting` on the providers, and `remote-harness`
 forcing the same block on anything bound for openrouter.ai. pi-guard asks before a session's first prompt to
 OpenRouter and before an OpenRouter helper is spawned from a session that isn't on OpenRouter. Cost: pi's footer and
 `/session`; `sessionstats.py` sums the `remote-harness:call` entries per model. Helpers: any agent type runs on a
-remote preset with `delegate({agent, brief, model: "deepseek" | "glm"})` (`answer` is left out with `remote: false`);
+remote preset with `delegate({agent, brief, model: "deepseek" | "glm" | "glm-flash"})` (`answer` is left out with `remote: false`);
 a `model: inherit` type spawned from an OpenRouter session runs there too (agents-harness exports the session's
 model as `PI_SESSION_MODEL`, also after `/model`). Presets, limits and the routing block: `config/agents/models.json`.
 Add a model: a preset there, then `tools/gen-remote-providers.py && ./install.sh ...`. `cacheWarming` is off.

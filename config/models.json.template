@@ -104,9 +104,26 @@
           "contextWindow": 409600,
           "maxTokens": 32768,
           "cost": {
-            "input": 0.7,
-            "output": 2.2,
-            "cacheRead": 0.13,
+            "input": 0.0697,
+            "output": 1.4,
+            "cacheRead": 0.0689,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "z-ai/glm-5.3-flash",
+          "name": "GLM-5.3 Flash (remote-400k, preset glm-flash)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.074,
+            "output": 0.24,
+            "cacheRead": 0.02,
             "cacheWrite": 0
           }
         }
@@ -165,9 +182,26 @@
           "contextWindow": 1048576,
           "maxTokens": 32768,
           "cost": {
-            "input": 0.7,
-            "output": 2.2,
-            "cacheRead": 0.13,
+            "input": 0.0697,
+            "output": 1.4,
+            "cacheRead": 0.0689,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "z-ai/glm-5.3-flash",
+          "name": "GLM-5.3 Flash (remote-1m, preset glm-flash)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.074,
+            "output": 0.24,
+            "cacheRead": 0.02,
             "cacheWrite": 0
           }
         }

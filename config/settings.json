@@ -225,10 +225,13 @@
         "spawn:worker": "allow",
         "spawn:general.deepseek": "ask",
         "spawn:general.glm": "ask",
+        "spawn:general.glm-flash": "ask",
         "spawn:scout.deepseek": "ask",
         "spawn:scout.glm": "ask",
+        "spawn:scout.glm-flash": "ask",
         "spawn:worker.deepseek": "ask",
-        "spawn:worker.glm": "ask"
+        "spawn:worker.glm": "ask",
+        "spawn:worker.glm-flash": "ask"
       }
     }
   },

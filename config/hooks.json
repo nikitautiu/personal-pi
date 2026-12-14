@@ -56,6 +56,27 @@
       "ungrounded-claim": "off",
       "unsourced-answer": "off",
       "brief-check": "off"
+    },
+    "glm-flash": {
+      "suggest-delegate": "off",
+      "suggest-skill": "off",
+      "lookup-first": "off",
+      "unsure-reading": "off",
+      "lookup-skipped": "off",
+      "checkpoint": "off",
+      "git-streak": "off",
+      "no-tests": "off",
+      "verified": "off",
+      "cycle": "off",
+      "repeat": "off",
+      "same-error": "off",
+      "batch": "off",
+      "unchecked-edit": "off",
+      "unverified-label": "off",
+      "grounding-recheck": "off",
+      "ungrounded-claim": "off",
+      "unsourced-answer": "off",
+      "brief-check": "off"
     }
   }
 }

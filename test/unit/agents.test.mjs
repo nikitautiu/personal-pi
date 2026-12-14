@@ -122,7 +122,7 @@ test("<type>.<preset> starts the same card on that preset's OpenRouter model", (
 test("generated start keys: every type that may run remotely x every remote preset, all ask", () => {
   const shell = JSON.parse(fs.readFileSync(path.join(ROOT, "config/interactive-shell.json"), "utf8")).spawn;
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, "config/settings.json"), "utf8")).guard.rules.interactive_shell;
-  for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek", "glm"]) {
+  for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek", "glm", "glm-flash"]) {
     assert.deepEqual(shell.defaultArgs[`${t}.${p}`], [`${t}.${p}`, "--spawned"]);
     assert.equal(rules[`spawn:${t}.${p}`], "ask");
   }

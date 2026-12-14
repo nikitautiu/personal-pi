@@ -7,10 +7,13 @@
       "worker": "pi-agent",
       "general.deepseek": "pi-agent",
       "general.glm": "pi-agent",
+      "general.glm-flash": "pi-agent",
       "scout.deepseek": "pi-agent",
       "scout.glm": "pi-agent",
+      "scout.glm-flash": "pi-agent",
       "worker.deepseek": "pi-agent",
-      "worker.glm": "pi-agent"
+      "worker.glm": "pi-agent",
+      "worker.glm-flash": "pi-agent"
     },
     "defaultAgent": "worker",
     "defaultArgs": {
@@ -38,6 +41,10 @@
         "general.glm",
         "--spawned"
       ],
+      "general.glm-flash": [
+        "general.glm-flash",
+        "--spawned"
+      ],
       "scout.deepseek": [
         "scout.deepseek",
         "--spawned"
@@ -46,12 +53,20 @@
         "scout.glm",
         "--spawned"
       ],
+      "scout.glm-flash": [
+        "scout.glm-flash",
+        "--spawned"
+      ],
       "worker.deepseek": [
         "worker.deepseek",
         "--spawned"
       ],
       "worker.glm": [
         "worker.glm",
+        "--spawned"
+      ],
+      "worker.glm-flash": [
+        "worker.glm-flash",
         "--spawned"
       ]
     }
