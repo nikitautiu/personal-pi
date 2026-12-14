@@ -355,6 +355,15 @@ Your decisions (parked)
 - Spawn result markers and resuming children (B94, B97): no spawns yet; small models forget markers.
 
 ## Done (newest first; details in the commits and the README)
+
+- GLM-5.3 Flash, and no more 256K remote window (2026-12-14). Remote models run on `remote-400k` or `remote-1m` only
+  (user: the 256K tier is not needed there). `z-ai/glm-5.3-flash` ($0.074/$0.24 per 1M, 1M ctx, text+image) gets its
+  own preset `glm-flash`; it is served mostly at fp4/nvfp4, so a preset may now carry a `routing` override
+  (`quantizations` fp8..nvfp4 here) that `remoteRouting()`/`withRouting()` merge for that model only — `zdr` and
+  `data_collection` are applied last and cannot be overridden. Live: a `pi-personal -p` run answered, hooks profile
+  `glm-flash` applied all-off. Not yet seen: which upstream provider serves it and whether the relaxed list is what
+  routes there (needs a request with `order` unpinned); GLM-5.3's cost estimate corrected to OpenRouter's current
+  0.0697/1.4.
 - **Machine-independent installer; inference as endpoints; pi only** (2026-12-13, `docs/spec.md`): the installer
   takes endpoints and key files (flags > env > `--config`), knows no machines; `machines/*.env` are templates. One
   `tabby` provider whose window comes from the server (tabby-harness) replaces 13 `local-<N>k` providers;
