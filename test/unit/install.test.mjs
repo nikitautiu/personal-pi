@@ -13,7 +13,7 @@ const BASE_TOOLS = ["bash", "sh", "env", "python3", "git", "curl", "tar", "gzip"
   "ls", "wc", "sort", "find", "chmod", "stat", "id", "xargs", "touch"];
 const PIN = fs.readFileSync(path.join(ROOT, "config/pi-version"), "utf8").trim();
 
-function machine({ openrouter = false, tabbyKey = false, crawl4ai = false, serverKeys = false } = {}) {
+function machine({ openrouter = false, anthropic = false, tabbyKey = false, crawl4ai = false, serverKeys = false } = {}) {
   const dir = fs.mkdtempSync(path.join(TMP, "install-"));
   const home = path.join(dir, "home"), bin = path.join(dir, "bin"), agent = path.join(home, ".pi/agent");
   fs.mkdirSync(bin, { recursive: true }); fs.mkdirSync(agent, { recursive: true });
@@ -24,6 +24,7 @@ function machine({ openrouter = false, tabbyKey = false, crawl4ai = false, serve
   fs.writeFileSync(path.join(bin, "pi"), `#!/bin/sh\ncase "$1" in --version) echo ${PIN};; *) exit 0;; esac\n`, { mode: 0o755 });
   const put = (rel, text) => { const f = path.join(home, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text, { mode: 0o600 }); };
   if (openrouter) put(".config/pi/openrouter.key", "test-not-a-key\n");
+  if (anthropic) put(".config/pi/anthropic.key", "test-not-a-key\n");
   if (tabbyKey) put(".config/pi/tabby.key", "test-not-a-key\n");
   if (crawl4ai) put(".config/pi/crawl4ai.token", "test-not-a-token\n");
   if (serverKeys) { put(".config/llm-serve/api_tokens.yml", "api_key: test-not-a-key\n"); put(".config/crawl4ai/env", "CRAWL4AI_API_TOKEN=x\n"); }
@@ -59,6 +60,15 @@ test("no input with an OpenRouter key: OpenRouter models only, DeepSeek by defau
   const w = r.read("web-search.json");
   assert.equal(w.searxngBaseUrl, undefined); assert.equal(w.crawl4aiBaseUrl, undefined);
   assert.equal(w.fetchContent?.curl, undefined, "curl-impersonate missing: plain fetch");
+});
+
+test("an Anthropic key adds the built-in anthropic provider (Claude models) on its own", () => {
+  const r = check(machine({ anthropic: true }));
+  assert.deepEqual(providers(r), ["anthropic"]);
+  const p = r.read("models.json").providers.anthropic;
+  assert.equal(p.baseUrl, "https://api.anthropic.com");
+  assert.match(p.apiKey, /tools\/keyfile ~\/\.config\/pi\/anthropic\.key$/);
+  assert.equal(p.models, undefined, "the built-in Claude models stay");
 });
 
 test("desktop template: Tabby on loopback with the server's own key file, local web services, Qwen by default", () => {

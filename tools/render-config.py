@@ -11,6 +11,7 @@ Pure: reads the repo, the inputs and the live pi config (pi's own state and appr
 Inputs come from the environment, already resolved by install.sh (flags > environment > --config file > defaults):
   TABBY_URL, TABBY_KEY_FILE            a Tabby endpoint (empty URL = none)
   OPENROUTER_KEY_FILE                  OpenRouter models when this file exists
+  ANTHROPIC_KEY_FILE                   Anthropic (Claude) models when this file exists
   WEB_SEARCH_URL                       SearXNG (empty = none: Exa)
   CRAWL4AI_URL, CRAWL4AI_TOKEN_FILE    Crawl4AI (needs the token file)
   DEFAULT_MODEL                        a preset of config/agents/models.json (empty = the first available)
@@ -66,7 +67,7 @@ def presets():
     return agents.models()["models"]
 
 
-def models(tabby, openrouter):
+def models(tabby, openrouter, anthropic):
     m = load(os.path.join(CONFIG, "models.json.template"))
     provs = {}
     for name, p in m["providers"].items():
@@ -74,6 +75,9 @@ def models(tabby, openrouter):
             if not tabby: continue
             p["baseUrl"] = env("TABBY_URL")
             p["apiKey"] = key_command(env("TABBY_KEY_FILE"), "api_key")
+        elif name == "anthropic":
+            if not anthropic: continue
+            p["apiKey"] = key_command(env("ANTHROPIC_KEY_FILE"))
         elif name.startswith("remote-"):
             if not openrouter: continue
             p["apiKey"] = key_command(env("OPENROUTER_KEY_FILE"))
@@ -180,11 +184,12 @@ def render(out):
     if tabby and not exists(env("TABBY_KEY_FILE")):
         notes.append(f"Tabby key file {env('TABBY_KEY_FILE') or '(none given)'} is missing; requests to Tabby will fail")
     openrouter = exists(env("OPENROUTER_KEY_FILE"))
-    if not tabby and not openrouter:
-        notes.append("no models configured: put an OpenRouter key in ~/.config/pi/openrouter.key (mode 600) "
-                     "or pass --tabby-url / --tabby-key-file, then rerun")
+    anthropic = exists(env("ANTHROPIC_KEY_FILE"))
+    if not tabby and not openrouter and not anthropic:
+        notes.append("no models configured: put an OpenRouter key in ~/.config/pi/openrouter.key (mode 600), "
+                     "an Anthropic key in ~/.config/pi/anthropic.key, or pass --tabby-url / --tabby-key-file, then rerun")
     dump(f"{out}/settings.json", settings(tabby, openrouter), 0o600)
-    dump(f"{out}/models.json", models(tabby, openrouter), 0o600)
+    dump(f"{out}/models.json", models(tabby, openrouter, anthropic), 0o600)
     dump(f"{out}/web-search.json", web_search())
     dump(f"{out}/interactive-shell.json", interactive_shell(tabby, openrouter))
     for f in ("keybindings.json", "pi-prefix-cache-compaction.json"):

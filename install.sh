@@ -9,6 +9,7 @@
 #   --tabby-url URL            TABBY_URL            a Tabby endpoint, e.g. http://127.0.0.1:8183/v1    (none)
 #   --tabby-key-file F         TABBY_KEY_FILE       bare key or Tabby's api_tokens.yml        (~/.config/pi/tabby.key)
 #   --openrouter-key-file F    OPENROUTER_KEY_FILE  OpenRouter models when it exists     (~/.config/pi/openrouter.key)
+#   --anthropic-key-file F     ANTHROPIC_KEY_FILE   Claude models (built-in anthropic)    (~/.config/pi/anthropic.key)
 #   --web-search-url URL       WEB_SEARCH_URL       SearXNG, e.g. http://127.0.0.1:18731        (none: Exa)
 #   --crawl4ai-url URL         CRAWL4AI_URL         Crawl4AI, e.g. http://127.0.0.1:11235      (none: plain fetch)
 #   --crawl4ai-token-file F    CRAWL4AI_TOKEN_FILE  bare token or Crawl4AI's env file    (~/.config/pi/crawl4ai.token)
@@ -29,22 +30,23 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 AGENT=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
 BIN=$HOME/.local/bin
-INPUTS="TABBY_URL TABBY_KEY_FILE OPENROUTER_KEY_FILE WEB_SEARCH_URL CRAWL4AI_URL CRAWL4AI_TOKEN_FILE DEFAULT_MODEL"
+INPUTS="TABBY_URL TABBY_KEY_FILE OPENROUTER_KEY_FILE ANTHROPIC_KEY_FILE WEB_SEARCH_URL CRAWL4AI_URL CRAWL4AI_TOKEN_FILE DEFAULT_MODEL"
 HOST_KEYS="WEB_LISTEN SEARXNG_IDLE CRAWL4AI_IDLE LLM_LISTEN"   # read by hosts/*/install.sh, ignored here
 declare -A DEFAULT=([TABBY_KEY_FILE]="~/.config/pi/tabby.key" [OPENROUTER_KEY_FILE]="~/.config/pi/openrouter.key"
+                    [ANTHROPIC_KEY_FILE]="~/.config/pi/anthropic.key"
                     [CRAWL4AI_TOKEN_FILE]="~/.config/pi/crawl4ai.token")
 declare -A FLAG=() FILE=()
 CONFIG=""; YES=0; CHECK=0; DISCARD=0
 while [ $# -gt 0 ]; do
   case $1 in
     --config) CONFIG=$2; shift 2 ;;
-    --tabby-url|--tabby-key-file|--openrouter-key-file|--web-search-url|--crawl4ai-url|--crawl4ai-token-file|--default-model)
+    --tabby-url|--tabby-key-file|--openrouter-key-file|--anthropic-key-file|--web-search-url|--crawl4ai-url|--crawl4ai-token-file|--default-model)
       [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
       k=${1#--}; k=${k//-/_}; FLAG[${k^^}]=$2; shift 2 ;;
     --check) CHECK=1; YES=1; shift ;;
     --discard-approvals) DISCARD=1; shift ;;
     --yes|-y) YES=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -68,7 +70,7 @@ done
 REPO_REF=$HERE; case $HERE in "$HOME"/*) REPO_REF="~/${HERE#"$HOME"/}" ;; esac
 export PI_AGENT_DIR=$AGENT REPO_REF
 confirm() { [ "$YES" = 1 ] && return 0; read -r -p "$1 [y/N] " a; [[ $a =~ ^[Yy] ]]; }
-echo "tabby: ${TABBY_URL:-none}; openrouter key: $OPENROUTER_KEY_FILE; web search: ${WEB_SEARCH_URL:-none (Exa)}; crawl4ai: ${CRAWL4AI_URL:-none}"
+echo "tabby: ${TABBY_URL:-none}; openrouter key: $OPENROUTER_KEY_FILE; anthropic key: $ANTHROPIC_KEY_FILE; web search: ${WEB_SEARCH_URL:-none (Exa)}; crawl4ai: ${CRAWL4AI_URL:-none}"
 
 # 1. pi, at the pinned version
 export PATH=$BIN:$PATH
@@ -167,6 +169,11 @@ if [ -s "${OPENROUTER_KEY_FILE/#\~/$HOME}" ]; then
   if printf "Authorization: Bearer %s\n" "$(key "$OPENROUTER_KEY_FILE")" | curl -fsS -m 10 -H @- https://openrouter.ai/api/v1/key >/dev/null 2>&1
   then echo "OK: OpenRouter key accepted"
   else echo "WARNING: OpenRouter did not accept $OPENROUTER_KEY_FILE (or is unreachable)" >&2; fi
+fi
+if [ -s "${ANTHROPIC_KEY_FILE/#\~/$HOME}" ]; then
+  if printf "x-api-key: %s\nanthropic-version: 2023-06-01\n" "$(key "$ANTHROPIC_KEY_FILE")" | curl -fsS -m 10 -H @- https://api.anthropic.com/v1/models >/dev/null 2>&1
+  then echo "OK: Anthropic key accepted"
+  else echo "WARNING: Anthropic did not accept $ANTHROPIC_KEY_FILE (or is unreachable)" >&2; fi
 fi
 cat <<EOF
 

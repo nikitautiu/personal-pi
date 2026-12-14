@@ -51,6 +51,11 @@
         }
       ]
     },
+    "anthropic": {
+      "name": "Anthropic (Claude, API key)",
+      "baseUrl": "https://api.anthropic.com",
+      "apiKey": "__ANTHROPIC_KEY_COMMAND__"
+    },
     "remote-400k": {
       "name": "OpenRouter, ZDR only (400k)",
       "baseUrl": "https://openrouter.ai/api/v1",
