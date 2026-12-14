@@ -33,7 +33,7 @@ function host() {
 const DESKTOP = path.join(ROOT, "machines/desktop.env");
 const U = ".config/systemd/user";
 
-test("web: --config gives every socket the listed addresses; 10m idle needs no drop-in; secrets made once, mode 600", () => {
+test("web: --config gives every socket the listed addresses and the idle setting (desktop: never); secrets made once, mode 600", () => {
   const h = host();
   const r = h.run("hosts/web/install.sh", ["--config", DESKTOP, "searxng", "crawl4ai"]);
   assert.equal(r.status, 0, r.all);
@@ -41,7 +41,7 @@ test("web: --config gives every socket the listed addresses; 10m idle needs no d
   assert.match(listen, /FreeBind=true/);
   assert.match(listen, /ListenStream=192\.168\.10\.238:18731\nListenStream=100\.120\.193\.80:18731\n/);
   assert.match(h.read(`${U}/crawl4ai.socket.d/listen.conf`), /ListenStream=192\.168\.10\.238:11235/);
-  assert.equal(h.read(`${U}/searxng-proxy.service.d/idle.conf`), null);
+  assert.match(h.read(`${U}/searxng-proxy.service.d/idle.conf`), /ExecStart=\/usr\/lib\/systemd\/systemd-socket-proxyd 127\.0\.0\.1:18732\n$/);
   assert.equal(fs.readlinkSync(path.join(h.home, `${U}/searxng.socket`)), path.join(ROOT, "hosts/web/searxng.socket"));
   for (const f of [".config/searxng/settings.yml", ".config/crawl4ai/env"])
     assert.equal(fs.statSync(path.join(h.home, f)).mode & 0o777, 0o600, f);
