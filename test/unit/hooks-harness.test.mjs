@@ -5,6 +5,10 @@ import path from "node:path";
 import { load, ROOT, TAG, tmpdir } from "../harness.mjs";
 
 const note = (r) => r.content.length > 1 ? r.content.at(-1).text : "";
+// the deterministic volume nudges (delegate-reads, plan-first) fire in most reading scenarios; tests that target
+// another hook scope them out instead of restating their text.
+const volume = (t) => /distinct files or pages read|files read and no `\.agent\/plan-/.test(t);
+const hint = (r) => note(r).split("\n").filter((t) => !volume(t)).join("\n");
 
 // one turn with n parallel reads; returns a result-like object whose last part is the turn's note (if any)
 async function readTurn(h, n, tag) {
@@ -21,7 +25,7 @@ test("6 turns without an edit or write -> one tagged checkpoint note, no exit cu
   assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue. ` +
     `If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
-  assert.deepEqual(h.logsOf("hooks-harness").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
+  assert.deepEqual(h.logsOf("hooks-harness").filter((l) => l.kind === "checkpoint").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
   assert.equal(note(await readTurn(h, 1, "x")), "", "only once until an edit");
 });
 
@@ -72,7 +76,7 @@ test("per-model modes: deepseek runs note hooks in shadow, glm has them off, loc
 test("regression: parallel reads count once per turn (2 turns x 6 reads: no checkpoint)", async () => {
   const h = await load(["hooks-harness"]);
   const notes = [];
-  for (let t = 0; t < 2; t++) { await h.emit("turn_start"); for (let i = 0; i < 6; i++) notes.push(note(await h.toolResult("read", { path: `f${t}${i}` }, "x"))); }
+  for (let t = 0; t < 2; t++) { await h.emit("turn_start"); for (let i = 0; i < 6; i++) notes.push(hint(await h.toolResult("read", { path: `f${t}${i}` }, "x"))); }
   assert.deepEqual(notes.filter(Boolean), []);
 });
 
@@ -103,7 +107,7 @@ test("regression: after a compaction the exploration count starts over", async (
   for (let t = 0; t < 5; t++) await readTurn(h, 1, `f${t}`);
   h.bus.emit("harness:context-lost", { paths: "all" });
   const notes = [];
-  for (let t = 0; t < 5; t++) notes.push(note(await readTurn(h, 1, `g${t}`)));
+  for (let t = 0; t < 5; t++) notes.push(hint(await readTurn(h, 1, `g${t}`)));
   assert.deepEqual(notes.filter(Boolean), [], "5 + 5 read turns around a compaction: no checkpoint yet");
 });
 
@@ -151,7 +155,7 @@ test("a new user prompt starts a new run: counters start over", async () => {
   const h = await load(["hooks-harness"]);
   for (let t = 0; t < 5; t++) await readTurn(h, 1, `p${t}`);
   await h.emit("before_agent_start", { messageType: "user" });
-  for (let t = 0; t < 5; t++) assert.equal(note(await readTurn(h, 1, `q${t}`)), "");
+  for (let t = 0; t < 5; t++) assert.equal(hint(await readTurn(h, 1, `q${t}`)), "");
   await h.toolResult("bash", { command: "pytest -q" }, "3 passed");
   await h.emit("before_agent_start", { messageType: "user" });
   assert.equal(note(await h.toolResult("bash", { command: "pytest -q" }, "3 passed")), "", "asked again in a new run: not 'already verified'");
@@ -161,7 +165,7 @@ test("cap: a rule notes twice per run, then is only logged; shadow rules never r
   const h = await load(["hooks-harness"]);
   const seen = [];
   for (let i = 0; i < 4; i++) {
-    for (let t = 0; t < 6; t++) seen.push(note(await readTurn(h, 1, `r${i}${t}`)));
+    for (let t = 0; t < 6; t++) seen.push(hint(await readTurn(h, 1, `r${i}${t}`)));
     await h.emit("turn_start"); await h.toolResult("edit", { path: "a.py" }, "ok");      // re-arms the checkpoint
   }
   assert.equal(seen.filter(Boolean).length, 2);
@@ -242,7 +246,7 @@ test("batch: three turns with one lookup each -> note on the next turn, once per
   await g.emit("turn_start"); await g.toolResult("bash", { command: "make" }, "ok");
   await readTurn(g, 1, "e"); await readTurn(g, 1, "f"); await readTurn(g, 1, "g");
   await g.emit("turn_start");
-  assert.equal(note(await g.toolResult("write", { path: "plan.md" }, "ok")), "", "the lookups are over: no note on a write");
+  assert.equal(hint(await g.toolResult("write", { path: "plan.md" }, "ok")), "", "the lookups are over: no note on a write");
   assert.equal(kinds(g).filter((k) => k.startsWith("batch")).length, 0);
 });
 
@@ -484,4 +488,53 @@ test("shipped config: modes only, no other switches", () => {
     }
   }
   assert.equal(cfg.hooks["grounding-recheck"], "shadow");
+});
+
+// ---- deterministic volume nudges ---------------------------------------------------------------------------------
+test("delegate-reads: 5 distinct files in the main context with no helper -> one note; a helper resets it", async () => {
+  const h = await load(["hooks-harness"]);
+  for (let i = 0; i < 4; i++) assert.equal(note(await h.toolResult("read", { path: `d${i}` }, "x")), "");
+  assert.match(note(await h.toolResult("read", { path: "d4" }, "x")), /5 distinct files or pages read in the main context and no helper/);
+  assert.equal(hint(await h.toolResult("read", { path: "d5" }, "x")), "", "once per run");
+  await h.toolResult("delegate", { agent: "scout", brief: "x".repeat(30) }, "started");
+  for (let i = 0; i < 5; i++) assert.equal(note(await h.toolResult("read", { path: `e${i}` }, "x")), "", "once per run, helper or not");
+  const g = await load(["hooks-harness"], { env: { PI_SPAWNED: "1" } });
+  for (let i = 0; i < 6; i++) assert.equal(note(await g.toolResult("read", { path: `s${i}` }, "x")), "", "not in a helper");
+  delete process.env.PI_SPAWNED;
+});
+
+test("plan-first: first edit after 3+ files read and no .agent plan -> one note; a plan file or 2 reads: none", async () => {
+  const h = await load(["hooks-harness"]);
+  for (const p of ["a", "b", "c"]) await h.toolResult("read", { path: p }, "x");
+  assert.match(note(await h.toolResult("edit", { path: "src/x.py" }, "ok")), /files read and no `\.agent\/plan-\*\.md` for this task yet/);
+  assert.equal(hint(await h.toolResult("write", { path: "src/y.py" }, "ok")), "", "once per run");
+
+  const withPlan = await load(["hooks-harness"]);
+  fs.mkdirSync(path.join(withPlan.cwd, ".agent"), { recursive: true });
+  fs.writeFileSync(path.join(withPlan.cwd, ".agent/plan-t.md"), "# t\n\n- [ ] 1. x\n\nDone when: tests pass\n");
+  for (const p of ["a", "b", "c"]) await withPlan.toolResult("read", { path: p }, "x");
+  assert.equal(hint(await withPlan.toolResult("edit", { path: "src/x.py" }, "ok")), "");
+
+  const few = await load(["hooks-harness"]);
+  await few.toolResult("read", { path: "a" }, "x");
+  await few.toolResult("read", { path: "b" }, "x");
+  assert.equal(note(await few.toolResult("edit", { path: "src/x.py" }, "ok")), "", "two files is still a small change");
+
+  const stale = await load(["hooks-harness"]);
+  fs.mkdirSync(path.join(stale.cwd, ".agent"), { recursive: true });
+  const pf = path.join(stale.cwd, ".agent/plan-older-task.md");
+  fs.writeFileSync(pf, "# older-task\n\n- [ ] 1. x\n\nDone when: tests pass\n");
+  const old = (Date.now() - 6 * 3600 * 1000) / 1000;
+  fs.utimesSync(pf, old, old);
+  for (const p of ["a", "b", "c"]) await stale.toolResult("read", { path: p }, "x");
+  assert.match(note(await stale.toolResult("edit", { path: "src/x.py" }, "ok")), /files read and no `\.agent\/plan-\*\.md`/,
+    "a plan left by an earlier task is not this task's plan");
+});
+
+test("delegate-reads counts a fetched page, not a bare search", async () => {
+  const h = await load(["hooks-harness"]);
+  for (let i = 0; i < 4; i++) await h.toolResult("read", { path: `p${i}` }, "x");
+  assert.match(note(await h.toolResult("get_search_content", { url: "https://example.com/x" }, "page text")), /5 distinct files or pages read/);
+  const g = await load(["hooks-harness"]);
+  for (let i = 0; i < 6; i++) assert.equal(note(await g.toolResult("web_search", { query: `q${i}` }, "hits")), "", "a search is not a page read");
 });

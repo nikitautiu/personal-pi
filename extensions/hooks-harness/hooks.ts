@@ -15,6 +15,10 @@
 //   checkpoint  N turns without an edit/write (Qwen Code's exploration budget). Turns, not calls. Bash never resets
 //               it: guessing which commands modify counted curl/grep pipelines as edits (a 168-call loop, no note).
 //               Off in helpers whose card has neither write nor edit (scouts got it in 25 of 29 runs, 2026-11-29).
+//   delegate-reads  N distinct files/pages read in the main context with no helper this run: hand the next chunk to
+//               a scout. Deterministic (no call); the submit hint missed 128 of 139 messages (0edbfe60, 2026-12-14).
+//   plan-first   the first edit/write of a run that read several files but wrote no `.agent/plan-*.md`: write the
+//               steps and done-when first, or say it is one step. Deterministic; the AGENTS.md rule alone was skipped.
 //   git-streak  git status/diff/log/show N times in a row (Qwen Code)
 //   no-tests    a test command that ran nothing is not a pass
 //   verified    the same passing check re-run with nothing edited since; here any bash that is neither a check nor
@@ -45,6 +49,21 @@
 //                     (seen: obelisks briefed as ostriches; a guess briefed as fact and reported back as consensus)
 // Env: NUDGE_EXPLORE_TURNS (6), NUDGE_GIT (8).
 import type { Call } from "./history.ts";
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+const READS_BEFORE_DELEGATE = 5;   // distinct files/pages read in the main context before the delegation note
+const READS_BEFORE_PLAN = 3;       // ... before a plan note on the first edit/write
+
+/** A plan file the model wrote itself in this session (AGENTS.md says one per task: an older file is another task). */
+function hasPlanFile(cwd: string, since: number): boolean {
+	if (!cwd) return false;
+	try {
+		return readdirSync(join(cwd, ".agent")).some((f) => /^plan-.+\.md$/.test(f) && statSync(join(cwd, ".agent", f)).mtimeMs >= since);
+	} catch {
+		return false;
+	}
+}
 
 export type Values = Record<string, unknown>;
 export interface RunEnd { answer: string; user: string; seen?: string }   // seen: everything the session was shown
@@ -58,6 +77,8 @@ export interface Run {
   skills: SkillInfo[];                // advertised in this session
   loaded: Set<string>;                // skills read so far in the session
   spawns: Set<string>;                // helpers started in this run
+  cwd: string;                        // the session's working directory (plan files are looked up there)
+  since: number;                      // session start (ms): an older `.agent/plan-*.md` belongs to another task
   said: Record<string, unknown>;      // per submit hook: what it said for this run
   noted: Set<string>;                 // hooks whose note the model got in this run
 }
@@ -165,6 +186,8 @@ const STUCK = { call: "stuck-check", gate: false }, GROUNDING = { call: "groundi
 
 export function makeHooks(run: Run): Hook[] {
   let quiet = 0, noted = false;                       // checkpoint
+  const readSeen = new Set<string>();                // delegate-reads / plan-first: distinct files and pages this run
+  let delegateNoted = false, planNoted = false;      // delegate-reads / plan-first: once per run
   let gitStreak = 0;                                  // git-streak
   let edits = 0; const passed = new Map<string, number>();   // verified: check command -> edit count when it passed
   const cycles = new Set<string>();                   // cycle: patterns already reported
@@ -183,6 +206,23 @@ export function makeHooks(run: Run): Hook[] {
       return { n: quiet };
     }, text: (v, r) => `${v.n} turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue.` +
       (r.main ? " If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out." : "") },
+    // deterministic, no call: the submit hint fired on 11 of 139 messages in 0edbfe60, so reading volume counts.
+    { id: "delegate-reads", cap: 1, on(c) {
+      if (!run.main) return null;
+      if (c.tool === "delegate") { readSeen.clear(); return null; }
+      if (c.tool === "read" && c.path) readSeen.add(c.path);
+      else if ((c.tool === "fetch_content" || c.tool === "get_search_content") && c.key) readSeen.add(c.key);
+      if (delegateNoted || readSeen.size < READS_BEFORE_DELEGATE || run.spawns.size > 0) return null;
+      delegateNoted = true;
+      return { n: readSeen.size };
+    }, text: (v) => `${v.n} distinct files or pages read in the main context and no helper. If the rest is still reading across them, hand it to a scout with the goal, what is ruled out, where to look and the done-when, and keep only its report; a known target (1-3 calls) you finish yourself.` },
+    { id: "plan-first", cap: 1, on(c) {
+      if (!run.main || !run.canWrite || planNoted) return null;
+      if (c.tool !== "edit" && c.tool !== "write") return null;
+      if (readSeen.size < READS_BEFORE_PLAN || hasPlanFile(run.cwd, run.since)) return null;
+      planNoted = true;
+      return { n: readSeen.size, path: c.path };
+    }, text: (v) => `${v.n} files read and no \`.agent/plan-*.md\` for this task yet. If this change is more than one step, write 3-6 \`- [ ]\` steps and a done-when first (the harness ticks them from \`[DONE:n]\`); if \`${v.path}\` is the whole change, ignore this and say so.` },
     { id: "git-streak", on(c) {
       if (gitInspect(c)) return ++gitStreak === GIT ? { n: gitStreak } : null;
       if (c.tool === "bash" || isEdit(c)) gitStreak = 0;

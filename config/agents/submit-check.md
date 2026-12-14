@@ -16,7 +16,9 @@ already loaded.
 delegate: should the assistant hand the work to a helper, so its own context keeps only the conclusion?
 - "scout": answering means searching or reading through several files, logs, docs, web pages or earlier sessions
   (where is X handled, how does Y work across the code, what do sources say about Z), including facts about the
-  outside world that need more than one page: counts, lists, comparisons, current status.
+  outside world that need more than one page: counts, lists, comparisons, current status. Also "scout" when the
+  message asks what the project's own docs, journals or earlier sessions say about a topic, or to compare several
+  approaches/findings, even without naming a file.
 - "answer": one question to answer from specific files or a saved page that the message names.
 - "none": anything else: edits, decisions, conversation, a follow-up on something already answered or found in the
   conversation, or a lookup with a known target (one file, one command).

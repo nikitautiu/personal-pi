@@ -87,7 +87,7 @@ export default function (pi: ExtensionAPI) {
     LOG(pi, "hooks-harness", "profile", { preset: p || "global", model: String(model?.id ?? ""), overrides: Object.keys(cfg.models[p] ?? {}).length });
   };
   const me = process.env.PI_SPAWNED === "1" ? agentsByName().get(String(process.env.PI_AGENT_TYPE ?? "")) : undefined;
-  const run: Run = { main: process.env.PI_SPAWNED !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), said: {}, noted: new Set() };
+  const run: Run = { main: process.env.PI_SPAWNED !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), cwd: "", since: Date.now(), said: {}, noted: new Set() };
   let hooks = makeHooks(run), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
   let fired = new Map<string, number>(), noted = new Map<string, number>();   // per hook: times it fired / notes delivered
   let outs: string[] = [];                                                    // this run's result texts (pre-check)
@@ -135,7 +135,7 @@ export default function (pi: ExtensionAPI) {
     return `${HT(ctx)} ${values.retracted ? "Previous message retracted: " : ""}${hook.text(values, run)}`;
   }
 
-  pi.on("session_start", async (_e: any, ctx: any) => { run.loaded = new Set(); reset(); preset = ""; usePreset(ctx?.model); });
+  pi.on("session_start", async (_e: any, ctx: any) => { run.loaded = new Set(); run.since = Date.now(); reset(); preset = ""; usePreset(ctx?.model); });
   pi.on("model_select", async (event: any) => usePreset(event?.model));
   pi.on("input", async (event: any) => {
     const m = /^\/skill:([\w.-]+)/.exec(String(event?.text ?? ""));
@@ -172,6 +172,7 @@ export default function (pi: ExtensionAPI) {
   pi.events.on(CONTEXT_LOST, (d: any) => { if (d?.paths === "all") { const said = run.said; reset(); run.said = said; } });
 
   pi.on("tool_result", async (event: any, ctx: any) => {
+    if (ctx?.cwd) run.cwd = String(ctx.cwd);
     const call = toCall(event, turn, turn !== lastTurn);
     lastTurn = turn;
     hist.push(call);
