@@ -180,3 +180,27 @@ export function markCompletedSteps(text: string, items: TodoItem[]): number {
 	}
 	return doneSteps.length;
 }
+
+/**
+ * [DONE:n] -> open boxes of a plan file the model wrote itself (no /plan, no TodoItem list). The step number is the
+ * line's leading "n."/"n)" when it has one, else its position among the plan's boxes (ticked ones count too).
+ * Only "- [ ]" lines are touched.
+ */
+export function tickPlanMarkers(text: string, message: string): { text: string; ticked: number[] } {
+	const done = new Set(extractDoneSteps(message));
+	if (done.size === 0) return { text, ticked: [] };
+	const lines = text.split("\n");
+	const ticked: number[] = [];
+	let ordinal = 0;
+	for (let i = 0; i < lines.length; i++) {
+		const m = /^(\s*)- \[[ x]\]((?:\s*\d+[.)])?\s+)/.exec(lines[i]);
+		if (!m) continue;
+		ordinal++;
+		if (!lines[i].startsWith(`${m[1]}- [ ]`)) continue;
+		const n = m[2] && /\d+/.test(m[2]) ? Number(/\d+/.exec(m[2])![0]) : ordinal;
+		if (!done.has(n)) continue;
+		lines[i] = lines[i].replace("- [ ]", "- [x]");
+		ticked.push(n);
+	}
+	return { text: lines.join("\n"), ticked };
+}

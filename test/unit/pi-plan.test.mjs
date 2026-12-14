@@ -122,3 +122,15 @@ test("lean agent types (PI_AGENT_LEAN=1): nothing added to the system prompt", a
   const h = await load(["pi-plan"], { env: { PI_AGENT_LEAN: "1" } });
   assert.equal(await start(h), undefined);
 });
+
+test("a hand-written .agent/plan-*.md ticks from [DONE:n] with no /plan and no edit", async () => {
+  const h = await load(["pi-plan"]);
+  const rel = ".agent/plan-my-task.md";
+  fs.mkdirSync(path.join(h.cwd, ".agent"), { recursive: true });
+  fs.writeFileSync(path.join(h.cwd, rel), "# my-task\n\n- [ ] 1. read x\n- [ ] 2. edit y\n- [ ] 3. test z\n");
+  await h.emit("turn_end", { message: assistant("done with step two [DONE:2]") }, h.ctx());
+  const body = fs.readFileSync(path.join(h.cwd, rel), "utf8");
+  assert.match(body, /- \[ \] 1\. read x/);
+  assert.match(body, /- \[x\] 2\. edit y/);
+  assert.match(body, /- \[ \] 3\. test z/, "only the named step");
+});

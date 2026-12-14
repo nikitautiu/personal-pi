@@ -48,8 +48,8 @@
 - Locate code with grep, then read files in ranges (offset/limit). Make independent reads/greps in the same turn.
   These rules (AGENTS.md) are already in your context; don't read them again.
 - Before editing, write a short plan to `.agent/plan-<task-name>.md` (a few kebab-case words naming the task): 3-6
-  `- [ ]` steps and a "done when" line; tick steps as you finish them. One file per task. Skip it for one-step
-  changes.
+  `- [ ]` steps and a "done when" line; tick steps as you finish them, or end the reply with `[DONE:n]` and the
+  harness ticks box n in the newest plan file (no edit turn). One file per task. Skip it for one-step changes.
 - Copy oldText verbatim from a fresh read of those exact lines; one small hunk per edit. Prefer edit over write;
   never rewrite a file > 200 lines.
 - After each edit, run the narrowest relevant test/lint/typecheck before editing another file. Keep verification

@@ -1,5 +1,5 @@
 import type { ExtensionAPI, ExtensionContext } from "@mariozechner/pi-coding-agent";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensureAgentDir, HT, LOG } from "../../_lib/harness.ts";
 import { selectPlanNextActionWithInlineNote } from "./plan-action-ui";
@@ -8,6 +8,7 @@ import {
 	isSafeReadOnlyCommand,
 	markCompletedSteps,
 	normalizeArg,
+	tickPlanMarkers,
 	type TodoItem,
 } from "./utils";
 
@@ -372,27 +373,53 @@ export default function planExtension(pi: ExtensionAPI): void {
 		} catch {}
 	};
 
+	/** The newest `.agent/plan-*.md` in the cwd: a plan the model wrote itself (AGENTS.md), with no /plan state. */
+	const newestPlanFile = (cwd?: string): string | null => {
+		if (!cwd) return null;
+		try {
+			let best = "", bestMs = -1;
+			for (const f of readdirSync(join(cwd, ".agent"))) {
+				if (!/^plan-.+\.md$/.test(f)) continue;
+				const ms = statSync(join(cwd, ".agent", f)).mtimeMs;
+				if (ms > bestMs) { bestMs = ms; best = `.agent/${f}`; }
+			}
+			return best || null;
+		} catch { return null; }
+	};
+
+	/** Tick the boxes named by [DONE:n] in a plan file, approved or hand-written. */
+	const tickFileByOrdinal = (cwd: string | undefined, rel: string | null, text: string): void => {
+		if (!cwd || !rel) return;
+		try {
+			const file = join(cwd, rel);
+			const out = tickPlanMarkers(readFileSync(file, "utf8"), text);
+			if (!out.ticked.length) return;
+			writeFileSync(file, out.text);
+			LOG(pi, "pi-plan", "plan-tick", { path: rel, steps: out.ticked });
+		} catch {}
+	};
+
 	pi.on("turn_end", async (event, ctx) => {
-		if (!executionMode || todoItems.length === 0) {
-			return;
-		}
-
 		const text = getAssistantTextFromMessage(event.message);
-		if (!text) {
-			return;
+		if (!text) return;
+
+		if (executionMode && todoItems.length > 0) {
+			const completedCount = markCompletedSteps(text, todoItems);
+			if (completedCount > 0) {
+				setStatus(ctx);
+				tickPlanFile(ctx);
+			}
+
+			if (todoItems.every((item) => item.completed)) {
+				executionMode = false;
+				setStatus(ctx);
+				notify(pi, ctx, "All tracked plan steps are complete.", "info");
+			}
 		}
 
-		const completedCount = markCompletedSteps(text, todoItems);
-		if (completedCount > 0) {
-			setStatus(ctx);
-			tickPlanFile(ctx);
-		}
-
-		if (todoItems.every((item) => item.completed)) {
-			executionMode = false;
-			setStatus(ctx);
-			notify(pi, ctx, "All tracked plan steps are complete.", "info");
-		}
+		// Any `.agent/plan-*.md` (the model writes these itself outside /plan): [DONE:n] in the reply ticks it, so
+		// finishing a step needs no extra edit turn.
+		tickFileByOrdinal(ctx.cwd, planFile ?? newestPlanFile(ctx.cwd), text);
 	});
 
 	pi.on("agent_end", async (event, ctx) => {
