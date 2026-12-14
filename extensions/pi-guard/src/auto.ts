@@ -107,6 +107,9 @@ export function hardStopBash(raw: string, all: CommandRef[]): string | undefined
 	const names = all.map((c) => path.basename(getCommandName(c) ?? ""));
 	const hit = names.find((n) => auto.hardStop.includes(n));
 	if (hit) return hit;
+	// LOCAL PATCH 0016: a spawn key (patch 0010) may send the session's transcript to another endpoint — the
+	// user's call, like sudo: the dialog, never the judge.
+	if (raw.startsWith("spawn:")) return "helper spawn";
 	if (raw.includes("PI_GUARD_")) return "PI_GUARD_ variable";
 	if (DOT_PI.test(raw)) return ".pi directory";
 	return undefined;

@@ -1,0 +1,54 @@
+diff -ru src/auto.ts b/src/auto.ts
+--- a/src/auto.ts	2026-12-14 09:34:33.408142182 +0100
++++ b/src/auto.ts	2026-12-14 09:32:36.995940685 +0100
+@@ -107,6 +107,9 @@
+ 	const names = all.map((c) => path.basename(getCommandName(c) ?? ""));
+ 	const hit = names.find((n) => auto.hardStop.includes(n));
+ 	if (hit) return hit;
++	// LOCAL PATCH 0016: a spawn key (patch 0010) may send the session's transcript to another endpoint — the
++	// user's call, like sudo: the dialog, never the judge.
++	if (raw.startsWith("spawn:")) return "helper spawn";
+ 	if (raw.includes("PI_GUARD_")) return "PI_GUARD_ variable";
+ 	if (DOT_PI.test(raw)) return ".pi directory";
+ 	return undefined;
+diff -ru src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-12-14 09:34:33.409501864 +0100
++++ b/src/index.ts	2026-12-14 09:32:36.996035991 +0100
+@@ -32,6 +32,9 @@
+ 	ToolCallInput,
+ 	ToolRules,
+ } from "./types.ts";
++// LOCAL PATCH 0016: the preset table (config/agents/models.json, through ../_lib) tells which helper start would
++// run on a second endpoint. Binds this copy of pi-guard to this repo (the tarball build would not resolve it).
++import { agentModels, agentsByName, helperPreset, presetOf, remotePresets, splitAgent } from "../../_lib/agents.ts";
+ 
+ // LOCAL PATCH 0015: a model behind OpenRouter, decided by its endpoint (docs/spec.md), never by a provider name
+ const isRemoteModel = (m: any): boolean =>
+@@ -147,9 +150,24 @@
+ 		value = `spawn:${agent}`;
+ 	}
+ 	if (typeof value !== "string" || value.trim() === "") return;
+-	// LOCAL PATCH 0015: a session already on a remote model starts helpers on remote models (spawn:<type>.<preset>)
+-	// without asking; the data already leaves with the session itself. From a local session they still ask.
+-	if (tool === "interactive_shell" && /^spawn:[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value) && isRemoteModel(ctx.model)) return;
++	// LOCAL PATCH 0016 (was 0015): a helper on a remote model sends the session's transcript to a second endpoint.
++	// From a remote session, a helper is skipped only when it would run locally or on the same OpenRouter model the
++	// session already talks to: the effective preset comes from the card and the start key (helperPreset, the rule
++	// agents-harness and tools/pi-agent apply). A different remote preset falls through to the spawn:<...> ask
++	// (patch 0010), never judged by auto mode (handlers.ts keeps spawn keys on the dialog). A local session still
++	// asks for every remote preset; an unknown card, key or session model asks too (conservative).
++	if (tool === "interactive_shell" && isRemoteModel(ctx.model) && /^spawn:/.test(String(value))) {
++		const cfg = agentModels();
++		const parent = presetOf(ctx.model, cfg);
++		if (remotePresets(cfg).includes(parent)) {
++			const { name, preset } = splitAgent(String(value).slice("spawn:".length));
++			const type = agentsByName().get(name);
++			if (type) {
++				const helper = helperPreset(type, preset, parent, cfg);
++				if (helper === "" || helper === parent) return;
++			}
++		}
++	}
+ 
+ 	switch (matcher.type) {
+ 		case "bash": {

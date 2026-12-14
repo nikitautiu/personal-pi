@@ -130,15 +130,23 @@ test("remote model: asked before the run (input), saved per project; stopped wit
   } finally { delete process.env.PI_GUARD_NO_ASK; }
 });
 
-test("OpenRouter session: spawn:<type>.<preset> needs no approval; from any other session it still asks", async () => {
+// LOCAL PATCH 0016: from a remote session, a helper is skipped only when it would run locally or on the same
+// OpenRouter model (helperPreset, from the card and the key); a different remote preset asks.
+test("OpenRouter session: a helper on the same model or local passes; another preset asks; local session always asks", async () => {
   const S = fakeHome();
-  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+  const DEEPSEEK = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+  const GLM = { provider: "remote-1m", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
   const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
-  const call = (model) => h.toolCall("interactive_shell", { spawn: { agent: "scout.glm", prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
-  assert.equal((await call(REMOTE)).block, undefined);
-  assert.match((await call({ provider: "tabby", id: "q" })).reason ?? "", /No interactive session/);
-  assert.match((await call({ provider: "tabby", id: "q", baseUrl: "http://10.0.0.5:8183/v1" })).reason ?? "", /No interactive session/,
+  const call = (model, agent) => h.toolCall("interactive_shell", { spawn: { agent, prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
+  assert.equal((await call(DEEPSEEK, "scout.deepseek")).block, undefined, "same model as the session: nothing new leaves");
+  assert.equal((await call(DEEPSEEK, "scout")).block, undefined, "the card's remoteModel is the session's model too");
+  assert.equal((await call(DEEPSEEK, "answer")).block, undefined, "a local helper from a remote session brings data back");
+  assert.match((await call(DEEPSEEK, "scout.glm")).reason ?? "", /No interactive session/, "a different remote preset: a second endpoint");
+  assert.match((await call(DEEPSEEK, "scout.bogus")).reason ?? "", /No interactive session/, "an unknown preset asks");
+  assert.match((await call(GLM, "scout.deepseek")).reason ?? "", /No interactive session/, "same from a GLM session");
+  assert.match((await call({ provider: "tabby", id: "q" }, "scout.deepseek")).reason ?? "", /No interactive session/, "a local session asks for every remote preset");
+  assert.match((await call({ provider: "tabby", id: "q", baseUrl: "http://10.0.0.5:8183/v1" }, "scout.deepseek")).reason ?? "", /No interactive session/,
     "a Tabby on another machine is not OpenRouter");
-  assert.match((await call({ ...REMOTE, baseUrl: "http://10.0.0.5:8183/v1" })).reason ?? "", /No interactive session/,
-    "decided by the endpoint, not the provider name");
+  assert.match((await call({ provider: "openrouter", id: "other/lab-model", baseUrl: "https://openrouter.ai/api/v1" }, "scout.deepseek")).reason ?? "",
+    /No interactive session/, "an OpenRouter model outside models.json asks (conservative)");
 });

@@ -32,6 +32,9 @@ import type {
 	ToolCallInput,
 	ToolRules,
 } from "./types.ts";
+// LOCAL PATCH 0016: the preset table (config/agents/models.json, through ../_lib) tells which helper start would
+// run on a second endpoint. Binds this copy of pi-guard to this repo (the tarball build would not resolve it).
+import { agentModels, agentsByName, helperPreset, presetOf, remotePresets, splitAgent } from "../../_lib/agents.ts";
 
 // LOCAL PATCH 0015: a model behind OpenRouter, decided by its endpoint (docs/spec.md), never by a provider name
 const isRemoteModel = (m: any): boolean =>
@@ -147,9 +150,24 @@ async function handleMatchedTool(
 		value = `spawn:${agent}`;
 	}
 	if (typeof value !== "string" || value.trim() === "") return;
-	// LOCAL PATCH 0015: a session already on a remote model starts helpers on remote models (spawn:<type>.<preset>)
-	// without asking; the data already leaves with the session itself. From a local session they still ask.
-	if (tool === "interactive_shell" && /^spawn:[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value) && isRemoteModel(ctx.model)) return;
+	// LOCAL PATCH 0016 (was 0015): a helper on a remote model sends the session's transcript to a second endpoint.
+	// From a remote session, a helper is skipped only when it would run locally or on the same OpenRouter model the
+	// session already talks to: the effective preset comes from the card and the start key (helperPreset, the rule
+	// agents-harness and tools/pi-agent apply). A different remote preset falls through to the spawn:<...> ask
+	// (patch 0010), never judged by auto mode (handlers.ts keeps spawn keys on the dialog). A local session still
+	// asks for every remote preset; an unknown card, key or session model asks too (conservative).
+	if (tool === "interactive_shell" && isRemoteModel(ctx.model) && /^spawn:/.test(String(value))) {
+		const cfg = agentModels();
+		const parent = presetOf(ctx.model, cfg);
+		if (remotePresets(cfg).includes(parent)) {
+			const { name, preset } = splitAgent(String(value).slice("spawn:".length));
+			const type = agentsByName().get(name);
+			if (type) {
+				const helper = helperPreset(type, preset, parent, cfg);
+				if (helper === "" || helper === parent) return;
+			}
+		}
+	}
 
 	switch (matcher.type) {
 		case "bash": {
