@@ -35,15 +35,17 @@ export async function endpointOf(ctx: any, model: any = ctx?.model): Promise<{ b
   const base = String(auth.baseUrl ?? model?.baseUrl ?? "").replace(/\/$/, "");
   return base ? { base, key: String(auth.apiKey), headers: { ...(auth.headers ?? {}), Authorization: `Bearer ${auth.apiKey}` } } : undefined;
 }
-export function remoteRouting(dir = AGENTS_DIR()): Record<string, unknown> {
+export function remoteRouting(modelId = "", dir = AGENTS_DIR()): Record<string, unknown> {
+  const cfg = agentModels(dir);
   const r: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(agentModels(dir).routing ?? {})) if (!k.startsWith("_")) r[k] = v;
-  return { ...r, zdr: true, data_collection: "deny" };
+  for (const [k, v] of Object.entries(cfg.routing ?? {})) if (!k.startsWith("_")) r[k] = v;
+  const own = modelId ? remotePresetOf(modelId, cfg)?.routing : undefined;
+  return { ...r, ...(own && typeof own === "object" && !Array.isArray(own) ? own : {}), zdr: true, data_collection: "deny" };
 }
 /** A request's own routing block under ours: our block wins, except `order` (the upstream pin is a default: a request
  *  that names its own providers keeps them). */
-export function withRouting(own: any, dir = AGENTS_DIR()): Record<string, unknown> {
-  const ours = remoteRouting(dir);
+export function withRouting(own: any, modelId = "", dir = AGENTS_DIR()): Record<string, unknown> {
+  const ours = remoteRouting(modelId, dir);
   return { ...(own ?? {}), ...ours, ...(Array.isArray(own?.order) && own.order.length ? { order: own.order } : {}) };
 }
 
@@ -104,6 +106,11 @@ export function helperPreset(a: AgentType, preset: string, parent: string, cfg: 
   const m = p ? (a.remoteModel ?? a.model) : a.model;
   const r = m === "inherit" ? p : m;
   return remotes.includes(r) ? r : "";
+}
+/** The models.json remote preset whose OpenRouter id is `id` (undefined when none). */
+export function remotePresetOf(id: string, cfg: any = agentModels()): any {
+  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === id);
+  return hit ? hit[1] : undefined;
 }
 /** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id, `local` for any model not on
  *  OpenRouter (Tabby), "" for an unknown remote model or none (callers then use their global settings). */

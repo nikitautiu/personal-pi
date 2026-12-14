@@ -101,7 +101,7 @@ export function buildBody(card: AgentType, input: string, ctx: any, parent: any 
 
 /** A side-call body for OpenRouter (exported for tests): local-only fields out, routing floor, thinking off (or minimal). */
 export function toRemote(body: any, model: string, schema?: any, effort: "none" | "minimal" = "none"): any {
-  const b: any = { ...body, model, provider: withRouting(body.provider), reasoning: { effort } };
+  const b: any = { ...body, model, provider: withRouting(body.provider, model), reasoning: { effort } };
   for (const k of ["chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning_effort"]) delete b[k];
   if (effort !== "none") b.max_tokens = (b.max_tokens ?? 200) + 1000;
   if (schema) b.response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema } };

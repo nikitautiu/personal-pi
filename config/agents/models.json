@@ -14,7 +14,7 @@
     "report_note": "(stopped at the turn limit of {max}; the report below is the child's last answer)"
   },
   "routing": {
-    "_doc": "OpenRouter provider routing sent with every remote request (gen-remote-providers.py puts it in the providers; extensions/remote-harness forces it on anything bound for openrouter.ai, with zdr: true and data_collection: deny always on top).",
+    "_doc": "OpenRouter provider routing sent with every remote request (gen-remote-providers.py puts it in the providers; extensions/remote-harness forces it on anything bound for openrouter.ai, with zdr: true and data_collection: deny always on top). A preset may add its own `routing` object: it overrides these keys for that model only (e.g. a looser `quantizations` list for a model served mostly at fp4); zdr and data_collection cannot be overridden.",
     "zdr": true,
     "data_collection": "deny",
     "quantizations": [

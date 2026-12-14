@@ -1,7 +1,7 @@
 // remote-harness: privacy floor + per-call log for remote models (OpenRouter).
 // - Every request bound for openrouter.ai (any provider: remote-*, the built-in "openrouter", a hand-made one) gets
-//   the routing block from config/agents/models.json "routing" as payload.provider, with zdr: true and
-//   data_collection: "deny" always on top: a request can't reach a non-ZDR endpoint even if a provider config lacks
+//   the routing block from config/agents/models.json "routing" (plus the model's preset `routing` override, if any)
+//   as payload.provider, with zdr: true and data_collection: "deny" always on top: a request can't reach a non-ZDR endpoint even if a provider config lacks
 //   compat.openRouterRouting. The block's `order` pins the upstream providers so a session keeps its prompt cache
 //   (a request that names its own order keeps it). (pi swallows errors thrown here and sends anyway, so the guard rewrites, it can't throw.)
 //   Loaded late (after every payload rewriter, before perf-harness) so nothing changes it afterwards.
@@ -15,7 +15,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { LOG, disabled } from "../_lib/harness.ts";
 import { isOpenRouter, remoteRouting, withRouting } from "../_lib/agents.ts";
 
-export const routing = (): Record<string, unknown> => remoteRouting();
+export const routing = (modelId = ""): Record<string, unknown> => remoteRouting(modelId);
 
 export default function (pi: ExtensionAPI) {
   if (disabled("REMOTE", "REMOTE_GUARD")) return;
@@ -30,7 +30,7 @@ export default function (pi: ExtensionAPI) {
       LOG(pi, "remote-harness", "foreign-provider", { provider: prov, model: ctx.model.id });
       try { ctx.ui?.notify?.(`remote-harness: ${prov}/${ctx.model.id} is not a remote-* provider; ZDR routing forced anyway`, "warning"); } catch {}
     }
-    return { ...event.payload, provider: withRouting(event.payload.provider) };
+    return { ...event.payload, provider: withRouting(event.payload.provider, String(ctx?.model?.id ?? "")) };
   });
 
   pi.on("message_end", async (event: any, ctx: any) => {
