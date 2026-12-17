@@ -153,14 +153,14 @@ test("command + spawn together: blocked with a fix hint before pi-guard would as
   assert.match(r.reason, /use spawn alone: put the brief in spawn.prompt/);
 });
 
-const RMODEL = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 1048576, baseUrl: "https://openrouter.ai/api/v1" };
+const RMODEL = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
 
 const sessionModel = () => JSON.parse(process.env.PI_SESSION_MODEL ?? "null");
 
 test("the session's model is exported for children as PI_SESSION_MODEL (provider, id, URL), any provider", async () => {
   const h = await load(["agents-harness"]);
   await h.emit("session_start", {}, h.ctx({ model: RMODEL }));
-  assert.deepEqual(sessionModel(), { provider: "remote-1m", id: RMODEL.id, baseUrl: RMODEL.baseUrl });
+  assert.deepEqual(sessionModel(), { provider: "remote-400k", id: RMODEL.id, baseUrl: RMODEL.baseUrl });
   await h.emit("model_select", { model: { provider: "tabby", id: "qwen3.8-27b", baseUrl: "http://10.0.0.5:8183/v1" } });
   assert.deepEqual(sessionModel(), { provider: "tabby", id: "qwen3.8-27b", baseUrl: "http://10.0.0.5:8183/v1" });
   await h.emit("model_select", { model: undefined });
@@ -185,7 +185,7 @@ test("a type on a remote model and inherit-types under a remote parent count aga
   process.env.PI_SESSION_MODEL = JSON.stringify(RMODEL);
   assert.match((await h.toolCall("interactive_shell", spawn("general"))).reason, /remote agents are already running/);
   const f = await h.toolCall("interactive_shell", spawn("general", { mode: "fork" }));
-  assert.match(f.reason, /to deepseek \(remote\)/, "remote fork note names the preset");
+  assert.match(f.reason, /to deepseek-1214 \(remote\)/, "remote fork note names the preset");
   delete process.env.PI_SESSION_MODEL;
 });
 
@@ -195,14 +195,14 @@ test("a start key with a model: unknown presets and remote: false types are bloc
   process.env.XDG_RUNTIME_DIR = rt.XDG_RUNTIME_DIR;
   delete process.env.PI_SESSION_MODEL;
   const bad = await h.toolCall("interactive_shell", spawn("scout.gpt"));
-  assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek, glm, glm-flash; types that take one: general, scout, worker\./);
+  assert.match(bad.reason, /"scout" can't run on model "gpt"\. Remote models: deepseek-1214, deepseek-1017, deepseek, glm, glm-flash; types that take one: general, scout, worker\./);
   assert.match((await h.toolCall("interactive_shell", spawn("scout.local"))).reason, /can't run on model "local"/);
   assert.match((await h.toolCall("interactive_shell", spawn("answer.deepseek"))).reason, /"answer" can't run on model "deepseek"/);
   assert.equal(h.logsOf("agents-harness", "model-blocked").length, 3);
   assert.match((await h.toolCall("interactive_shell", spawn("nope.deepseek"))).reason, /unknown agent type "nope\.deepseek"/);
   assert.equal((await h.toolCall("interactive_shell", spawn("scout.deepseek"))).block, undefined);
   const f = await h.toolCall("interactive_shell", spawn("scout.deepseek", { mode: "fork" }));
-  assert.match(f.reason, /to deepseek \(remote\)/, "a fork to a remote model gets the remote fork note");
+  assert.match(f.reason, /to deepseek-1214 \(remote\)/, "a fork to a remote model gets the remote fork note");
   const n = await h.toolCall("interactive_shell", spawn("general.glm"));
   assert.match(n.reason, /"general" is the full model/, "the type's own nudge still applies");
 });

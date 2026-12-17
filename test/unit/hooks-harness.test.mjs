@@ -46,8 +46,8 @@ test("a helper that can't write (scout: no write/edit) gets no checkpoint; a wor
   delete process.env.PI_SPAWNED; delete process.env.PI_AGENT_TYPE;
 });
 
-test("per-model modes: deepseek runs note hooks in shadow, glm has them off, local keeps hooks.json; HOOKS_MODE wins; /model switches", async () => {
-  const DS = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+test("per-model modes: deepseek keeps only the delegation/plan hooks, glm has all off, local keeps hooks.json; HOOKS_MODE wins; /model switches", async () => {
+  const DS = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
   const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
   const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   async function checkpoint(model, env = {}, switchTo) {
@@ -59,8 +59,8 @@ test("per-model modes: deepseek runs note hooks in shadow, glm has them off, loc
     return { h, note: note(last), modes: h.logsOf("hooks-harness", "checkpoint").map((l) => l.mode) };
   }
   const ds = await checkpoint(DS);
-  assert.deepEqual([ds.note, ds.modes], ["", ["shadow"]], "deepseek: logged, not shown");
-  assert.deepEqual(ds.h.logsOf("hooks-harness", "profile").map((l) => l.preset), ["deepseek"]);
+  assert.deepEqual([ds.note, ds.modes], ["", []], "deepseek: checkpoint is off; only suggest-delegate, delegate-reads, plan-first stay on");
+  assert.deepEqual(ds.h.logsOf("hooks-harness", "profile").map((l) => l.preset), ["deepseek-1214"]);
   const glm = await checkpoint(GLM);
   assert.deepEqual([glm.note, glm.modes], ["", []], "glm: off");
   const local = await checkpoint(LOCAL);
@@ -69,7 +69,7 @@ test("per-model modes: deepseek runs note hooks in shadow, glm has them off, loc
   assert.deepEqual(forced.modes, ["note"], "HOOKS_MODE beats the model's entry");
   const switched = await checkpoint(DS, {}, LOCAL);
   assert.deepEqual(switched.modes, ["note"], "after /model to local the global mode applies");
-  const unknown = await checkpoint({ provider: "remote-1m", id: "someone/other-model" });
+  const unknown = await checkpoint({ provider: "remote-400k", id: "someone/other-model" });
   assert.deepEqual(unknown.modes, ["note"], "a remote model without a preset uses the global modes");
 });
 

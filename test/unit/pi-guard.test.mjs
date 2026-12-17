@@ -100,7 +100,7 @@ test("regression (patch 0013): settings that list only extra matchers keep the b
 // LOCAL PATCH 0015: prompts to a remote model need an approval (pseudo-tool remote_model, default ask, not "*")
 test("remote model: asked before the run (input), saved per project; stopped without a UI; local and children pass", async () => {
   const S = fakeHome();
-  const REMOTE = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+  const REMOTE = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
   const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   const vars = { HOME: S + "home" }, prev = { HOME: process.env.HOME };
   Object.assign(process.env, vars);
@@ -134,11 +134,11 @@ test("remote model: asked before the run (input), saved per project; stopped wit
 // OpenRouter model (helperPreset, from the card and the key); a different remote preset asks.
 test("OpenRouter session: a helper on the same model or local passes; another preset asks; local session always asks", async () => {
   const S = fakeHome();
-  const DEEPSEEK = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
-  const GLM = { provider: "remote-1m", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+  const DEEPSEEK = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+  const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
   const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
   const call = (model, agent) => h.toolCall("interactive_shell", { spawn: { agent, prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
-  assert.equal((await call(DEEPSEEK, "scout.deepseek")).block, undefined, "same model as the session: nothing new leaves");
+  assert.equal((await call(DEEPSEEK, "scout.deepseek")).block, undefined, "same endpoint via the alias: nothing new leaves");
   assert.equal((await call(DEEPSEEK, "scout")).block, undefined, "the card's remoteModel is the session's model too");
   assert.equal((await call(DEEPSEEK, "answer")).block, undefined, "a local helper from a remote session brings data back");
   assert.match((await call(DEEPSEEK, "scout.glm")).reason ?? "", /No interactive session/, "a different remote preset: a second endpoint");

@@ -356,6 +356,26 @@ Your decisions (parked)
 
 ## Done (newest first; details in the commits and the README)
 
+- **DeepSeek delegation nudges off; model-switch prompt fix** (2026-12-17): `suggest-delegate` and `delegate-reads`
+  are `off` on `deepseek-1214`/`deepseek-1017` (post-mortem: 4 of 15 live suggest-delegate notes led to a delegate,
+  most ignores were 1-3-call Q&A; submit-check no longer runs there). `config/AGENTS.md` delegation section now
+  names the 4+ files/pages threshold, agent-type choice, and `delegate` vs direct `interactive_shell` for other
+  agent CLIs. `model-prompt-harness` syncs on `model_select` and removes a stale section; `pi-plan` refreshes
+  `systemPromptOptions.model` from `ctx.model` before forcing the prompt, so the startup Qwen `<model>` section no
+  longer sticks after a switch. Tests: model-prompt-harness + pi-plan cases added and green; full suite still has
+  the 4 unrelated agents-harness failures.
+- **`wait` tool + delegation wording** (2026-12-15): `wait({sessionId?})` in `agents-harness/delegate.ts` pauses for a
+  background helper report when the model has nothing else to do, returns it inline, suppresses the duplicate
+  message, caps at `WAIT_MAX_MS` (270s), handles abort/missing reports, and logs `wait-*`; `delegate` result and
+  `AGENTS.md` now say continue non-overlapping work or call `wait` / end turn, don't poll or duplicate (opencode
+  wording). Unit tests added; DeepSeek candidate line updated. Live tmux smoke not run.
+- **Per-model prompt sections + opencode behavior rules** (2026-12-15): `model-prompt-harness` injects
+  `config/model-prompts/<preset>.md` (exact preset, then family prefix; frozen per preset; lean helpers skipped;
+  `MODEL_PROMPT_DISABLE`) before `pi-plan`; local-only framing moved to `local.md`, common `AGENTS.md` made
+  model-neutral and given five behavior rules from opencode (question != edit, no invented blockers, steering,
+  compaction continuation, self-contained report, no unsolicited warnings). DeepSeek delegation A/B pending live
+  sessions; no `deepseek.md` yet. Tests: new unit test + invariants green (4 unrelated agents-harness failures
+  remain in the full suite).
 - GLM-5.3 Flash, and no more 256K remote window (2026-12-14). Remote models run on `remote-400k` or `remote-1m` only
   (user: the 256K tier is not needed there). `z-ai/glm-5.3-flash` ($0.074/$0.24 per 1M, 1M ctx, text+image) gets its
   own preset `glm-flash`; it is served mostly at fp4/nvfp4, so a preset may now carry a `routing` override

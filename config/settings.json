@@ -1,5 +1,8 @@
 {
   "defaultThinkingLevel": "medium",
+  "modelThinkingLevels": {
+    "remote-400k/deepseek/deepseek-v4.1-flash-1214": "high"
+  },
   "enableInstallTelemetry": false,
   "hideThinkingBlock": true,
   "cacheWarming": "off",
@@ -224,12 +227,18 @@
         "spawn:scout": "allow",
         "spawn:worker": "allow",
         "spawn:general.deepseek": "ask",
+        "spawn:general.deepseek-1017": "ask",
+        "spawn:general.deepseek-1214": "ask",
         "spawn:general.glm": "ask",
         "spawn:general.glm-flash": "ask",
         "spawn:scout.deepseek": "ask",
+        "spawn:scout.deepseek-1017": "ask",
+        "spawn:scout.deepseek-1214": "ask",
         "spawn:scout.glm": "ask",
         "spawn:scout.glm-flash": "ask",
         "spawn:worker.deepseek": "ask",
+        "spawn:worker.deepseek-1017": "ask",
+        "spawn:worker.deepseek-1214": "ask",
         "spawn:worker.glm": "ask",
         "spawn:worker.glm-flash": "ask"
       }

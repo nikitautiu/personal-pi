@@ -107,10 +107,10 @@ test("a Tabby on another machine is just a URL and a key file; SSRF allowance co
 test("precedence: flags > environment > config file > defaults; an empty value turns an input off", () => {
   const m = machine({ openrouter: true, serverKeys: true });
   const deck = ["--config", machineFile("deck")];
-  assert.equal(check(m, deck).read("settings.json").defaultModel, "deepseek/deepseek-v4.1-flash-1017");
+  assert.equal(check(m, deck).read("settings.json").defaultModel, "deepseek/deepseek-v4.1-flash-1214");
   assert.equal(check(m, deck, { DEFAULT_MODEL: "glm" }).read("settings.json").defaultModel, "z-ai/glm-5.3");
   assert.equal(check(m, [...deck, "--default-model", "deepseek"], { DEFAULT_MODEL: "glm" }).read("settings.json").defaultModel,
-    "deepseek/deepseek-v4.1-flash-1017");
+    "deepseek/deepseek-v4.1-flash-1214");
   const off = check(m, ["--config", machineFile("desktop")], { TABBY_URL: "" });
   assert.ok(!providers(off).includes("tabby"));
   assert.equal(off.read("settings.json").defaultProvider, "remote-400k", "default falls back to an available model");

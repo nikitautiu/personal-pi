@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Generate the remote pi providers remote-400k and remote-1m (OpenRouter) from the remote presets in
+"""Generate the remote pi provider remote-400k (OpenRouter) from the remote presets in
 config/agents/models.json, into config/models.json.template (install.sh renders it per machine).
 
     tools/gen-remote-providers.py          write
     tools/gen-remote-providers.py --check  exit 1 if out of date (unit test)
 
-remote-400k = 409,600 (user 2026-12-11: DeepSeek is much more reliable at 400K than near 1M); remote-1m = the
-model's full window. The 256K tier is gone (2026-12-14: no need for it on remote models). Compaction: settings.json
-compaction.reserveTokens (32,768) for every model. The preset's `provider` is its default window (deepseek, glm:
-remote-400k); /model switches.
+remote-400k = 409,600 for every preset (user 2026-12-14: 400K is a much more sensible threshold than the full
+window, and 1M is no longer generated). Presets with `aliasOf` are left out (they are a second name for another
+preset's model, not a /model entry). Compaction: settings.json compaction.reserveTokens (32,768) for every model.
 Privacy: compat.openRouterRouting (ZDR endpoints only, no data collection, fp8 or better) is sent with every
 request; extensions/remote-harness forces the same block on anything bound for openrouter.ai (fail-closed).
 apiKey is a placeholder: install.sh renders the key command from its OpenRouter key file input (default
@@ -21,10 +20,11 @@ PRESETS = os.path.join(ROOT, "config", "agents", "models.json")
 TEMPLATE = os.path.join(ROOT, "config", "models.json.template")
 BASE_URL = "https://openrouter.ai/api/v1"
 KEY_CMD = "__OPENROUTER_KEY_COMMAND__"   # rendered by install.sh
-WINDOWS = {"remote-400k": 409_600, "remote-1m": None}   # None = the model's own window
+WINDOWS = {"remote-400k": 409_600}
 
 def remote_presets():
-    return {k: v for k, v in json.load(open(PRESETS, encoding="utf-8"))["models"].items() if v.get("location") == "remote"}
+    return {k: v for k, v in json.load(open(PRESETS, encoding="utf-8"))["models"].items()
+            if v.get("location") == "remote" and not v.get("aliasOf")}
 
 
 def routing():

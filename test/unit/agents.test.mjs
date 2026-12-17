@@ -10,7 +10,7 @@ const py = (args, env = {}) => execFileSync("python3", ["-I", ...args], { cwd: R
 const argv = (...a) => JSON.parse(py([path.join(ROOT, "tools/pi-agent"), ...a, "--print-argv"], { PI_BIN: "/x/pi", PI_SESSION_MODEL: "" }));
 const TABBY = ["--provider", "tabby", "--model", "qwen3.8-27b"];
 const OR = (provider, id) => JSON.stringify({ provider, id, baseUrl: "https://openrouter.ai/api/v1" });
-const DS = "deepseek/deepseek-v4.1-flash-1017", GLM = "z-ai/glm-5.3";
+const DS = "deepseek/deepseek-v4.1-flash-1214", GLM = "z-ai/glm-5.3";
 
 test("generated files are in sync with config/agents (run tools/gen-agents.py)", () => {
   assert.match(py([path.join(ROOT, "tools/gen-agents.py"), "--check"]), /up to date/);
@@ -113,7 +113,7 @@ test("<type>.<preset> starts the same card on that preset's OpenRouter model", (
   assert.deepEqual(model(rargv({}, "scout.glm", "x")), ["remote-400k", GLM]);
   const fork = rargv({}, "general.glm", "--spawned", "--fork", "/s/p.jsonl", "x").exec;
   assert.deepEqual(fork.slice(1, 7), ["--provider", "remote-400k", "--model", GLM, "--fork", "/s/p.jsonl"], "fork: only the model added");
-  assert.deepEqual(model(rargv({ PI_SESSION_MODEL: OR("remote-1m", GLM) }, "general.deepseek", "x")), ["remote-1m", DS], "the named model beats the parent's, on the parent's larger window");
+  assert.deepEqual(model(rargv({ PI_SESSION_MODEL: OR("remote-400k", GLM) }, "general.deepseek", "x")), ["remote-400k", DS], "the named model beats the parent's");
   assert.throws(() => rargv({}, "worker.gpt", "x"), /'gpt' is not a remote preset/);
   assert.throws(() => rargv({}, "worker.local", "x"), /'local' is not a remote preset/);
   assert.throws(() => rargv({}, "answer.deepseek", "x"), /answer can't run on a remote model/);
@@ -122,13 +122,13 @@ test("<type>.<preset> starts the same card on that preset's OpenRouter model", (
 test("generated start keys: every type that may run remotely x every remote preset, all ask", () => {
   const shell = JSON.parse(fs.readFileSync(path.join(ROOT, "config/interactive-shell.json"), "utf8")).spawn;
   const rules = JSON.parse(fs.readFileSync(path.join(ROOT, "config/settings.json"), "utf8")).guard.rules.interactive_shell;
-  for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek", "glm", "glm-flash"]) {
+  for (const t of ["worker", "scout", "general"]) for (const p of ["deepseek-1214", "deepseek-1017", "deepseek", "glm", "glm-flash"]) {
     assert.deepEqual(shell.defaultArgs[`${t}.${p}`], [`${t}.${p}`, "--spawned"]);
     assert.equal(rules[`spawn:${t}.${p}`], "ask");
   }
   assert.equal(shell.commands["answer.deepseek"], undefined, "remote: false");
   assert.equal(rules["spawn:answer.deepseek"], undefined);
-  assert.match(fs.readFileSync(path.join(ROOT, "config/AGENTS.md"), "utf8"), /`model: "deepseek"` \(DeepSeek V4\.1 Flash\) or `model: "glm"`/);
+  assert.match(fs.readFileSync(path.join(ROOT, "config/AGENTS.md"), "utf8"), /`model: "deepseek"` \(DeepSeek V4\.1 Flash 1214 \(alias\)\)/);
 });
 
 test("model: inherit follows a parent on OpenRouter (PI_SESSION_MODEL), Tabby otherwise", () => {
@@ -143,33 +143,32 @@ test("model: inherit follows a parent on OpenRouter (PI_SESSION_MODEL), Tabby ot
 });
 
 test("remoteModel: an OpenRouter parent starts the card's remoteModel, any other its model; an explicit preset wins", () => {
-  const glm = { PI_SESSION_MODEL: OR("remote-1m", GLM) }, ds = { PI_SESSION_MODEL: OR("remote-400k", DS) };
+  const glm = { PI_SESSION_MODEL: OR("remote-400k", GLM) }, ds = { PI_SESSION_MODEL: OR("remote-400k", DS) };
   assert.deepEqual(model(rargv({}, "scout", "x")), ["tabby", "qwen3.8-27b"]);
   assert.deepEqual(model(rargv(ds, "scout", "x")), ["remote-400k", DS]);
-  assert.deepEqual(model(rargv(glm, "scout", "x")), ["remote-1m", DS], "scout: remoteModel deepseek, not the parent's glm, on the parent's window");
-  assert.deepEqual(model(rargv(glm, "general", "x")), ["remote-1m", GLM], "general: remoteModel inherit");
-  assert.deepEqual(model(rargv(ds, "scout.glm", "x")), ["remote-400k", GLM], "the start key's preset wins (on the parent's larger window)");
+  assert.deepEqual(model(rargv(glm, "scout", "x")), ["remote-400k", DS], "scout: remoteModel deepseek, not the parent's glm");
+  assert.deepEqual(model(rargv(glm, "general", "x")), ["remote-400k", GLM], "general: remoteModel inherit");
+  assert.deepEqual(model(rargv(ds, "scout.glm", "x")), ["remote-400k", GLM], "the start key's preset wins");
   assert.deepEqual(model(rargv({}, "worker.deepseek", "x")), ["remote-400k", DS]);
 });
 
-test("window: a child runs on its preset's default window, or the parent's when larger or on the same preset", () => {
+test("window: a child runs on its preset's default window", () => {
   const w = (prov, id, key) => rargv({ PI_SESSION_MODEL: OR(prov, id) }, key, "x").exec[2];
-  assert.equal(w("remote-1m", DS, "general"), "remote-1m", "child of a 1m session");
-  assert.equal(w("remote-400k", DS, "general"), "remote-400k", "same preset: the parent's smaller window too");
-  assert.equal(w("remote-400k", GLM, "scout"), "remote-400k", "deepseek child of a glm 400k session: its own default");
-  assert.equal(w("remote-1m", DS, "scout.glm"), "remote-1m", "glm child of a 1m session");
-  assert.equal(w("remote-400k", DS, "scout.glm"), "remote-400k", "glm child of a 400k session");
+  assert.equal(w("remote-400k", DS, "general"), "remote-400k", "same preset: the parent's window");
+  assert.equal(w("remote-400k", GLM, "scout"), "remote-400k", "deepseek child of a glm session: its own default");
+  assert.equal(w("remote-400k", DS, "scout.glm"), "remote-400k", "glm child of a deepseek session");
 });
 
 test("remote providers are in sync with the presets (run tools/gen-remote-providers.py)", () => {
   assert.match(py([path.join(ROOT, "tools/gen-remote-providers.py"), "--check"]), /up to date/);
   const t = JSON.parse(fs.readFileSync(path.join(ROOT, "config/models.json.template"), "utf8"));
   assert.equal(t.providers["remote-400k"].models[0].contextWindow, 409600);
-  for (const p of ["remote-400k", "remote-1m"]) {
+  for (const p of ["remote-400k"]) {
     assert.deepEqual(t.providers[p].compat.openRouterRouting.zdr, true);
     assert.equal(t.providers[p].compat.openRouterRouting.data_collection, "deny");
     assert.doesNotMatch(JSON.stringify(t.providers[p]), /sk-or-/, "no key in the repo");
   }
+  assert.equal(t.providers["remote-1m"], undefined, "the 1M tier is gone");
   assert.equal(t.providers["remote-256k"], undefined, "the 256K tier is gone");
 });
 

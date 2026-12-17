@@ -10,7 +10,7 @@ const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
 const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
 const SC = await jiti.import(path.join(ROOT, "extensions/_lib/side-call.ts"));
 
-const DEEPSEEK = { provider: "remote-1m", id: "deepseek/deepseek-v4.1-flash-1017", baseUrl: "https://openrouter.ai/api/v1" };
+const DEEPSEEK = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
 const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
 const registry = (key = "sk-test") => ({
   find: (p, id) => [DEEPSEEK, GLM].find((m) => m.id === id && (m.provider === p || true)),
@@ -82,7 +82,7 @@ test("remote session, no key: the call fails with the reason, nothing sent", asy
   const h = new Harness(); const n = net(OK);
   try {
     const r = await SC.sideCall(h.pi, h.ctx({ model: DEEPSEEK, modelRegistry: registry("") }), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
-    assert.equal(r.ok, false); assert.match(r.error, /no key for remote-1m/); assert.equal(n.seen.length, 0);
+    assert.equal(r.ok, false); assert.match(r.error, /no key for remote-400k/); assert.equal(n.seen.length, 0);
   } finally { forget(); }
 });
 

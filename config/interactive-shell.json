@@ -5,12 +5,18 @@
       "general": "pi-agent",
       "scout": "pi-agent",
       "worker": "pi-agent",
+      "general.deepseek-1214": "pi-agent",
+      "general.deepseek-1017": "pi-agent",
       "general.deepseek": "pi-agent",
       "general.glm": "pi-agent",
       "general.glm-flash": "pi-agent",
+      "scout.deepseek-1214": "pi-agent",
+      "scout.deepseek-1017": "pi-agent",
       "scout.deepseek": "pi-agent",
       "scout.glm": "pi-agent",
       "scout.glm-flash": "pi-agent",
+      "worker.deepseek-1214": "pi-agent",
+      "worker.deepseek-1017": "pi-agent",
       "worker.deepseek": "pi-agent",
       "worker.glm": "pi-agent",
       "worker.glm-flash": "pi-agent"
@@ -33,6 +39,14 @@
         "worker",
         "--spawned"
       ],
+      "general.deepseek-1214": [
+        "general.deepseek-1214",
+        "--spawned"
+      ],
+      "general.deepseek-1017": [
+        "general.deepseek-1017",
+        "--spawned"
+      ],
       "general.deepseek": [
         "general.deepseek",
         "--spawned"
@@ -45,6 +59,14 @@
         "general.glm-flash",
         "--spawned"
       ],
+      "scout.deepseek-1214": [
+        "scout.deepseek-1214",
+        "--spawned"
+      ],
+      "scout.deepseek-1017": [
+        "scout.deepseek-1017",
+        "--spawned"
+      ],
       "scout.deepseek": [
         "scout.deepseek",
         "--spawned"
@@ -55,6 +77,14 @@
       ],
       "scout.glm-flash": [
         "scout.glm-flash",
+        "--spawned"
+      ],
+      "worker.deepseek-1214": [
+        "worker.deepseek-1214",
+        "--spawned"
+      ],
+      "worker.deepseek-1017": [
+        "worker.deepseek-1017",
         "--spawned"
       ],
       "worker.deepseek": [

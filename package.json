@@ -10,6 +10,7 @@
     "extensions": [
       "./extensions/memory-harness/index.ts",
       "./extensions/plate-harness/index.ts",
+      "./extensions/model-prompt-harness/index.ts",
       "./extensions/pi-plan/src/index.ts",
       "./extensions/thinking-harness/index.ts",
       "./extensions/tabby-harness/index.ts",

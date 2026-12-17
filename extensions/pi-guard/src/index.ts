@@ -164,7 +164,8 @@ async function handleMatchedTool(
 			const type = agentsByName().get(name);
 			if (type) {
 				const helper = helperPreset(type, preset, parent, cfg);
-				if (helper === "" || helper === parent) return;
+				const idOf = (p: string) => cfg.models?.[p]?.model ?? p;   // an aliasOf preset is the same endpoint
+				if (helper === "" || idOf(helper) === idOf(parent)) return;
 			}
 		}
 	}

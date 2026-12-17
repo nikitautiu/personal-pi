@@ -329,6 +329,13 @@ export default function planExtension(pi: ExtensionAPI): void {
 	// conversation at the start of the next run.
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (lean) return;   // lean agent types (tools/pi-agent, PI_AGENT_LEAN=1): minimal prompt, no plan mode
+		// pi's event.systemPrompt is built from the base options, whose model is the one at session start (Qwen)
+		// until a later run updates it. Refresh it from ctx.model before forcing the prompt, or a model switch keeps
+		// the old <model> section.
+		const m = (ctx as any)?.model;
+		if (m && (event as any).systemPromptOptions) {
+			(event as any).systemPromptOptions.model = { id: m.id, name: m.name, provider: m.provider };
+		}
 		const systemPrompt = `${event.systemPrompt}\n\n${PLAN_SYSTEM_TEXT}`;
 		const mode = planModeEnabled ? "plan" : "normal";
 		if (mode === announced) {

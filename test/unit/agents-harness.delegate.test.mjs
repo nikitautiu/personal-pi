@@ -13,13 +13,13 @@ const dispatched = (id) => ({ content: [{ type: "text", text: `Session dispatche
 const run = (h, params, ctx) => h.tools.delegate.execute("call-1", params, undefined, undefined, ctx);
 const rt = () => ({ XDG_RUNTIME_DIR: tmpdir("rt-") });
 
-test("with a UI: one nested interactive_shell spawn in the background; the result tells the model to end its turn", async () => {
+test("with a UI: one nested interactive_shell spawn in the background; the result tells the model it can keep working or wait", async () => {
   const h = await load(["agents-harness"], { env: rt() });
   const calls = [];
   const ctx = h.ctx({ hasUI: true, tools: [{ name: "interactive_shell" }], executeTool: async (name, args) => { calls.push([name, args]); return dispatched("calm-reef"); } });
   const r = await run(h, { agent: "scout", brief: BRIEF }, ctx);
   assert.deepEqual(calls, [["interactive_shell", { spawn: { agent: "scout", prompt: BRIEF }, mode: "dispatch", background: true }]]);
-  assert.match(r.content[0].text, /^Started scout "calm-reef" in the background\. End your turn now: its report arrives as a message\./);
+  assert.match(r.content[0].text, /^Started scout "calm-reef" in the background\. Continue with non-overlapping work, or call `wait` \/ end your turn\. Don't poll it or do its work yourself; its report arrives as a message or from `wait`\./);
   assert.equal(r.isError, undefined);
   const [log] = h.logsOf("agents-harness", "delegate-started");
   assert.equal(log.lane, "shell"); assert.equal(log.id, "calm-reef"); assert.equal(log.mode, "fresh");
@@ -146,6 +146,72 @@ test("without a UI: the launcher runs as a plain child and its final answer is t
   assert.deepEqual(updates, ["scout: turn 1, web_search", "scout: turn 2"]);
   const fin = h.logsOf("agents-harness", "delegate-finished")[0];
   assert.equal(fin.lane, "child"); assert.equal(fin.turns, 2); assert.equal(fin.out, 100); assert.equal(fin.peak, 6900);
+});
+
+const wait = (h, params = {}, signal) => h.tools.wait.execute("w", params, signal, undefined, h.ctx());
+
+test("wait: no running helpers returns immediately", async () => {
+  const h = await load(["agents-harness"], { env: rt() });
+  assert.ok(h.tools.wait);
+  const r = await wait(h);
+  assert.match(r.content[0].text, /^No background helpers are running\.$/);
+  assert.equal(r.details.waited, false);
+  assert.equal(h.logsOf("agents-harness", "wait-returned")[0].reason, "none");
+});
+
+test("wait: returns a helper report inline and suppresses the duplicate message", async () => {
+  const h = await load(["agents-harness"], { env: { ...rt(), WAIT_MAX_MS: "1000" } });
+  await started(h, "calm-reef");
+  const p = wait(h);
+  finish(h, "calm-reef", "Task: JoJo episodes\nPB 9, BT 17");
+  const r = await p;
+  assert.match(r.content[0].text, new RegExp(`^${TAG.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} scout "calm-reef" finished; its full report[^]*\\nTask: JoJo episodes\\nPB 9, BT 17$`));
+  assert.equal(r.details.reports, 1);
+  assert.equal(h.sent.length, 0, "the wait result replaces the message");
+  assert.deepEqual(h.logsOf("agents-harness", "delegate-report-sent").map((l) => [l.via, l.reports]), [["wait", 1]]);
+  assert.equal(h.logsOf("agents-harness", "wait-returned")[0].reports, 1);
+});
+
+test("wait: sessionId waits for that helper only; another helper's report still goes through normally", async () => {
+  const h = await load(["agents-harness"], { env: { ...rt(), WAIT_MAX_MS: "1000" } });
+  await started(h, "calm-reef"); await started(h, "dry-fern", "answer");
+  await h.emit("agent_start");
+  const p = wait(h, { sessionId: "dry-fern" });
+  finish(h, "calm-reef", "A");
+  assert.equal(h.sent.length, 1, "unmatched helper is steered as before");
+  assert.match(h.sent[0].m.content, /scout "calm-reef" finished/);
+  finish(h, "dry-fern", "B");
+  const r = await p;
+  assert.match(r.content[0].text, /answer "dry-fern" finished[^]*\nB$/);
+  assert.equal(r.details.reports, 1);
+});
+
+test("wait: timeout lists still-running helpers; abort cancels; missing report is an error", async () => {
+  const h = await load(["agents-harness"], { env: { ...rt(), WAIT_MAX_MS: "20" } });
+  await started(h, "calm-reef");
+  const timed = await wait(h);
+  assert.equal(timed.details.timedOut, true);
+  assert.match(timed.content[0].text, /^Still running after 0s: scout "calm-reef" \(0s\)\. Call `wait` again/);
+  assert.equal(h.logsOf("agents-harness", "wait-timeout").length, 1);
+
+  const h2 = await load(["agents-harness"], { env: { ...rt(), WAIT_MAX_MS: "1000" } });
+  await started(h2, "calm-reef");
+  const ac = new AbortController();
+  const p = wait(h2, {}, ac.signal);
+  ac.abort();
+  const cancelled = await p;
+  assert.equal(cancelled.details.cancelled, true);
+  assert.match(cancelled.content[0].text, /^Wait cancelled\.$/);
+  assert.equal(h2.logsOf("agents-harness", "wait-cancelled").length, 1);
+
+  const h3 = await load(["agents-harness"], { env: { ...rt(), WAIT_MAX_MS: "1000" } });
+  await started(h3, "calm-reef");
+  const p3 = wait(h3);
+  h3.bus.emit("interactive-shell:transfer", { sessionId: "calm-reef", exitCode: 1, completionReason: "auto-close-quiet", completionOutput: { lines: ["Working"], totalLines: 1 } });
+  const missing = await p3;
+  assert.equal(missing.isError, true);
+  assert.match(missing.content[0].text, /helper "calm-reef" finished without a report \(auto-close-quiet\)/);
+  assert.equal(missing.details.reports, 0);
 });
 
 test("without a UI: the same checks as a spawn (unknown type, approval types), and a failed child is an error", async () => {

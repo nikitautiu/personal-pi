@@ -96,28 +96,35 @@ export function splitAgent(key: string): { name: string; preset: string } {
   const i = key.indexOf(".");
   return i < 0 ? { name: key, preset: "" } : { name: key.slice(0, i), preset: key.slice(i + 1) };
 }
+/** The canonical name of a preset: an `aliasOf` preset resolves to the preset it names (chains allowed). */
+export function canonicalPreset(preset: string, cfg: any = agentModels()): string {
+  const seen = new Set<string>();
+  while (preset && cfg.models?.[preset]?.aliasOf && !seen.has(preset)) { seen.add(preset); preset = cfg.models[preset].aliasOf; }
+  return preset;
+}
 /** The preset a helper of type `a` runs on: an explicit remote `preset` (delegate's `model`) wins; under a remote
  *  parent session the card's remoteModel (inherit = the parent's; null = model), else the card's model. "" = local.
- *  tools/pi-agent applies the same rule. */
+ *  tools/pi-agent applies the same rule. An alias resolves to its canonical preset. */
 export function helperPreset(a: AgentType, preset: string, parent: string, cfg: any = agentModels()): string {
   const remotes = remotePresets(cfg);
-  if (preset) return preset;
+  if (preset) return canonicalPreset(preset, cfg);
   const p = remotes.includes(parent) ? parent : "";
   const m = p ? (a.remoteModel ?? a.model) : a.model;
   const r = m === "inherit" ? p : m;
-  return remotes.includes(r) ? r : "";
+  return remotes.includes(r) ? canonicalPreset(r, cfg) : "";
 }
-/** The models.json remote preset whose OpenRouter id is `id` (undefined when none). */
+/** The models.json remote preset whose OpenRouter id is `id` (undefined when none; an `aliasOf` preset never wins). */
 export function remotePresetOf(id: string, cfg: any = agentModels()): any {
-  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === id);
+  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && !p?.aliasOf && p?.model === id);
   return hit ? hit[1] : undefined;
 }
 /** The models.json preset a pi model belongs to: a remote preset by its OpenRouter id, `local` for any model not on
- *  OpenRouter (Tabby), "" for an unknown remote model or none (callers then use their global settings). */
+ *  OpenRouter (Tabby), "" for an unknown remote model or none (callers then use their global settings). An `aliasOf`
+ *  preset shares another preset's id and is skipped, so a session always resolves to the canonical preset. */
 export function presetOf(model: any, cfg: any = agentModels()): string {
   if (!model) return "";
   if (!isOpenRouter(model)) return "local";
-  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && p?.model === model.id);
+  const hit = Object.entries(cfg.models ?? {}).find(([, p]: any) => p?.location === "remote" && !p?.aliasOf && p?.model === model.id);
   return hit ? hit[0] : "";
 }
 /** The session's model as agents-harness exports it for children (PI_SESSION_MODEL: JSON {provider, id, baseUrl}). */

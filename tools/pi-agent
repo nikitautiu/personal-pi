@@ -7,7 +7,7 @@ model for `local`, the preset's OpenRouter model otherwise), PI_OFFLINE=1 and PI
 
 The parent session's model comes from PI_SESSION_MODEL (agents-harness exports it, JSON {provider, id, baseUrl}).
 From a session on OpenRouter the card's remoteModel is used instead of model (absent = model; inherit = the parent's
-preset), on the parent's window (provider remote-400k/1m) when that is larger than the preset's default or the
+preset), on the parent's window (remote-400k) when that is larger than the preset's default or the
 child runs on the parent's preset.
 <name>.<preset> (delegate's `model` option, e.g. scout.deepseek) runs the card on that remote preset instead of
 its own model; the card's effort, tools, skills, prompt and turn cap stay. Not for a card with `remote: false`.
@@ -23,7 +23,7 @@ $XDG_RUNTIME_DIR/pi-spawned/<location>/ that agents-harness counts against model
 """
 import json, os, sys
 
-WINDOWS = ["remote-400k", "remote-1m"]   # tools/gen-remote-providers.py, smallest first
+WINDOWS = ["remote-400k"]   # tools/gen-remote-providers.py, smallest first
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agents  # noqa: E402

@@ -1,5 +1,5 @@
 {
-  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). A start can name a remote preset instead (delegate's `model` option, start key `<type>.<preset>`): same card, that model, always with the user's approval; a card with `remote: false` is left out. location local = the Tabby model (provider `tabby`, at the server's window). The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the default window (remote-400k, or remote-1m = the full window; /model switches), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
+  "_doc": "Agent types (config/agents/*.md) name a preset here in `model` (or inherit = the parent's). A start can name a remote preset instead (delegate's `model` option, start key `<type>.<preset>`): same card, that model, always with the user's approval; a card with `remote: false` is left out. location local = the Tabby model (provider `tabby`, at the server's window). The thinking cap is global (extension thinking-harness, 8K/4K), not per type: behaviour differs by `effort`. location remote = OpenRouter (ZDR only, routing forced by extensions/remote-harness): provider = the window (remote-400k for every preset), model = the OpenRouter id; contextWindow/maxTokens/cost feed tools/gen-remote-providers.py (cost is an estimate: pi shows the cost OpenRouter bills). \"aliasOf\": a second name for another preset's model: tools/gen-remote-providers.py leaves it out of the /model list, extensions/_lib/agents.ts presetOf() never resolves a session to it, delegate/DEFAULT_MODEL still accept it. All texts the harness says about spawns and forks live here; {placeholders} are filled in by tools/pi-agent and agents-harness.",
   "limits": {
     "local": 3,
     "remote": 3
@@ -36,11 +36,48 @@
     "local": {
       "location": "local"
     },
-    "deepseek": {
+    "deepseek-1214": {
+      "location": "remote",
+      "provider": "remote-400k",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "label": "DeepSeek V4.1 Flash 1214",
+      "contextWindow": 1048576,
+      "maxTokens": 32768,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.08,
+        "output": 0.24,
+        "cacheRead": 0.002,
+        "cacheWrite": 0
+      }
+    },
+    "deepseek-1017": {
       "location": "remote",
       "provider": "remote-400k",
       "model": "deepseek/deepseek-v4.1-flash-1017",
-      "label": "DeepSeek V4.1 Flash",
+      "label": "DeepSeek V4.1 Flash 1017",
+      "contextWindow": 1048576,
+      "maxTokens": 32768,
+      "input": [
+        "text",
+        "image"
+      ],
+      "cost": {
+        "input": 0.08,
+        "output": 0.24,
+        "cacheRead": 0.002,
+        "cacheWrite": 0
+      }
+    },
+    "deepseek": {
+      "aliasOf": "deepseek-1214",
+      "location": "remote",
+      "provider": "remote-400k",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "label": "DeepSeek V4.1 Flash 1214 (alias)",
       "contextWindow": 1048576,
       "maxTokens": 32768,
       "input": [

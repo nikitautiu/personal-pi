@@ -13,7 +13,7 @@
 #   --web-search-url URL       WEB_SEARCH_URL       SearXNG, e.g. http://127.0.0.1:18731        (none: Exa)
 #   --crawl4ai-url URL         CRAWL4AI_URL         Crawl4AI, e.g. http://127.0.0.1:11235      (none: plain fetch)
 #   --crawl4ai-token-file F    CRAWL4AI_TOKEN_FILE  bare token or Crawl4AI's env file    (~/.config/pi/crawl4ai.token)
-#   --default-model PRESET     DEFAULT_MODEL        local | deepseek | glm (config/agents/models.json) (first available)
+#   --default-model PRESET     DEFAULT_MODEL        local | deepseek | deepseek-1214 | deepseek-1017 | glm | glm-flash
 # An empty value turns an input off (TABBY_URL= ./install.sh --config machines/desktop.env: no Tabby).
 # machines/*.env are example config files; host-role keys in them (WEB_*, LLM_*) are for hosts/*/install.sh.
 # Other options: --discard-approvals (replace pi-guard approvals saved on this machine that are not in the repo),

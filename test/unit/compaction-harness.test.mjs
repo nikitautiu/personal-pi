@@ -222,9 +222,9 @@ test("every compaction path gets the summary format (threshold, manual focus kep
   assert.deepEqual(h.logsOf("compaction-harness", "summary-format").map((l) => l.focus), [false, true]);
 });
 
-const REMOTE = (W) => ({ provider: W > 409600 ? "remote-1m" : "remote-400k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
+const REMOTE = (W) => ({ provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
 
-test("remote: same stubs as local at the same points; remote-400k = a local 400K model, remote-1m = W - 32K", async () => {
+test("remote: same stubs as local at the same points; remote-400k = a local 400K model, smaller windows at W - 32K", async () => {
   const h = await load(["compaction-harness"], { env: ENV });
   const local = await load(["compaction-harness"], { env: ENV });
   const lctx = local.ctx({ model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 409600 } });

@@ -83,8 +83,25 @@
       },
       "models": [
         {
+          "id": "deepseek/deepseek-v4.1-flash-1214",
+          "name": "DeepSeek V4.1 Flash 1214 (remote-400k, preset deepseek-1214)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.08,
+            "output": 0.24,
+            "cacheRead": 0.002,
+            "cacheWrite": 0
+          }
+        },
+        {
           "id": "deepseek/deepseek-v4.1-flash-1017",
-          "name": "DeepSeek V4.1 Flash (remote-400k, preset deepseek)",
+          "name": "DeepSeek V4.1 Flash 1017 (remote-400k, preset deepseek-1017)",
           "reasoning": true,
           "input": [
             "text",
@@ -124,84 +141,6 @@
             "image"
           ],
           "contextWindow": 409600,
-          "maxTokens": 32768,
-          "cost": {
-            "input": 0.074,
-            "output": 0.24,
-            "cacheRead": 0.02,
-            "cacheWrite": 0
-          }
-        }
-      ]
-    },
-    "remote-1m": {
-      "name": "OpenRouter, ZDR only (full window)",
-      "baseUrl": "https://openrouter.ai/api/v1",
-      "api": "openai-completions",
-      "apiKey": "__OPENROUTER_KEY_COMMAND__",
-      "authHeader": true,
-      "compat": {
-        "openRouterRouting": {
-          "zdr": true,
-          "data_collection": "deny",
-          "quantizations": [
-            "fp8",
-            "bf16",
-            "fp16",
-            "fp32"
-          ],
-          "order": [
-            "DeepInfra",
-            "InferenceNet",
-            "Novita",
-            "Morph"
-          ],
-          "allow_fallbacks": true
-        }
-      },
-      "models": [
-        {
-          "id": "deepseek/deepseek-v4.1-flash-1017",
-          "name": "DeepSeek V4.1 Flash (remote-1m, preset deepseek)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 1048576,
-          "maxTokens": 32768,
-          "cost": {
-            "input": 0.08,
-            "output": 0.24,
-            "cacheRead": 0.002,
-            "cacheWrite": 0
-          }
-        },
-        {
-          "id": "z-ai/glm-5.3",
-          "name": "GLM-5.3 (remote-1m, preset glm)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "contextWindow": 1048576,
-          "maxTokens": 32768,
-          "cost": {
-            "input": 0.0697,
-            "output": 1.4,
-            "cacheRead": 0.0689,
-            "cacheWrite": 0
-          }
-        },
-        {
-          "id": "z-ai/glm-5.3-flash",
-          "name": "GLM-5.3 Flash (remote-1m, preset glm-flash)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "contextWindow": 1048576,
           "maxTokens": 32768,
           "cost": {
             "input": 0.074,

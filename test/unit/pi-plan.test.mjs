@@ -118,6 +118,20 @@ test("resumed session: an unanswered 'plan mode on' is followed by 'plan mode of
   assert.match(r.message.content, /plan mode off/);
 });
 
+test("before_agent_start refreshes the model in systemPromptOptions before forcing the prompt", async () => {
+  const h = await load(["pi-plan"]);
+  const opts = { model: { id: "qwen3.8-27b", name: "Qwen3.8 27B on Tabby", provider: "tabby" }, sections: {} };
+  const ev = {
+    messageType: "user", prompt: "x", systemPromptOptions: opts,
+    get systemPrompt() { return `<model>${opts.model.name}</model>`; },
+  };
+  const ctx = h.ctx({ model: { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", name: "DeepSeek V4.1 Flash 1214" } });
+  // call the handler directly: h.emit spreads the event, which would evaluate the systemPrompt getter too early
+  const r = await h.hs("before_agent_start")[0]({ type: "before_agent_start", ...ev, get systemPrompt() { return `<model>${opts.model.name}</model>`; } }, ctx);
+  assert.match(r.systemPrompt, /DeepSeek V4\.1 Flash 1214/);
+  assert.doesNotMatch(r.systemPrompt, /Qwen/);
+});
+
 test("lean agent types (PI_AGENT_LEAN=1): nothing added to the system prompt", async () => {
   const h = await load(["pi-plan"], { env: { PI_AGENT_LEAN: "1" } });
   assert.equal(await start(h), undefined);

@@ -17,11 +17,14 @@
 // message. While a run is going it is steered in next to the notice; when the session is idle it joins the run the
 // notice starts (before_agent_start); if no run starts within FALLBACK_MS (a lost notice), it starts one itself.
 // Any pi helper gets this, however it was started. Logs: started, finished, report-sent {via}.
+// The `wait` tool (main session only) pauses when the model has no other work and returns a matching report
+// inline; consumed reports skip the normal message so they are not delivered twice. Capped by WAIT_MAX_MS (270s).
 //
 // `model` (Claude Code's Agent tool has the same override) names a remote preset of config/agents/models.json: the
 // type then starts under the key `<type>.<preset>` (generated into interactive-shell.json and the pi-guard rules,
 // always "ask"), so tools/pi-agent runs the same card on that OpenRouter model. Without a UI nobody can approve: refused.
-// Env: DELEGATE_DISABLE=1 (no tool, no report delivery), PI_AGENT_BIN (launcher, tests), DELEGATE_FALLBACK_MS.
+// Env: DELEGATE_DISABLE=1 (no tool, no report delivery), PI_AGENT_BIN (launcher, tests), DELEGATE_FALLBACK_MS,
+// WAIT_MAX_MS (270000).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { spawn as spawnProcess } from "node:child_process";
@@ -37,6 +40,7 @@ const reportPath = (output: string): string => (REPORT_RE.exec(output)?.[2] ?? "
 // got cut at the old 2.4K, so the model read the report file after all (2026-11-10)
 const MAX_LINES = 60, MAX_CHARS = 6000;
 const FALLBACK_MS = Number(process.env.DELEGATE_FALLBACK_MS ?? 3000);
+const WAIT_MAX_MS = (() => { const n = Number(process.env.WAIT_MAX_MS ?? 270000); return Number.isFinite(n) && n >= 0 ? n : 270000; })();
 const textOf = (r: any): string => (r?.content ?? []).map((c: any) => c?.text ?? "").join("\n");
 
 /** A report cut to what a message should carry: {text, lines, cut}. */
@@ -55,6 +59,27 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
   if (spawned && !forked) return;
 
   const launcher = process.env.PI_AGENT_BIN ?? fileURLToPath(new URL("../../tools/pi-agent", import.meta.url));
+  const agents = new Map<string, string>();        // shell id -> agent type
+  const active = new Map<string, { agent: string; startedAt: number }>();
+  const waiters: { id: string; resolve: (result: any) => void }[] = [];
+  const track = (id: string, agent: string) => {
+    agents.set(id, agent);
+    if (!active.has(id)) active.set(id, { agent, startedAt: Date.now() });
+  };
+  const runningList = (only = "") => [...active.entries()].filter(([id]) => !only || id === only)
+    .map(([id, a]) => ({ id, agent: a.agent, ms: Date.now() - a.startedAt }));
+  const settleWaiters = (id: string, result: any): boolean => {
+    let hit = false;
+    for (const w of [...waiters]) {
+      if (w.id && w.id !== id) continue;
+      w.resolve(result);
+      hit = true;
+    }
+    return hit;
+  };
+  const cancelWaiters = (text: string) => {
+    for (const w of [...waiters]) w.resolve({ content: [{ type: "text", text }], details: { waited: false, cancelled: true } });
+  };
 
   // ---- the plain child (no UI) -----------------------------------------------------------------------------------
   function runChild(agent: string, fork: boolean, brief: string, ctx: any, signal: AbortSignal | undefined,
@@ -100,8 +125,9 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
     name: "delegate",
     label: "Delegate",
     description: "Hand a task to a helper agent with its own context. It knows only your brief and runs in the " +
-      "background: end your turn after the call; its report arrives as a message.",
-    promptSnippet: "delegate: hand a task to a helper agent (its own context); the report comes back as a message",
+      "background: keep working on non-overlapping tasks, or call `wait` / end your turn; its report arrives as a " +
+      "message or from `wait`. Don't poll it or duplicate its work.",
+    promptSnippet: "delegate: hand a task to a helper agent (its own context); the report comes back as a message or from wait",
     parameters: Type.Object({
       agent: Type.String({ enum: names, description: "Agent type" }),
       brief: Type.String({ minLength: 20, description: "Goal, what is ruled out, unverified guesses marked, where to look, done-when" }),
@@ -124,9 +150,10 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
         const text = textOf(res);
         if (r?.isError || res?.isError) return fail(text);
         const id = String(res?.details?.sessionId ?? /\(id: ([\w-]+)\)/.exec(text)?.[1] ?? "");
+        if (id) track(id, agent);
         LOG(pi, "agents-harness", "delegate-started", { agent, mode: fork ? "fork" : "fresh", id, lane: "shell", brief: brief.length });
-        return { content: [{ type: "text", text: `Started ${agent}${id ? ` "${id}"` : ""} in the background. End your turn now: its report ` +
-          `arrives as a message. Don't poll it and don't do its work yourself.` }], details: { agent, id, started: true } };
+        return { content: [{ type: "text", text: `Started ${agent}${id ? ` "${id}"` : ""} in the background. Continue with non-overlapping work, ` +
+          `or call \`wait\` / end your turn. Don't poll it or do its work yourself; its report arrives as a message or from \`wait\`.` }], details: { agent, id, started: true } };
       }
       // no UI: check what the interactive_shell guards would have checked, then run it here and wait
       const remoteSession = !!sessionPreset();   // OpenRouter -> OpenRouter needs no approval
@@ -147,32 +174,49 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
   if (spawned) return;
 
   // ---- the report of a helper that ran through interactive shell ----------------------------------------------------
-  const agents = new Map<string, string>();        // shell id -> agent type
   let pending: { id: string; content: string }[] = [];
   let running = false, timer: any = null, lastCtx: any = null;
   const sent = (via: string, n: number) => LOG(pi, "agents-harness", "delegate-report-sent", { via, reports: n });
   const message = (items: typeof pending) => ({ customType: "delegate-report", display: true, content: items.map((x) => x.content).join("\n\n") });
 
-  pi.on("session_start", async (_e: any, ctx: any) => { agents.clear(); pending = []; running = false; lastCtx = ctx; });
+  pi.on("session_start", async (_e: any, ctx: any) => {
+    agents.clear(); active.clear(); cancelWaiters("Wait cancelled: session restarted.");
+    pending = []; running = false; lastCtx = ctx;
+  });
   pi.on("agent_start", async (_e: any, ctx: any) => { running = true; lastCtx = ctx; });
   pi.on("agent_settled", async (_e: any, ctx: any) => { running = false; lastCtx = ctx; });
   pi.on("tool_result", async (event: any) => {
     if (event.toolName !== "interactive_shell" || !event.input?.spawn || event.isError) return;
     const id = event.details?.sessionId ?? /\(id: ([\w-]+)\)/.exec(textOf(event))?.[1];
-    if (id) agents.set(String(id), String(event.input.spawn.agent ?? "worker"));
+    if (id) track(String(id), String(event.input.spawn.agent ?? "worker"));
   });
 
   pi.events.on("interactive-shell:transfer", (d: any) => {
     const id = String(d?.sessionId ?? "");
+    active.delete(id);
     const file = reportPath((d?.completionOutput?.lines ?? []).join("\n"));
-    if (!file) { if (agents.has(id)) LOG(pi, "agents-harness", "delegate-finished", { agent: agents.get(id), id, lane: "shell", report: false, reason: d?.completionReason }); return; }
-    let report = "";
-    try { report = readFileSync(file, "utf8"); } catch { LOG(pi, "agents-harness", "delegate-finished", { agent: agents.get(id), id, lane: "shell", report: false, reason: "report file unreadable" }); return; }
     const agent = agents.get(id) ?? "helper";
+    if (!file) {
+      if (agents.has(id)) LOG(pi, "agents-harness", "delegate-finished", { agent, id, lane: "shell", report: false, reason: d?.completionReason });
+      settleWaiters(id, { content: [{ type: "text", text: `${HT(lastCtx)} helper "${id}" finished without a report (${d?.completionReason ?? "unknown"}).` }],
+        details: { waited: true, reports: 0, id, running: active.size }, isError: true });
+      return;
+    }
+    let report = "";
+    try { report = readFileSync(file, "utf8"); } catch {
+      LOG(pi, "agents-harness", "delegate-finished", { agent, id, lane: "shell", report: false, reason: "report file unreadable" });
+      settleWaiters(id, { content: [{ type: "text", text: `${HT(lastCtx)} helper "${id}" finished, but its report file could not be read: ${file}` }],
+        details: { waited: true, reports: 0, id, running: active.size }, isError: true });
+      return;
+    }
     const c = clip(report);
     LOG(pi, "agents-harness", "delegate-finished", { agent, id, lane: "shell", report: true, lines: c.lines });
     const head = c.cut ? `first part of its ${c.lines}-line report (the rest: ${file})` : "its full report (no need to read the report file or the shell log)";
     const item = { id, content: `${HT(lastCtx)} ${agent} "${id}" finished; ${head}:\n${c.text}` };
+    if (settleWaiters(id, { content: [{ type: "text", text: item.content }], details: { waited: true, reports: 1, id, running: active.size } })) {
+      sent("wait", 1);
+      return;
+    }
     if (running) { try { pi.sendMessage(message([item])); sent("steer", 1); } catch {} return; }   // steered in next to the notice
     pending.push(item);
     clearTimeout(timer);
@@ -191,5 +235,54 @@ export default function (pi: ExtensionAPI, { spawned, forked, checkSpawn }: Opts
     sent("run", items.length);
     return { message: message(items) };
   });
-  pi.on("session_shutdown", async () => { clearTimeout(timer); });
+
+  pi.registerTool({
+    name: "wait",
+    label: "Wait",
+    description: "Pause until a background helper started by delegate finishes. Call only when you have no other " +
+      "work; returns the report inline, or lists helpers still running after ~4.5 min. Don't poll or duplicate its work.",
+    promptSnippet: "wait: pause until a background helper finishes; returns its report inline (only when nothing else to do)",
+    parameters: Type.Object({
+      sessionId: Type.Optional(Type.String({ description: "Helper session id to wait for (omit to wait for any running helper)" })),
+    }),
+    async execute(_id: string, p: any, signal: any, _onUpdate: any, _ctx: any) {
+      const wanted = String(p?.sessionId ?? "").trim();
+      const now = runningList(wanted);
+      if (!now.length) {
+        const text = wanted ? `No running helper with session id "${wanted}".` : "No background helpers are running.";
+        LOG(pi, "agents-harness", "wait-returned", { id: wanted || null, ms: 0, remaining: active.size, reports: 0, reason: "none" });
+        return { content: [{ type: "text", text }], details: { waited: false, reports: 0, running: 0 } };
+      }
+      const maxMs = WAIT_MAX_MS;
+      const t0 = Date.now();
+      LOG(pi, "agents-harness", "wait-started", { id: wanted || null, running: active.size, maxMs });
+      return await new Promise((resolve) => {
+        let done = false, timer: any = null;
+        const finish = (result: any, kind: string, extra: Record<string, unknown> = {}) => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          signal?.removeEventListener?.("abort", onAbort);
+          const i = waiters.indexOf(waiter);
+          if (i >= 0) waiters.splice(i, 1);
+          LOG(pi, "agents-harness", kind, { id: wanted || null, ms: Date.now() - t0, remaining: active.size, ...extra });
+          resolve(result);
+        };
+        const waiter = { id: wanted, resolve: (result: any) => finish(result, "wait-returned", { reports: result?.details?.reports ?? (result?.isError ? 0 : 1) }) };
+        const onAbort = () => finish({ content: [{ type: "text", text: "Wait cancelled." }], details: { waited: false, cancelled: true } }, "wait-cancelled");
+        if (signal?.aborted) return onAbort();
+        timer = setTimeout(() => {
+          const rs = runningList(wanted);
+          const text = rs.length
+            ? `Still running after ${Math.round(maxMs / 1000)}s: ${rs.map((x) => `${x.agent} "${x.id}" (${Math.round(x.ms / 1000)}s)`).join(", ")}. Call \`wait\` again when you have nothing else to do.`
+            : "No background helpers are running.";
+          finish({ content: [{ type: "text", text }], details: { waited: false, timedOut: true, running: rs } }, "wait-timeout", { running: rs.length });
+        }, maxMs);
+        waiters.push(waiter);
+        signal?.addEventListener?.("abort", onAbort, { once: true });
+      });
+    },
+  });
+
+  pi.on("session_shutdown", async () => { clearTimeout(timer); cancelWaiters("Wait cancelled: session closed."); });
 }

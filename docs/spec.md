@@ -34,9 +34,10 @@ Not in scope: serving Claude Code, other agents, general dotfiles.
 
 ## Models live in pi, not in launchers
 - One `tabby` provider; its context window is read from the server. OpenRouter models are
-  `remote-400k|1m/<model id>`. The default model comes from the config; switch with `/model` or Ctrl+P.
+  `remote-400k/<model id>`. The default model comes from the config; switch with `/model` or Ctrl+P.
 - `pi-personal` only sets `PI_OFFLINE=1` and `PI_TELEMETRY=0` and starts pi. No launcher picks an endpoint.
-- Presets (`config/agents/models.json`: `local` = the Tabby model, `deepseek`, `glm`, `glm-flash`) name models for agent types
+- Presets (`config/agents/models.json`: `local` = the Tabby model, `deepseek-1214`, `deepseek-1017`, `deepseek` = an
+  alias of `deepseek-1214`, `glm`, `glm-flash`) name models for agent types
   and per-model hook modes; names are documented, not tied to where a server runs.
 
 ## Data leaving the owner's machines
