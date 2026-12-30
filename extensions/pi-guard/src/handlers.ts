@@ -4,9 +4,11 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { type ParsedScript, parse as parseBash } from "unbash";
 import {
+	AUTO_STOP_CHOICES,
 	autoActive,
 	autoCall,
 	autoDecide,
+	autoStopChoice,
 	hardStopBash,
 	hardStopCall,
 	judgedCommands,
@@ -44,7 +46,7 @@ function choiceScope(choice: string, labels: string[]): Scope {
 // LOCAL PATCH 0006: PI_GUARD_NO_ASK=1 (background/spawned agents): "ask" is blocked like in non-interactive
 // mode instead of opening a dialog nobody sees.
 export function canAsk(ctx: ExtensionContext): boolean {
-	return ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1";
+	return ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1" && process.env.PI_SUBAGENT_CHILD !== "1";
 }
 
 // LOCAL PATCH 0005: approval decisions go to the session log (set by index.ts; harness-log entries).
@@ -278,15 +280,23 @@ export async function handleBashTool(
 			const d = await autoDecide(pi, ctx, why);
 			if (d === "allow") return;
 			if ("block" in d) return d;
-			notice = d.dialog;
-			if (unauthorized.length === 0 && d.escalated && canAsk(ctx)) {
-				const data = buildApprovalPromptData(allCommands, judged, undefined, expandedWrappers);
-				data.title = `${data.title} — ${notice}`;
-				const choice = await withBlockedUi(pi, "Command approval", ctx, () =>
-					showApprovalDialog(ctx, data, ["Allow", "Reject"]),
+			if ("stop" in d) {
+				// LOCAL PATCH 0022: an auto-mode stop uses the classic approval dialog with the full command and
+				// the auto-mode choices, so the user sees what they are allowing.
+				const data = buildApprovalPromptData(
+					allCommands,
+					Array.from(new Set([...unauthorized, ...judged])),
+					undefined,
+					expandedWrappers,
 				);
-				return choice === "Allow" ? undefined : blockedByUserRejection();
+				data.title = "⚠️ Auto mode stopped";
+				data.body = d.stop.reason;
+				const choice = await withBlockedUi(pi, "Command approval", ctx, () =>
+					showApprovalDialog(ctx, data, AUTO_STOP_CHOICES),
+				);
+				return autoStopChoice(ctx, choice, d.stop.reason, d.stop.ms);
 			}
+			notice = d.dialog;
 		}
 	}
 	if (unauthorized.length === 0) return; // judged only, and nobody decided: the rules allow it
@@ -701,7 +711,8 @@ async function handleToolApproval(
 		return { block: true, reason: "[Blocked by pi-guard: Security policy]" };
 	}
 	// LOCAL PATCH 0012: auto mode (see handleBashTool); writes into a .pi directory keep the dialog
-	if (autoActive()) {
+	// LOCAL PATCH 0019: spawn keys (helper launches) are always the user's call, never auto-judged.
+	if (autoActive() && !tool.startsWith("spawn:")) {
 		const hard = hardStopCall(ctx.cwd);
 		if (hard) {
 			decisionLog({ kind: "auto-hard", tool, hit: hard, what: String(autoCall()?.input.path ?? "").slice(0, 300) });
@@ -709,6 +720,17 @@ async function handleToolApproval(
 			const d = await autoDecide(pi, ctx, `${tool} needs approval${promptData.body ? `: ${promptData.body.replace(/\s+/g, " ").slice(0, 200)}` : ""}`);
 			if (d === "allow") return;
 			if ("block" in d) return d;
+			if ("stop" in d) {
+				const data = {
+					...promptData,
+					title: "⚠️ Auto mode stopped",
+					body: [promptData.body, d.stop.reason].filter(Boolean).join("\n"),
+				};
+				const choice = await withBlockedUi(pi, `${tool} approval`, ctx, () =>
+					showApprovalDialog(ctx, data, AUTO_STOP_CHOICES),
+				);
+				return autoStopChoice(ctx, choice, d.stop.reason, d.stop.ms);
+			}
 			if (d.dialog) promptData = { ...promptData, title: `${promptData.title} — ${d.dialog}` };
 		}
 	}

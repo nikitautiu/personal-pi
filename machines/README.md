@@ -9,8 +9,8 @@ everything machine-specific is in the file you pass (or in flags / environment v
 | `deck.env` | pi only: OpenRouter, the desktop's web services |
 
 Each installer reads its own keys and ignores the others':
-- `./install.sh` (pi): `TABBY_URL`, `TABBY_KEY_FILE`, `OPENROUTER_KEY_FILE`, `WEB_SEARCH_URL`, `CRAWL4AI_URL`,
-  `CRAWL4AI_TOKEN_FILE`, `DEFAULT_MODEL`.
+- `./install.sh` (pi): `TABBY_URL`, `TABBY_KEY_FILE`, `OPENROUTER_KEY_FILE`, `FEATHERLESS_KEY_FILE`, `WEB_SEARCH_URL`,
+  `CRAWL4AI_URL`, `CRAWL4AI_TOKEN_FILE`, `DEFAULT_MODEL`.
 - `hosts/llm/install.sh`: `LLM_LISTEN`.
 - `hosts/web/install.sh`: `WEB_LISTEN`, `SEARXNG_IDLE`, `CRAWL4AI_IDLE`.
 

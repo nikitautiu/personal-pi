@@ -23,7 +23,7 @@ test("6 turns without an edit or write -> one tagged checkpoint note, no exit cu
   let last;
   for (let t = 0; t < 6; t++) last = await readTurn(h, 2, `t${t}-`);
   assert.equal(note(last), `${TAG} 6 turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue. ` +
-    `If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out.`);
+    `If the rest is more reading across files or pages, start a scout with what you found and ruled out.`);
   assert.doesNotMatch(note(last), /report|stop|handoff/i);
   assert.deepEqual(h.logsOf("hooks-harness").filter((l) => l.kind === "checkpoint").map((l) => [l.kind, l.mode, l.n]), [["checkpoint", "note", 1]]);
   assert.equal(note(await readTurn(h, 1, "x")), "", "only once until an edit");
@@ -47,8 +47,9 @@ test("a helper that can't write (scout: no write/edit) gets no checkpoint; a wor
 });
 
 test("per-model modes: deepseek keeps only the delegation/plan hooks, glm has all off, local keeps hooks.json; HOOKS_MODE wins; /model switches", async () => {
-  const DS = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
-  const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+  const DS = { provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+  const GLM = { provider: "remote-zdr", id: "z-ai/glm-5.4", baseUrl: "https://openrouter.ai/api/v1" };
+  const MISTRAL = { provider: "remote-zdr", id: "mistralai/mistral-5-flash", baseUrl: "https://openrouter.ai/api/v1" };
   const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   async function checkpoint(model, env = {}, switchTo) {
     const h = await load(["hooks-harness"], { env });
@@ -63,13 +64,16 @@ test("per-model modes: deepseek keeps only the delegation/plan hooks, glm has al
   assert.deepEqual(ds.h.logsOf("hooks-harness", "profile").map((l) => l.preset), ["deepseek-1214"]);
   const glm = await checkpoint(GLM);
   assert.deepEqual([glm.note, glm.modes], ["", []], "glm: off");
+  const mistral = await checkpoint(MISTRAL);
+  assert.deepEqual([mistral.note, mistral.modes], ["", []], "mistral: off");
+  assert.deepEqual(mistral.h.logsOf("hooks-harness", "profile").map((l) => l.preset), ["mistral-flash"]);
   const local = await checkpoint(LOCAL);
   assert.match(local.note, /turns of reading/); assert.deepEqual(local.modes, ["note"]);
   const forced = await checkpoint(DS, { HOOKS_MODE: "checkpoint=note" });
   assert.deepEqual(forced.modes, ["note"], "HOOKS_MODE beats the model's entry");
   const switched = await checkpoint(DS, {}, LOCAL);
   assert.deepEqual(switched.modes, ["note"], "after /model to local the global mode applies");
-  const unknown = await checkpoint({ provider: "remote-400k", id: "someone/other-model" });
+  const unknown = await checkpoint({ provider: "remote-zdr", id: "someone/other-model" });
   assert.deepEqual(unknown.modes, ["note"], "a remote model without a preset uses the global modes");
 });
 
@@ -301,26 +305,26 @@ test("unchecked-edit stays quiet: check after the edit, no check in the run, not
 test("brief-check (gate): a flagged brief is blocked once with the judge's reason; an ok brief and a missing verdict pass", async () => {
   const h = await load(["hooks-harness"], allNotes());
   await h.emit("before_agent_start", { messageType: "user", prompt: "3 recent findings about obelisks in biology" });
-  const call = () => h.toolCall("delegate", { agent: "scout", brief: "Goal: recent findings about ostriches. Done when: 3 facts." });
+  const call = () => h.toolCall("subagent", { agent: "scout", task: "Goal: recent findings about ostriches. Done when: 3 facts." });
   const r = await withJudge(h, verdict(false, "the brief says ostriches, the user asked about obelisks"), call);
   assert.equal(r.block, true);
   assert.equal(r.reason, `${TAG} before this brief goes out: the brief says ostriches, the user asked about obelisks. Use the user's own ` +
-    `words for the subject and mark guesses as unverified, then call delegate again.`);
+    `words for the subject and mark guesses as unverified, then call subagent again.`);
   assert.equal((await withJudge(h, verdict(false, "still wrong"), call)).block, undefined, "cap 1: the repeat passes");
   const g = await load(["hooks-harness"], allNotes());
   let seen = "";
-  assert.equal((await withJudge(g, async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); }, () => g.toolCall("delegate", { agent: "scout", brief: "Goal: obelisks in biology, 3 findings with sources." }))).block, undefined);
+  assert.equal((await withJudge(g, async (_u, o) => { seen = JSON.parse(o.body).messages.at(-1).content; return verdict(true)(); }, () => g.toolCall("subagent", { agent: "scout", task: "Goal: obelisks in biology, 3 findings with sources." }))).block, undefined);
   assert.match(seen, /The user's message:\n"""\n\n"""\nThe brief for the scout helper:\n"""\nGoal: obelisks/);
-  assert.equal((await withJudge(g, async () => { throw new Error("timeout"); }, () => g.toolCall("delegate", { agent: "scout", brief: "x" }))).block, undefined);
+  assert.equal((await withJudge(g, async () => { throw new Error("timeout"); }, () => g.toolCall("subagent", { agent: "scout", task: "x" }))).block, undefined);
   assert.deepEqual(logOf(h, "brief-check"), ["note/flag", "capped"]);
   assert.deepEqual(logOf(g, "brief-check"), ["judged-ok/ok", "no-verdict/none"]);
-  const nested = { type: "tool_call", toolName: "delegate", parentToolCallId: "p", input: { agent: "scout", brief: "x" } };
+  const nested = { type: "tool_call", toolName: "subagent", parentToolCallId: "p", input: { agent: "scout", task: "x" } };
   for (const f of g.hs("tool_call")) assert.equal(await f(nested, g.ctx()), undefined);
 });
 
 test("shipped config: brief-check only logs (shadow), with the judge's verdict next to it", async () => {
   const h = await load(["hooks-harness"]);
-  const r = await withJudge(h, verdict(false, "guess stated as fact"), () => h.toolCall("delegate", { agent: "scout", brief: "Goal: the 2023 OVA of Part 5." }));
+  const r = await withJudge(h, verdict(false, "guess stated as fact"), () => h.toolCall("subagent", { agent: "scout", task: "Goal: the 2023 OVA of Part 5." }));
   assert.equal(r.block, undefined);
   const [l] = h.logsOf("hooks-harness", "brief-check");
   assert.equal(l.mode, "shadow"); assert.equal(l.judge, "flag"); assert.equal(l.reason, "guess stated as fact");
@@ -496,7 +500,7 @@ test("delegate-reads: 5 distinct files in the main context with no helper -> one
   for (let i = 0; i < 4; i++) assert.equal(note(await h.toolResult("read", { path: `d${i}` }, "x")), "");
   assert.match(note(await h.toolResult("read", { path: "d4" }, "x")), /5 distinct files or pages read in the main context and no helper/);
   assert.equal(hint(await h.toolResult("read", { path: "d5" }, "x")), "", "once per run");
-  await h.toolResult("delegate", { agent: "scout", brief: "x".repeat(30) }, "started");
+  await h.toolResult("subagent", { agent: "scout", task: "x".repeat(30) }, "started");
   for (let i = 0; i < 5; i++) assert.equal(note(await h.toolResult("read", { path: `e${i}` }, "x")), "", "once per run, helper or not");
   const g = await load(["hooks-harness"], { env: { PI_SPAWNED: "1" } });
   for (let i = 0; i < 6; i++) assert.equal(note(await g.toolResult("read", { path: `s${i}` }, "x")), "", "not in a helper");

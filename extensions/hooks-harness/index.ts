@@ -87,7 +87,7 @@ export default function (pi: ExtensionAPI) {
     LOG(pi, "hooks-harness", "profile", { preset: p || "global", model: String(model?.id ?? ""), overrides: Object.keys(cfg.models[p] ?? {}).length });
   };
   const me = process.env.PI_SPAWNED === "1" ? agentsByName().get(String(process.env.PI_AGENT_TYPE ?? "")) : undefined;
-  const run: Run = { main: process.env.PI_SPAWNED !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), cwd: "", since: Date.now(), said: {}, noted: new Set() };
+  const run: Run = { main: process.env.PI_SPAWNED !== "1" && process.env.PI_SUBAGENT_CHILD !== "1", canWrite: !me || toolAllowed(me, "write") || toolAllowed(me, "edit"), planMode: false, skills: [], loaded: new Set(), spawns: new Set(), cwd: "", since: Date.now(), said: {}, noted: new Set() };
   let hooks = makeHooks(run), hist: Call[] = [], turn = 0, lastTurn = -1, user = "";
   let fired = new Map<string, number>(), noted = new Map<string, number>();   // per hook: times it fired / notes delivered
   let outs: string[] = [];                                                    // this run's result texts (pre-check)
@@ -191,12 +191,12 @@ export default function (pi: ExtensionAPI) {
     // what the run loads and starts, for the hooks that predicted it (a skill read, a helper)
     const src = event.toolName === "read" ? String(event.input?.path ?? "") : event.toolName === "bash" ? String(event.input?.command ?? "") : "";
     for (const m of src.matchAll(SKILL_PATH)) run.loaded.add(m[1]);
-    const sp = event.toolName === "interactive_shell" ? event.input?.spawn : event.toolName === "delegate" ? event.input : undefined;
-    if (sp && typeof sp === "object") run.spawns.add(`${sp.mode === "fork" ? "fork:" : ""}${String(sp.agent ?? "worker")}`);
-    if (event.toolName !== "delegate" || event.parentToolCallId) return;
+    const sp = event.toolName === "subagent" && event.input?.agent && event.input?.task && !event.input?.action ? event.input : undefined;
+    if (sp && typeof sp === "object") run.spawns.add(`${(sp.options?.context ?? sp.context) === "fork" ? "fork:" : ""}${String(sp.agent ?? "worker")}`);
+    if (event.toolName !== "subagent" || event.parentToolCallId) return;
     for (const hook of hooks) {
-      if (!hook.brief) continue;
-      const note = await decide(hook, hook.brief({ agent: String(event.input?.agent ?? ""), brief: String(event.input?.brief ?? ""), user }), ctx);
+      if (!hook.brief || !sp) continue;
+      const note = await decide(hook, hook.brief({ agent: String(event.input?.agent ?? ""), brief: String(event.input?.task ?? ""), user }), ctx);
       if (note) return { block: true, reason: note };
     }
   });

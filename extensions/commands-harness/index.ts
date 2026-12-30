@@ -58,7 +58,7 @@ export function harnessSummary(entries: any[]): string {
     `notes sent to the model: ${tally(nudges.filter((d) => d.mode === "note").map((d) => String(d.kind)))}`,
     `logged only (shadow or over the cap): ${tally(nudges.filter((d) => d.mode !== "note").map((d) => String(d.kind)))}`,
     `judge verdicts: ${tally(judged.map((d) => String(d.judge)))}${flags.length ? `\n  flagged: ${flags.slice(-3).join("\n  flagged: ")}` : ""}`,
-    `helpers: started ${tally(of("agents-harness", "delegate-started").map((d) => String(d.agent)))}; finished ${of("agents-harness", "delegate-finished").length}; reports delivered ${tally(of("agents-harness", "delegate-report-sent").map((d) => String(d.via)))}`,
+    `helpers: via pi-subagents`,
     `context: ${stubs.length} stub batch(es), ~${Math.round(stubs.reduce((n, d) => n + (d.freed ?? 0), 0) / 1000)}K freed; ${entries.filter((e) => e?.type === "compaction").length} summaries; prefix breaks not caused by those: ${of("perf-harness", "cache-break").filter((d) => !d.expected).length}`,
     `tool calls: resent ${tally(of("toolcall-harness", "resend").map((d) => String(d.cause)))}; blocked by guards ${of("pi-guard", "block").length + of("edit-harness", /block$/).length + of("agents-harness", /blocked$|-nudge$|^nudge$/).length}`,
   ];
@@ -98,7 +98,7 @@ export default function (pi: ExtensionAPI) {
         ].filter(Boolean).join("\n");
         pi.sendUserMessage([
           "Get a review of the uncommitted changes from a helper that has not seen this session. Call " +
-          '`delegate({agent: "scout", brief: <the brief below, copied as is>})` (not fork: it must not inherit this ' +
+          '`subagent({ agent: "scout", task: <the brief below, copied as is> })` (fresh context: it must not inherit this ' +
           "conversation; add nothing about what the change is for), then end your turn.",
           "When its report arrives: check each finding against the code (read the quoted line). Then list the findings " +
           "in the same one-line format, each marked `confirmed` or `not a defect: <why>`. Do not edit anything; I decide " +
@@ -193,11 +193,12 @@ export default function (pi: ExtensionAPI) {
       ensureAgentDir(ctx.cwd ?? process.cwd());
       LOG(pi, "commands-harness", "memory-init", {});
       pi.sendUserMessage(
-        "Write the project memory file .agent/memory.md: at most 10 one-line facts that a future session needs and can't " +
-        "get quickly from the code - the exact commands to build, test and run it, where the main code lives, and " +
-        "non-obvious gotchas. Read the files that state this first (README, package.json / pyproject.toml / Makefile, CI " +
-        "config); write only facts you checked. End each line with today's date. If the file exists, merge into it " +
-        "instead of duplicating lines. It is loaded into every later session, so keep it short.");
+        "Write the project memory file .agent/memory.md with save_memory({scope: \"project\", text, why?}): at most 10 " +
+        "one-line facts that a future session needs and can't get quickly from the code - the exact commands to build, " +
+        "test and run it, where the main code lives, and non-obvious gotchas. Read the files that state this first " +
+        "(README, package.json / pyproject.toml / Makefile, CI config); write only facts you checked. Do not edit " +
+        ".agent/memory.md directly (the harness blocks it). If the file exists, read it first and use update_memory for " +
+        "an outdated line; otherwise save only new facts. It is loaded into every later session, so keep it short.");
     },
   });
 }

@@ -5,10 +5,12 @@
 // max_seq_len (maxTokens 32K from 192K windows up, 16K below, as the old local-<N>k providers had). Compaction
 // (settings compaction.reserveTokens) and compaction-harness read the window, so they follow too.
 // Unreachable: a status line "Tabby not reachable at <URL>" while a Tabby model is selected; nothing waits.
+// Per-model cap: if the `local` preset in config/agents/models.json carries `contextWindow`, the effective window is
+// min(server max_seq_len, that cap) (the server stays the hard limit).
 // Logs harness-log kind "window" {window, from} and "unreachable" {url}. Env: TABBY_DISABLE=1.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { LOG, disabled } from "../_lib/harness.ts";
-import { endpointOf, isTabby } from "../_lib/agents.ts";
+import { agentModels, endpointOf, isTabby } from "../_lib/agents.ts";
 
 const RETRY_MS = 30_000;
 const TIMEOUT_MS = 1_500;
@@ -42,6 +44,8 @@ export default function (pi: ExtensionAPI) {
       try { ctx?.ui?.setStatus?.("tabby", `Tabby not reachable at ${url}`); } catch {}
       return;
     }
+    const cap = Number(agentModels().models?.local?.contextWindow);
+    if (Number.isFinite(cap) && cap >= 4096) window = Math.min(window, cap);
     try { ctx?.ui?.setStatus?.("tabby", undefined); } catch {}
     known = window;
     if (window === model.contextWindow) return;

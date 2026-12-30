@@ -6,7 +6,7 @@ import { load, MANIFEST, TMP } from "../harness.mjs";
 
 const DEEPSEEK = { provider: "openrouter", id: "deepseek/deepseek-v4.1-flash-1214", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
 const DEEPSEEK_1017 = { ...DEEPSEEK, id: "deepseek/deepseek-v4.1-flash-1017" };
-const GLM = { provider: "openrouter", id: "z-ai/glm-5.3", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
+const GLM = { provider: "openrouter", id: "z-ai/glm-5.4", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
 const LOCAL = { provider: "tabby", id: "qwen3.8-27b", contextWindow: 131072, baseUrl: "http://127.0.0.1:1/v1" };
 
 function dirWith(files) {
@@ -31,10 +31,9 @@ async function sections(h, ctx) {
   return ev.systemPromptOptions.sections;
 }
 
-test("model-prompt-harness loads before pi-plan (pi-plan forces the prompt rendered at its turn)", () => {
+test("model-prompt-harness loads after plate-harness", () => {
   const i = (n) => MANIFEST.findIndex((e) => e.includes(`/${n}/`));
   assert.ok(i("model-prompt-harness") > i("plate-harness"));
-  assert.ok(i("model-prompt-harness") < i("pi-plan"));
 });
 
 test("exact preset wins, then family prefix; no file = no section", async () => {

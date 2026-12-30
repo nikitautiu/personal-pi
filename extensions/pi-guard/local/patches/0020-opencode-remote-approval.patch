@@ -1,0 +1,20 @@
+Extend the existing remote_model input approval (and the remote-helper/spawn rules keyed on it) to OpenCode Go
+(the built-in opencode-go provider or any endpoint under opencode.ai). Only the approval boundary changes; OpenRouter
+routing and the other providers are untouched.
+
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -36,10 +36,11 @@
+ // run on a second endpoint. Binds this copy of pi-guard to this repo (the tarball build would not resolve it).
+ import { agentModels, agentsByName, canonicalPreset, helperPreset, presetOf, remotePresets, splitAgent } from "../../_lib/agents.ts";
+ 
+-// LOCAL PATCH 0015/0017: a hosted model behind OpenRouter or Featherless, decided by endpoint, not provider name
++// LOCAL PATCH 0015/0017/0020: a hosted model behind OpenRouter, Featherless or OpenCode Go, decided by endpoint/provider
+ const isRemoteModel = (m: any): boolean =>
+ 	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai") ||
+-	String(m?.baseUrl ?? "").startsWith("https://api.featherless.ai/");
++	String(m?.baseUrl ?? "").startsWith("https://api.featherless.ai/") ||
++	String(m?.provider ?? "") === "opencode-go" || String(m?.baseUrl ?? "").includes("opencode.ai");
+ 
+ const block = (reason: string): { block: true; reason: string } => ({
+ 	block: true,

@@ -2,7 +2,7 @@
 """Render this machine's pi config from the repo templates and the install inputs (docs/spec.md, "pi installer").
 
     tools/render-config.py render OUT_DIR      write settings.json, models.json, web-search.json,
-                                               interactive-shell.json, keybindings.json, pi-prefix-cache-compaction.json
+                                               keybindings.json, pi-prefix-cache-compaction.json
     tools/render-config.py approvals           exit 3 (and list them) when pi-guard approvals saved on this machine
                                                are not in the repo yet
     tools/render-config.py compare OUT_DIR     exit 1 (and list the files and keys) when the live config differs
@@ -11,13 +11,15 @@ Pure: reads the repo, the inputs and the live pi config (pi's own state and appr
 Inputs come from the environment, already resolved by install.sh (flags > environment > --config file > defaults):
   TABBY_URL, TABBY_KEY_FILE            a Tabby endpoint (empty URL = none)
   OPENROUTER_KEY_FILE                  OpenRouter models when this file exists
-  ANTHROPIC_KEY_FILE                   Anthropic (Claude) models when this file exists
+  OPENCODE_KEY_FILE                    OpenCode Go models when this file exists (or auth.json has an opencode-go
+                                       credential from /login: then the provider entry carries only modelOverrides)
+  FEATHERLESS_KEY_FILE                 Featherless models when this file exists
   WEB_SEARCH_URL                       SearXNG (empty = none: Exa)
   CRAWL4AI_URL, CRAWL4AI_TOKEN_FILE    Crawl4AI (needs the token file)
   DEFAULT_MODEL                        a preset of config/agents/models.json (empty = the first available)
   PI_AGENT_DIR                         the live pi config dir; REPO_REF the repo path as pi should see it (~/...)
 Derived: providers, key commands (tools/keyfile), default model, SSRF allowance (resolved addresses of web hosts
-that are not loopback), spawn keys of models this machine has.
+that are not loopback).
 """
 import ipaddress, json, os, re, shlex, shutil, socket, sys, urllib.parse
 
@@ -28,6 +30,9 @@ ROOT = agents.ROOT
 CONFIG = os.path.join(ROOT, "config")
 PI_STATE = ("lastChangelogVersion", "extensionChangelogVersions")   # pi's own per-machine state
 RENDERED = ".pi-config/rendered-settings.json"                       # in the live dir: what the last install wrote
+HELPER_ROLES = ("scout", "worker", "answer")
+HELPER_MODEL_OPENROUTER = "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+HELPER_MODEL_OPENCODE = "opencode-go/deepseek-v4.1-flash"
 env = lambda k: os.environ.get(k, "").strip()
 notes = []
 
@@ -67,7 +72,16 @@ def presets():
     return agents.models()["models"]
 
 
-def models(tabby, openrouter, anthropic):
+def auth_providers():
+    """Provider ids with a stored credential in the live pi dir's auth.json (/login); empty when none."""
+    try:
+        d = load(os.path.join(env("PI_AGENT_DIR"), "auth.json"))
+        return set(d.keys()) if isinstance(d, dict) else set()
+    except Exception:
+        return set()
+
+
+def models(tabby, openrouter, featherless, opencode):
     m = load(os.path.join(CONFIG, "models.json.template"))
     provs = {}
     for name, p in m["providers"].items():
@@ -75,9 +89,15 @@ def models(tabby, openrouter, anthropic):
             if not tabby: continue
             p["baseUrl"] = env("TABBY_URL")
             p["apiKey"] = key_command(env("TABBY_KEY_FILE"), "api_key")
-        elif name == "anthropic":
-            if not anthropic: continue
-            p["apiKey"] = key_command(env("ANTHROPIC_KEY_FILE"))
+        elif name == "featherless":
+            if not featherless: continue
+            p["apiKey"] = key_command(env("FEATHERLESS_KEY_FILE"))
+        elif name == "opencode-go":
+            if not opencode: continue
+            if exists(env("OPENCODE_KEY_FILE")):
+                p["apiKey"] = key_command(env("OPENCODE_KEY_FILE"))
+            else:
+                p.pop("apiKey", None)   # /login opencode-go: auth.json credential, keep only modelOverrides
         elif name.startswith("remote-"):
             if not openrouter: continue
             p["apiKey"] = key_command(env("OPENROUTER_KEY_FILE"))
@@ -86,27 +106,40 @@ def models(tabby, openrouter, anthropic):
     return m
 
 
-def preset_model(name, tabby, openrouter):
+def preset_model(name, tabby, openrouter, opencode):
     p = presets().get(name)
     if not p: return None
     if p.get("location") == "local":                         # the Tabby provider's model
         return ("tabby", load(os.path.join(CONFIG, "models.json.template"))["providers"]["tabby"]["models"][0]["id"]) if tabby else None
+    if p.get("provider") == "opencode-go":
+        return (p["provider"], p["model"]) if opencode else None
     return (p["provider"], p["model"]) if openrouter else None
 
 
-def default_model(tabby, openrouter):
+def default_model(tabby, openrouter, opencode):
     want = env("DEFAULT_MODEL")
     if want:
-        got = preset_model(want, tabby, openrouter)
+        got = preset_model(want, tabby, openrouter, opencode)
         if got: return got
         notes.append(f"default model {want!r} is not available here; using the first available one")
     for name in presets():
-        got = preset_model(name, tabby, openrouter)
+        got = preset_model(name, tabby, openrouter, opencode)
         if got: return got
     return None
 
 
-def settings(tabby, openrouter):
+def helper_overrides(openrouter, opencode):
+    """Global scout/worker/answer default: OpenRouter DeepSeek Flash, else Go DeepSeek Flash, else frontmatter."""
+    if openrouter:
+        model = HELPER_MODEL_OPENROUTER
+    elif opencode:
+        model = HELPER_MODEL_OPENCODE
+    else:
+        return None
+    return {name: {"model": model} for name in HELPER_ROLES}
+
+
+def settings(tabby, openrouter, opencode):
     s = load(os.path.join(CONFIG, "settings.json"))
     old = live_settings()
     for k in PI_STATE:
@@ -116,7 +149,11 @@ def settings(tabby, openrouter):
         if v: s.setdefault("guard", {})[k] = v
     local = lambda p: isinstance(p, str) and not p.startswith(("npm:", "git:", "github:", "http:", "https:", "ssh:"))
     s["packages"] = [env("REPO_REF") or ROOT] + [p for p in s.get("packages", []) if not local(p)]
-    d = default_model(tabby, openrouter)
+    sub = s.setdefault("subagents", {})
+    ov = helper_overrides(openrouter, opencode)
+    if ov: sub["agentOverrides"] = ov
+    else: sub.pop("agentOverrides", None)                 # no hosted provider: keep frontmatter local model
+    d = default_model(tabby, openrouter, opencode)
     if d: s["defaultProvider"], s["defaultModel"] = d
     return s
 
@@ -163,20 +200,6 @@ def web_search():
     return d
 
 
-def interactive_shell(tabby, openrouter):
-    d = load(os.path.join(CONFIG, "interactive-shell.json"))
-    spawn = d.get("spawn", {})
-    cards = agents.load_all()
-    launcher = os.path.expanduser("~/.local/bin/pi-agent")
-
-    def keep(key):
-        name, preset = agents.split(key)
-        if preset: return openrouter
-        return tabby or (openrouter and cards.get(name, {}).get("remote", True))
-    for k in ("commands", "defaultArgs"):
-        spawn[k] = {n: (launcher if k == "commands" else v) for n, v in spawn.get(k, {}).items() if keep(n)}
-    return d
-
 
 def render(out):
     os.makedirs(out, exist_ok=True)
@@ -184,14 +207,15 @@ def render(out):
     if tabby and not exists(env("TABBY_KEY_FILE")):
         notes.append(f"Tabby key file {env('TABBY_KEY_FILE') or '(none given)'} is missing; requests to Tabby will fail")
     openrouter = exists(env("OPENROUTER_KEY_FILE"))
-    anthropic = exists(env("ANTHROPIC_KEY_FILE"))
-    if not tabby and not openrouter and not anthropic:
+    featherless = exists(env("FEATHERLESS_KEY_FILE"))
+    opencode = exists(env("OPENCODE_KEY_FILE")) or bool({"opencode-go", "opencode"} & auth_providers())
+    if not tabby and not openrouter and not featherless and not opencode:
         notes.append("no models configured: put an OpenRouter key in ~/.config/pi/openrouter.key (mode 600), "
-                     "an Anthropic key in ~/.config/pi/anthropic.key, or pass --tabby-url / --tabby-key-file, then rerun")
-    dump(f"{out}/settings.json", settings(tabby, openrouter), 0o600)
-    dump(f"{out}/models.json", models(tabby, openrouter, anthropic), 0o600)
+                     "an OpenCode Go key in ~/.config/pi/opencode.key, a Featherless key in "
+                     "~/.config/pi/featherless.key, or pass --tabby-url / --tabby-key-file, then rerun")
+    dump(f"{out}/settings.json", settings(tabby, openrouter, opencode), 0o600)
+    dump(f"{out}/models.json", models(tabby, openrouter, featherless, opencode), 0o600)
     dump(f"{out}/web-search.json", web_search())
-    dump(f"{out}/interactive-shell.json", interactive_shell(tabby, openrouter))
     for f in ("keybindings.json", "pi-prefix-cache-compaction.json"):
         shutil.copy(os.path.join(CONFIG, f), f"{out}/{f}")
     for n in notes: print(f"note: {n}")

@@ -6,6 +6,8 @@ output or thinking. Read-only; output is capped so it fits one tool result.
   recall.py list   [--days N] [--limit 20] [--all]
   recall.py search <term> [term ...] [--all]        (all terms must match, case-insensitive)
   recall.py show   <id> [--around <term>] [--all]   (id: the s:xxxxxxxx shown by list/search, or any part of it)
+  recall.py recent [--since-ms MS] [--days N] [--limit 5] [--max-chars 10000] [--all]
+                                                   (user messages + summaries only, for /dream --deep)
 Sessions: $PI_CODING_AGENT_SESSION_DIR or ~/.pi/agent/sessions. "This project" = sessions started in the current
 directory (--all: every project). The current session ($PI_SESSION_ID, set by the memory extension) is skipped.
 """
@@ -15,6 +17,7 @@ from pathlib import Path
 
 ENTRY_CAP, SHOW_CAP, SNIP, HITS = 1500, 10000, 200, 20
 TAG = re.compile(r"\[harness:", re.I)
+SUBAGENT = re.compile(r"^(?:subagent-|(?:scout|worker|general|answer):)")
 
 
 def quote(s):
@@ -176,6 +179,37 @@ def cmd_show(a, ss):
     print("\n".join(out))
 
 
+def cmd_recent(a, ss):
+    cut = None
+    if a.since_ms:
+        cut = datetime.fromtimestamp(a.since_ms / 1000, timezone.utc).astimezone()
+    elif a.days:
+        cut = datetime.now().astimezone() - timedelta(days=a.days)
+    if cut:
+        ss = [s for s in ss if s["start"] >= cut]
+    out, used = [], 0
+    ss = [s for s in ss if not SUBAGENT.match(s["name"] or "")]   # skip helper/subagent task sessions
+    for s in ss[: a.limit]:
+        name = f' "{s["name"]}"' if s["name"] else ""
+        lines = [f'== {sid(s)} {s["start"]:%Y-%m-%d %H:%M}{name} ==']
+        for role, t in s["entries"]:
+            if role not in ("user", "summary"):
+                continue
+            txt = one_line(t)
+            if role == "user" and len(txt) > 800:
+                txt = txt[:800] + " ...[cut]"
+            lines.append(f"{role}: {txt}")
+        block = "\n".join(lines)
+        if used + len(block) + 1 > a.max_chars:
+            if not out:
+                out.append(block[: a.max_chars] + "\n... capped")
+            break
+        out.append(block)
+        used += len(block) + 1
+    if out:
+        print("\n\n".join(out))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     common = argparse.ArgumentParser(add_help=False)
@@ -184,9 +218,11 @@ def main():
     p = sub.add_parser("list", parents=[common]); p.add_argument("--days", type=int, default=0); p.add_argument("--limit", type=int, default=20)
     p = sub.add_parser("search", parents=[common]); p.add_argument("terms", nargs="+")
     p = sub.add_parser("show", parents=[common]); p.add_argument("id"); p.add_argument("--around", default="")
+    p = sub.add_parser("recent", parents=[common]); p.add_argument("--since-ms", type=int, default=0); p.add_argument("--days", type=int, default=0)
+    p.add_argument("--limit", type=int, default=5); p.add_argument("--max-chars", type=int, default=10000)
     a = ap.parse_args()
     ss = sessions(a.all)
-    {"list": cmd_list, "search": cmd_search, "show": cmd_show}[a.cmd](a, ss)
+    {"list": cmd_list, "search": cmd_search, "show": cmd_show, "recent": cmd_recent}[a.cmd](a, ss)
 
 
 if __name__ == "__main__":

@@ -177,9 +177,9 @@ function groundingText(v: Values, where: string): string {
   return parts.join(" ");
 }
 const DELEGATE_TEXT: Record<string, string> = {
-  scout: "Router: this looks like reading across several pages or files. Strongly consider delegate with a scout, so " +
+  scout: "Router: this looks like reading across several pages or files. Strongly consider starting a scout with `subagent`, so " +
     "the reading stays out of your context; lookups that look like 1-2 calls often grow.",
-  answer: "Router: this looks like one question about named files. Strongly consider delegate with an answer agent, " +
+  answer: "Router: this looks like one question about named files. Strongly consider starting an answer helper with `subagent`, " +
     "so the files stay out of your context.",
 };
 const STUCK = { call: "stuck-check", gate: false }, GROUNDING = { call: "grounding-check", gate: true };
@@ -205,11 +205,11 @@ export function makeHooks(run: Run): Hook[] {
       noted = true;
       return { n: quiet };
     }, text: (v, r) => `${v.n} turns of reading with nothing written down. Put what you have established so far in your plan or a notes file under \`.agent/tmp/\` (facts with their source, what is ruled out), then continue.` +
-      (r.main ? " If the rest is more reading across files or pages, delegate it to a scout with what you found and ruled out." : "") },
+      (r.main ? " If the rest is more reading across files or pages, start a scout with what you found and ruled out." : "") },
     // deterministic, no call: the submit hint fired on 11 of 139 messages in 0edbfe60, so reading volume counts.
     { id: "delegate-reads", cap: 1, on(c) {
       if (!run.main) return null;
-      if (c.tool === "delegate") { readSeen.clear(); return null; }
+      if (c.tool === "subagent") { readSeen.clear(); return null; }
       if (c.tool === "read" && c.path) readSeen.add(c.path);
       else if ((c.tool === "fetch_content" || c.tool === "get_search_content") && c.key) readSeen.add(c.key);
       if (delegateNoted || readSeen.size < READS_BEFORE_DELEGATE || run.spawns.size > 0) return null;
@@ -222,7 +222,7 @@ export function makeHooks(run: Run): Hook[] {
       if (readSeen.size < READS_BEFORE_PLAN || hasPlanFile(run.cwd, run.since)) return null;
       planNoted = true;
       return { n: readSeen.size, path: c.path };
-    }, text: (v) => `${v.n} files read and no \`.agent/plan-*.md\` for this task yet. If this change is more than one step, write 3-6 \`- [ ]\` steps and a done-when first (the harness ticks them from \`[DONE:n]\`); if \`${v.path}\` is the whole change, ignore this and say so.` },
+    }, text: (v) => `${v.n} files read and no \`.agent/plan-*.md\` for this task yet. If this change is more than one step, write 3-6 \`- [ ]\` steps and a done-when first and tick them as you finish; if \`${v.path}\` is the whole change, ignore this and say so.` },
     { id: "git-streak", on(c) {
       if (gitInspect(c)) return ++gitStreak === GIT ? { n: gitStreak } : null;
       if (c.tool === "bash" || isEdit(c)) gitStreak = 0;
@@ -328,7 +328,7 @@ export function makeHooks(run: Run): Hook[] {
       },
       text: (v) => `"${v.typo}" in the user's message may be a typo, and what it stands for is not certain. Don't swap in the nearest thing you know: say how you read it in one clause, search with the user's spelling too, and ask if two readings would lead to different work.` },
     { id: "lookup-skipped", cap: 1,
-      on(c) { if ((isLookup(c) && !c.isError) || c.tool === "delegate" || c.tool === "interactive_shell") looked++; return null; },
+      on(c) { if ((isLookup(c) && !c.isError) || c.tool === "subagent") looked++; return null; },
       end() {
         const said = run.said["lookup-first"];
         if (!said || said === "no" || looked > 0) return null;
@@ -376,8 +376,8 @@ export function makeHooks(run: Run): Hook[] {
         const parts = [];
         if (s?.brief && s?.user && String(s.brief).toLowerCase() !== String(s.user).toLowerCase()) parts.push(`it is about "${s.brief}", but the user's message says "${s.user}": use the user's own words for the subject`);
         if (guesses.length) parts.push(`it states as known: ${guesses.join("; ")}: mark that as an unverified guess or leave it out`);
-        if (!parts.length) return `before this brief goes out: ${v.reason}. Use the user's own words for the subject and mark guesses as unverified, then call delegate again.`;
-        return `before this brief goes out: ${parts.join("; ")}. Then call delegate again.`;
+        if (!parts.length) return `before this brief goes out: ${v.reason}. Use the user's own words for the subject and mark guesses as unverified, then call subagent again.`;
+        return `before this brief goes out: ${parts.join("; ")}. Then call subagent again.`;
       },
       brief: (d) => ({ evidence: `The user's message:\n${quote(d.user, 1200)}\nThe brief for the ${d.agent} helper:\n${quote(d.brief, 2000)}` }),
     },

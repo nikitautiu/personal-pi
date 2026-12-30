@@ -1,0 +1,411 @@
+Auto-mode stops in the classic approval dialog; guard saves merge with the file on disk.
+An auto-mode stop in an interactive session now opens pi-guard's ApprovalDialog (full command, reason, choices
+Allow once / Always allow this in this project / Keep blocked) instead of ctx.ui.select; the 3-stop escalation is
+gone. Headless and child sessions still block. Provision and rule saves re-read settings.json before writing
+(updateGuardConfig / updateAutoProject / saveRules / toggle) and the judge re-reads the project's provisions from
+disk before each check, so sessions no longer overwrite or miss each other's approvals.
+
+diff -ru a/src/auto.ts b/src/auto.ts
+--- a/src/auto.ts	2026-12-29 20:50:11.324673752 +0100
++++ b/src/auto.ts	2026-12-29 20:50:11.325741186 +0100
+@@ -1,18 +1,18 @@
+ // LOCAL PATCH 0012: auto mode. While it is on, a call that would open the approval dialog is checked by a side
+ // call to the session's model instead (card config/agents/guard-check.md: its own prompt, fed the user's messages
+ // and the assistant's tool calls only - no assistant prose, no tool results). Allowed -> the call runs. Stopped ->
+-// the call is blocked with the reason and the assistant takes another way or asks the user; after MAX_ROW stops
+-// in a row or MAX_TOTAL in the session the normal dialog opens instead. Never judged, always the dialog: sudo and
+-// friends, PI_GUARD_* variables, anything touching a .pi directory (the guard's own settings). Interpreters that
+-// the rules allow (python, node, make ...) are judged too while the mode is on. Deny rules and denyText run before
+-// all of this and still win. A judge "allow" is never saved as a rule.
++// in an interactive session pi-guard's classic approval dialog opens (handlers.ts; Allow once / Always allow this
++// in this project / Keep blocked), headless and child sessions block with the reason. Never judged, always the
++// dialog: sudo and friends, PI_GUARD_* variables, anything touching a .pi directory (the guard's own settings).
++// Interpreters that the rules allow (python, node, make ...) are judged too while the mode is on. Deny rules and
++// denyText run before all of this and still win. A judge "allow" is never saved as a rule.
+ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+ import { AsyncLocalStorage } from "node:async_hooks";
+ import os from "node:os";
+ import path from "node:path";
+ import { judge } from "../../_lib/judge.ts";
+ import { sessionTranscript } from "../../_lib/transcript.ts";
+-import { projectRoot, saveConfig } from "./config.ts";
++import { loadConfig, projectRoot, updateAutoProject } from "./config.ts";
+ import { resolveBashAction } from "./matching.ts";
+ import { getCommandArgs, getCommandName } from "./resolve.ts";
+ import type { AutoProject, CommandRef, GuardConfig, ToolCallInput } from "./types.ts";
+@@ -24,8 +24,6 @@
+ ];
+ /** Always the dialog, never the judge (guard.auto.hardStop replaces it). */
+ export const AUTO_HARD_DEFAULT = ["sudo", "su", "doas", "pkexec"];
+-const MAX_ROW = 3;
+-const MAX_TOTAL = 20;
+ /** How long the judge may take before the dialog opens instead. 8 s was too short for remote sessions
+  *  (DeepSeek via OpenRouter: first token often 8-30 s, so every new command fell back to the dialog). */
+ const TIMEOUT_MS = Number(process.env.PI_GUARD_AUTO_TIMEOUT_MS ?? 45000);
+@@ -41,7 +39,10 @@
+ export type AutoResult =
+ 	| "allow"
+ 	| { block: true; reason: string }
+-	| { dialog: string; escalated: boolean };
++	| { dialog: string; escalated: boolean }
++	| { stop: { what: string; reason: string; ms?: number } };
++/** Choices in the classic approval dialog for an auto-mode stop (patch 0022). */
++export const AUTO_STOP_CHOICES = ["Allow once", "Always allow this in this project", "Keep blocked"];
+ 
+ export const auto = {
+ 	on: false,
+@@ -56,7 +57,6 @@
+ 	project: {} as AutoProject,
+ };
+ const current = new AsyncLocalStorage<AutoCall>();
+-let configRef: GuardConfig | undefined;
+ let hooks: {
+ 	log: (kind: string, data: Record<string, unknown>) => void;
+ 	show: (data: { verdict: string; what: string; reason: string }) => void;
+@@ -90,7 +90,6 @@
+ 	return config.autoProjects?.[projectRoot(cwd)] ?? {};
+ }
+ export function loadAuto(config: GuardConfig, cwd: string) {
+-	configRef = config;
+ 	if (config.auto?.judge) auto.judge = config.auto.judge;
+ 	if (config.auto?.hardStop) auto.hardStop = config.auto.hardStop;
+ 	auto.project = projectAuto(config, cwd);
+@@ -193,6 +192,8 @@
+ 		record("allow", call, what, "", { cached: true });
+ 		return "allow";
+ 	}
++	// LOCAL PATCH 0022: pick up provisions saved by other sessions (or another /guard auto allow) without a restart
++	loadAuto(loadConfig().config, ctx.cwd);
+ 	const v = await judge(pi, ctx, "guard-check", buildEvidence(ctx, call, why), {
+ 		timeoutMs: TIMEOUT_MS,
+ 		label: `Judging…  › ${one(what, 60)}`,
+@@ -209,49 +210,51 @@
+ 	}
+ 	const reason = cleanReason(v.reason) || "not clearly part of what the user asked for";
+ 	auto.total++;
+-	if (canAsk(ctx) && (auto.consecutive + 1 >= MAX_ROW || auto.total >= MAX_TOTAL)) {
++	// LOCAL PATCH 0022: an interactive stop is shown in pi-guard's classic approval dialog (handlers.ts) with the
++	// full command; autoStopChoice applies the user's answer. Headless and child sessions block here.
++	if (canAsk(ctx)) return { stop: { what, reason, ms: v.ms } };
++	auto.consecutive++;
++	auto.last = { key, what };
++	record("block", call, what, reason, { ms: v.ms });
++	return { block: true, reason: `[Blocked by pi-guard: Auto mode: ${reason}]` };
++}
++
++/** Apply the user's choice in the auto-mode stop dialog (handlers.ts shows the classic ApprovalDialog).
++ *  "Allow once" runs the call; "Always allow this in this project" saves `allow: <call>` to the project's
++ *  alsoAllow (merged with the file on disk, so other sessions' provisions stay) and runs it; anything else
++ *  (Keep blocked, cancelled) blocks it. */
++export async function autoStopChoice(
++	ctx: ExtensionContext,
++	choice: string | undefined,
++	reason: string,
++	ms?: number,
++): Promise<{ block: true; reason: string } | undefined> {
++	const call = current.getStore();
++	if (!call) return { block: true, reason: `[Blocked by pi-guard: Auto mode: ${reason}]` };
++	const what = describe(call);
++	const key = `${call.tool}\n${JSON.stringify(call.input)}`;
++	if (choice === AUTO_STOP_CHOICES[0]) {
+ 		auto.consecutive = 0;
+-		hooks.log("auto-escalate", { tool: call.tool, what, reason, ms: v.ms });
+-		return { dialog: `auto mode stopped this: ${reason}`, escalated: true };
++		record("allow", call, what, "", { by: "user-once" });
++		return;
+ 	}
+-	// LOCAL PATCH 0021: like the approval dialog, an auto-mode stop asks the user (interactive sessions only):
+-	// allow this once, always allow this in this project (saved as an "Also fine here" provision), or keep blocked.
+-	if (canAsk(ctx) && typeof (ctx.ui as any)?.select === "function") {
+-		let choice: string | undefined;
+-		try {
+-			choice = await (ctx.ui as any).select(`Auto mode stopped: ${one(what, 60)}\n${reason}`,
+-				["Keep blocked", "Allow once", "Always allow this in this project"],
+-				{ ...(ctx.signal ? { signal: ctx.signal } : {}), blockedKind: "permission" });
+-		} catch {
+-			choice = undefined;
+-		}
+-		if (choice === "Allow once") {
+-			auto.consecutive = 0;
+-			record("allow", call, what, "", { by: "user-once" });
+-			return "allow";
+-		}
+-		if (choice === "Always allow this in this project") {
+-			const root = projectRoot(ctx.cwd);
+-			const line = `allow: ${one(what, 240)}`;
+-			const cur = configRef?.autoProjects?.[root] ?? auto.project;
+-			const alsoAllow = Array.from(new Set([...(cur.alsoAllow ?? []), line]));
+-			if (configRef) {
+-				configRef.autoProjects = { ...(configRef.autoProjects ?? {}), [root]: { ...cur, alsoAllow } };
+-				auto.project = configRef.autoProjects[root];
+-				await saveConfig(configRef);
+-			} else {
+-				auto.project = { ...cur, alsoAllow };
+-			}
+-			hooks.log("auto-provision", { root, field: "alsoAllow", text: line, by: "prompt" });
+-			hooks.publish?.();
+-			auto.consecutive = 0;
+-			record("allow", call, what, "", { by: "user-project" });
+-			return "allow";
+-		}
++	if (choice === AUTO_STOP_CHOICES[1]) {
++		const root = projectRoot(ctx.cwd);
++		const line = `allow: ${one(what, 240)}`;
++		const next = await updateAutoProject(root, (cur) => ({
++			...cur,
++			alsoAllow: Array.from(new Set([...(cur.alsoAllow ?? []), line])),
++		}));
++		auto.project = next;
++		hooks.log("auto-provision", { root, field: "alsoAllow", text: line, by: "prompt" });
++		hooks.publish?.();
++		auto.consecutive = 0;
++		record("allow", call, what, "", { by: "user-project" });
++		return;
+ 	}
+ 	auto.consecutive++;
+ 	auto.last = { key, what };
+-	record("block", call, what, reason, { ms: v.ms });
++	record("block", call, what, reason, ms === undefined ? {} : { ms });
+ 	return { block: true, reason: `[Blocked by pi-guard: Auto mode: ${reason}]` };
+ }
+ 
+@@ -271,11 +274,12 @@
+ 	}
+ 	const t = (target ?? "").trim();
+ 	const root = projectRoot(cwd);
+-	const proj = () => config.autoProjects?.[root] ?? {};
+-	const saveProject = async (next: AutoProject) => {
++	const proj = () => loadConfig().config.autoProjects?.[root] ?? {};
++	const saveProject = async (update: (cur: AutoProject) => AutoProject) => {
++		const next = await updateAutoProject(root, update);
+ 		config.autoProjects = { ...(config.autoProjects ?? {}), [root]: next };
+ 		auto.project = next;
+-		await saveConfig(config);
++		return next;
+ 	};
+ 	if (t === "log") {
+ 		const rows = auto.history.slice(-30).map(
+@@ -298,18 +302,16 @@
+ 	if (m) {
+ 		const text = m[2].trim().slice(0, 300);
+ 		if (!text) return { message: "Usage: /guard auto [on|off|log|show|allow <text>|block <text>|trust <text>|remove <text>]", type: "warning" };
+-		const cur = proj();
+ 		if (m[1] === "remove") {
+ 			let removed = 0;
+ 			const strip = (xs?: string[]) => (xs ?? []).filter((x) => { const hit = x.trim() === text; if (hit) removed++; return !hit; });
+-			await saveProject({ ...cur, trusted: strip(cur.trusted), alsoBlock: strip(cur.alsoBlock), alsoAllow: strip(cur.alsoAllow) });
++			await saveProject((cur) => ({ ...cur, trusted: strip(cur.trusted), alsoBlock: strip(cur.alsoBlock), alsoAllow: strip(cur.alsoAllow) }));
+ 			hooks.log("auto-provision", { root, field: "remove", text, removed });
+ 			hooks.publish?.();
+ 			return { message: removed ? `Removed from the auto-mode provisions for ${root}: ${text}` : `No matching provision for ${root}: ${text}`, type: removed ? "info" : "warning" };
+ 		}
+ 		const field = m[1] === "allow" ? "alsoAllow" : m[1] === "block" ? "alsoBlock" : "trusted";
+-		const list = Array.from(new Set([...(cur[field] ?? []), text]));
+-		await saveProject({ ...cur, [field]: list } as AutoProject);
++		await saveProject((cur) => ({ ...cur, [field]: Array.from(new Set([...(cur[field] ?? []), text])) } as AutoProject));
+ 		hooks.log("auto-provision", { root, field, text });
+ 		hooks.publish?.();
+ 		return { message: `Auto-mode provision saved for ${root} (${field}): ${text}`, type: "info" };
+@@ -318,7 +320,7 @@
+ 		return { message: "Usage: /guard auto [on|off|log|show|allow <text>|block <text>|trust <text>|remove <text>]", type: "warning" };
+ 	}
+ 	auto.on = t === "" ? !auto.on : t === "on";
+-	await saveProject({ ...proj(), on: auto.on });
++	await saveProject((cur) => ({ ...cur, on: auto.on }));
+ 	if (auto.on && !config.enabled) {
+ 		return {
+ 			message: `Auto mode is saved as on for ${root}, but the guard itself is disabled, so nothing is checked. /guard enable switches it on.`,
+@@ -327,7 +329,7 @@
+ 	}
+ 	return {
+ 		message: auto.on
+-			? `Auto mode on for ${root}: calls that would ask are checked by the model; stopped ones go back to the assistant, and you are asked after ${MAX_ROW} stops in a row. sudo and changes to .pi still ask. /guard auto off to leave, /guard auto log to see the checks.`
++			? `Auto mode on for ${root}: calls that would ask are checked by the model; stopped ones open the approval dialog (Allow once / Always allow this in this project / Keep blocked). sudo and changes to .pi still ask. /guard auto off to leave, /guard auto log to see the checks.`
+ 			: `Auto mode off for ${root}: calls ask again.`,
+ 		type: "info",
+ 	};
+diff -ru a/src/commands.ts b/src/commands.ts
+--- a/src/commands.ts	2026-12-29 20:50:11.324673752 +0100
++++ b/src/commands.ts	2026-12-29 20:50:11.325741186 +0100
+@@ -1,5 +1,6 @@
+ import {
+ 	DEFAULT_CONFIG,
++	loadConfig,
+ 	loadProjectConfig,
+ 	projectRoot,
+ 	saveConfig,
+@@ -67,21 +68,27 @@
+ 	return { message: `Profile activated: ${target}`, type: "info" as const };
+ }
+ 
++// LOCAL PATCH 0022: toggle/enable/disable read the file again before saving, so rules and provisions saved by
++// other sessions are kept.
++async function setEnabled(context: GuardContext, enabled: boolean): Promise<void> {
++	const fresh = loadConfig().config;
++	fresh.enabled = enabled;
++	await saveConfig(fresh);
++	Object.assign(context.config, fresh);
++}
++
+ async function handleToggleCommand(context: GuardContext): Promise<string> {
+-	context.config.enabled = !context.config.enabled;
+-	await saveConfig(context.config);
++	await setEnabled(context, !context.config.enabled);
+ 	return `pi-guard is now ${context.config.enabled ? "ENABLED" : "DISABLED"}`;
+ }
+ 
+ async function handleEnableCommand(context: GuardContext): Promise<string> {
+-	context.config.enabled = true;
+-	await saveConfig(context.config);
++	await setEnabled(context, true);
+ 	return "pi-guard is now ENABLED";
+ }
+ 
+ async function handleDisableCommand(context: GuardContext): Promise<string> {
+-	context.config.enabled = false;
+-	await saveConfig(context.config);
++	await setEnabled(context, false);
+ 	return "pi-guard is now DISABLED";
+ }
+ 
+diff -ru a/src/config.ts b/src/config.ts
+--- a/src/config.ts	2026-12-29 20:50:11.324673752 +0100
++++ b/src/config.ts	2026-12-29 20:50:11.325741186 +0100
+@@ -5,7 +5,7 @@
+ import { type Static, Type } from "typebox";
+ import { Value } from "typebox/value";
+ import { DEFAULT_CONFIG } from "./defaults.ts";
+-import type { Action, GuardConfig, Rules, ToolRules } from "./types.ts";
++import type { Action, AutoProject, GuardConfig, Rules, ToolRules } from "./types.ts";
+ 
+ // ── Constants ──
+ 
+@@ -405,6 +405,29 @@
+ 	};
+ }
+ 
++/** LOCAL PATCH 0022: read-modify-write the guard config in the global settings.json. The file is read again
++ *  right before the change, so rules and provisions saved by other sessions are kept instead of being
++ *  overwritten with this session's startup copy. Returns the saved config. */
++export async function updateGuardConfig(update: (config: GuardConfig) => void): Promise<GuardConfig> {
++	const { config } = loadConfig();
++	update(config);
++	await saveConfig(config);
++	return config;
++}
++
++/** LOCAL PATCH 0022: read-modify-write one project's auto-mode settings (guard.autoProjects[root]); returns the
++ *  saved project. */
++export async function updateAutoProject(
++	root: string,
++	update: (current: AutoProject) => AutoProject,
++): Promise<AutoProject> {
++	const { config } = loadConfig();
++	const next = update(config.autoProjects?.[root] ?? {});
++	config.autoProjects = { ...(config.autoProjects ?? {}), [root]: next };
++	await saveConfig(config);
++	return next;
++}
++
+ export async function saveConfig(config: GuardConfig) {
+ 	try {
+ 		await fsPromises.mkdir(AGENT_DIR, { recursive: true });
+diff -ru a/src/handlers.ts b/src/handlers.ts
+--- a/src/handlers.ts	2026-12-29 20:50:11.324673752 +0100
++++ b/src/handlers.ts	2026-12-29 20:50:11.325741186 +0100
+@@ -4,9 +4,11 @@
+ } from "@earendil-works/pi-coding-agent";
+ import { type ParsedScript, parse as parseBash } from "unbash";
+ import {
++	AUTO_STOP_CHOICES,
+ 	autoActive,
+ 	autoCall,
+ 	autoDecide,
++	autoStopChoice,
+ 	hardStopBash,
+ 	hardStopCall,
+ 	judgedCommands,
+@@ -278,15 +280,23 @@
+ 			const d = await autoDecide(pi, ctx, why);
+ 			if (d === "allow") return;
+ 			if ("block" in d) return d;
+-			notice = d.dialog;
+-			if (unauthorized.length === 0 && d.escalated && canAsk(ctx)) {
+-				const data = buildApprovalPromptData(allCommands, judged, undefined, expandedWrappers);
+-				data.title = `${data.title} — ${notice}`;
++			if ("stop" in d) {
++				// LOCAL PATCH 0022: an auto-mode stop uses the classic approval dialog with the full command and
++				// the auto-mode choices, so the user sees what they are allowing.
++				const data = buildApprovalPromptData(
++					allCommands,
++					Array.from(new Set([...unauthorized, ...judged])),
++					undefined,
++					expandedWrappers,
++				);
++				data.title = "⚠️ Auto mode stopped";
++				data.body = d.stop.reason;
+ 				const choice = await withBlockedUi(pi, "Command approval", ctx, () =>
+-					showApprovalDialog(ctx, data, ["Allow", "Reject"]),
++					showApprovalDialog(ctx, data, AUTO_STOP_CHOICES),
+ 				);
+-				return choice === "Allow" ? undefined : blockedByUserRejection();
++				return autoStopChoice(ctx, choice, d.stop.reason, d.stop.ms);
+ 			}
++			notice = d.dialog;
+ 		}
+ 	}
+ 	if (unauthorized.length === 0) return; // judged only, and nobody decided: the rules allow it
+@@ -710,6 +720,17 @@
+ 			const d = await autoDecide(pi, ctx, `${tool} needs approval${promptData.body ? `: ${promptData.body.replace(/\s+/g, " ").slice(0, 200)}` : ""}`);
+ 			if (d === "allow") return;
+ 			if ("block" in d) return d;
++			if ("stop" in d) {
++				const data = {
++					...promptData,
++					title: "⚠️ Auto mode stopped",
++					body: [promptData.body, d.stop.reason].filter(Boolean).join("\n"),
++				};
++				const choice = await withBlockedUi(pi, `${tool} approval`, ctx, () =>
++					showApprovalDialog(ctx, data, AUTO_STOP_CHOICES),
++				);
++				return autoStopChoice(ctx, choice, d.stop.reason, d.stop.ms);
++			}
+ 			if (d.dialog) promptData = { ...promptData, title: `${promptData.title} — ${d.dialog}` };
+ 		}
+ 	}
+diff -ru a/src/index.ts b/src/index.ts
+--- a/src/index.ts	2026-12-29 20:50:11.324673752 +0100
++++ b/src/index.ts	2026-12-29 20:50:11.325741186 +0100
+@@ -271,23 +271,27 @@
+ 	cwd: string,
+ 	update: (rules: Record<string, ToolRules>) => void,
+ ) {
++	// LOCAL PATCH 0022: read the file again before saving, so rules and provisions saved by other sessions are
++	// kept instead of being overwritten with this session's startup copy.
++	const fresh = loadConfig().config;
+ 	if (scope === "project") {
+ 		const root = projectRoot(cwd);
+-		const projects = { ...(context.config.projects ?? {}) };
++		const projects = { ...(fresh.projects ?? {}) };
+ 		const cur = projects[root];
+ 		const rules: Record<string, ToolRules> =
+ 			cur && typeof cur === "object" ? { ...cur } : {};
+ 		update(rules);
+ 		projects[root] = rules;
+-		context.config.projects = projects;
++		fresh.projects = projects;
+ 	} else {
+-		const cur = context.config.rules;
++		const cur = fresh.rules;
+ 		const rules: Record<string, ToolRules> =
+ 			typeof cur === "string" ? {} : { ...cur };
+ 		update(rules);
+-		context.config.rules = rules;
++		fresh.rules = rules;
+ 	}
+-	await saveConfig(context.config);
++	await saveConfig(fresh);
++	Object.assign(context.config, fresh);
+ }
+ 
+ async function saveToolRule(

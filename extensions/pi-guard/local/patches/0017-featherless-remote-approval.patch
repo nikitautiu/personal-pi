@@ -1,0 +1,20 @@
+Extend the existing remote_model input approval to Featherless's official HTTPS endpoint. This changes only the
+approval boundary; OpenRouter request routing and the agent/side-call routers remain unchanged. The second hunk
+preserves the current aliasOf-aware helper comparison when rebuilding from the older 0016 patch.
+
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -39,5 +39,6 @@
+-// LOCAL PATCH 0015: a model behind OpenRouter, decided by its endpoint (docs/spec.md), never by a provider name
++// LOCAL PATCH 0015/0017: a hosted model behind OpenRouter or Featherless, decided by endpoint, not provider name
+ const isRemoteModel = (m: any): boolean =>
+-	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
++	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai") ||
++	String(m?.baseUrl ?? "").startsWith("https://api.featherless.ai/");
+ 
+ const block = (reason: string): { block: true; reason: string } => ({
+@@ -166,2 +167,3 @@
+ 				const helper = helperPreset(type, preset, parent, cfg);
+-				if (helper === "" || helper === parent) return;
++				const idOf = (p: string) => cfg.models?.[p]?.model ?? p;   // an aliasOf preset is the same endpoint
++				if (helper === "" || idOf(helper) === idOf(parent)) return;

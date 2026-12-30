@@ -11,7 +11,6 @@
       "./extensions/memory-harness/index.ts",
       "./extensions/plate-harness/index.ts",
       "./extensions/model-prompt-harness/index.ts",
-      "./extensions/pi-plan/src/index.ts",
       "./extensions/thinking-harness/index.ts",
       "./extensions/tabby-harness/index.ts",
       "./extensions/compaction-harness/index.ts",
@@ -26,10 +25,11 @@
       "./extensions/commands-harness/index.ts",
       "./extensions/pi-guard/src/index.ts",
       "./extensions/tags-harness/index.ts",
-      "./extensions/shell-archive-harness/index.ts",
       "./extensions/remote-harness/index.ts",
       "./extensions/perf-harness/index.ts",
       "./extensions/recap-harness/index.ts",
+      "./extensions/opencode-quota-harness/index.ts",
+      "./extensions/attention-harness/index.ts",
       "./extensions/skills-harness/index.ts"
     ],
     "skills": [
@@ -37,6 +37,11 @@
     ],
     "prompts": [
       "./prompts/*.md"
-    ]
+    ],
+    "subagents": {
+      "agents": [
+        "./subagents"
+      ]
+    }
   }
 }

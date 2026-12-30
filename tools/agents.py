@@ -11,7 +11,7 @@ remote, absent = maxTurns).
 lists comma-separated. `model` names a preset in models.json (location; remote: provider) or `inherit`.
 A start may name another model: the key `<name>.<preset>` (delegate's `model` option) runs the card on that remote
 preset, always with the user's approval; everything else stays the card's.
-Shared by tools/pi-agent (launcher) and tools/gen-agents.py (generated config); extensions/_lib/agents.ts reads
+Shared by tools/gen-agents.py (generated pi-subagents agent files and AGENTS.md block); extensions/_lib/agents.ts reads
 the same files.
 """
 import json, os

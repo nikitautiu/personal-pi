@@ -75,7 +75,7 @@ RENAMED_EXT = {"bash-cap": "bash-harness", "bash-hints": "bash-harness", "contex
                "dropped-call": "toolcall-harness", "image-zoom": "images-harness", "spawn-guard": "agents-harness",
                "remote-guard": "remote-harness", "compaction-manager": "compaction-harness",
                "prefix-audit": "perf-harness", "cache-harness": "perf-harness", "memory": "memory-harness", "skill-judge": "skills-harness",
-               "coding": "commands-harness", "shell-archive": "shell-archive-harness"}
+               "coding": "commands-harness"}
 MOVED_LOGS = {("harness-guard", "fetch-failed"): ("web-harness", None),   # web notes moved to web-save (2026-11-09)
               ("harness-guard", "fetch-curl-after-fail"): ("web-harness", None),
               ("edit-hint", "missing-file"): ("read-harness", None),       # the read part of edit-hint
@@ -188,10 +188,11 @@ def delegation(ents):
                 args = c.get("arguments") or {}
                 if c.get("name") in EDITING:
                     run["edits"] += 1
-                sp = args.get("spawn") if c.get("name") == "interactive_shell" else args if c.get("name") == "delegate" else None
+                sp = args if c.get("name") == "subagent" and args.get("agent") and args.get("task") and not args.get("action") else None
                 if isinstance(sp, dict):
                     agent = str(sp.get("agent") or "worker")
-                    run["spawns"].append(("fork:" if sp.get("mode") == "fork" else "") + ("general" if agent == "pi" else agent))   # key "pi" = general before 2026-11-08
+                    fork = (sp.get("options") or {}).get("context") == "fork" or sp.get("context") == "fork"
+                    run["spawns"].append(("fork:" if fork else "") + ("general" if agent == "pi" else agent))   # key "pi" = general before 2026-11-08
         elif m.get("role") == "toolResult" and m.get("toolName") in READING:
             run["chars"] += sum(len(c.get("text", "")) for c in m.get("content") or [] if isinstance(c, dict))
     close()

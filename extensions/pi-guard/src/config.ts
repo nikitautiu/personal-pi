@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { DEFAULT_CONFIG } from "./defaults.ts";
-import type { Action, GuardConfig, Rules, ToolRules } from "./types.ts";
+import type { Action, AutoProject, GuardConfig, Rules, ToolRules } from "./types.ts";
 
 // ── Constants ──
 
@@ -70,6 +70,7 @@ const GuardConfigSchema = Type.Object({
 			Type.String(),
 			Type.Object({
 				on: Type.Optional(Type.Boolean()),
+				ask: Type.Optional(Type.Boolean()),
 				trusted: Type.Optional(Type.Array(Type.String())),
 				alsoBlock: Type.Optional(Type.Array(Type.String())),
 				alsoAllow: Type.Optional(Type.Array(Type.String())),
@@ -403,6 +404,29 @@ export function buildGuardSettings(
 				}),
 		},
 	};
+}
+
+/** LOCAL PATCH 0022: read-modify-write the guard config in the global settings.json. The file is read again
+ *  right before the change, so rules and provisions saved by other sessions are kept instead of being
+ *  overwritten with this session's startup copy. Returns the saved config. */
+export async function updateGuardConfig(update: (config: GuardConfig) => void): Promise<GuardConfig> {
+	const { config } = loadConfig();
+	update(config);
+	await saveConfig(config);
+	return config;
+}
+
+/** LOCAL PATCH 0022: read-modify-write one project's auto-mode settings (guard.autoProjects[root]); returns the
+ *  saved project. */
+export async function updateAutoProject(
+	root: string,
+	update: (current: AutoProject) => AutoProject,
+): Promise<AutoProject> {
+	const { config } = loadConfig();
+	const next = update(config.autoProjects?.[root] ?? {});
+	config.autoProjects = { ...(config.autoProjects ?? {}), [root]: next };
+	await saveConfig(config);
+	return next;
 }
 
 export async function saveConfig(config: GuardConfig) {

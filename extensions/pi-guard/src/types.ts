@@ -74,6 +74,9 @@ export interface AutoConfig {
 }
 export interface AutoProject {
 	on?: boolean;
+	/** LOCAL PATCH 0023: false/absent = a stopped call is blocked silently (goes back to the assistant);
+	 *  true = the classic approval dialog asks (Allow once / Always allow this in this project / Keep blocked). */
+	ask?: boolean;
 	trusted?: string[];
 	alsoBlock?: string[];
 	alsoAllow?: string[];

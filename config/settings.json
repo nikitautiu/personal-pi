@@ -1,7 +1,8 @@
 {
   "defaultThinkingLevel": "medium",
   "modelThinkingLevels": {
-    "remote-400k/deepseek/deepseek-v4.1-flash-1214": "high"
+    "remote-zdr/deepseek/deepseek-v4.1-flash-1214": "high",
+    "opencode-go/deepseek-v4.1-flash": "high"
   },
   "enableInstallTelemetry": false,
   "hideThinkingBlock": true,
@@ -11,7 +12,10 @@
     "npm:pi-add-dir@1.3.1",
     "npm:@tmustier/pi-usage-extension@0.10.2",
     "npm:@tmustier/pi-raw-paste@0.1.3",
-    "npm:pi-interactive-shell@0.18.0",
+    "npm:pi-subagents@0.90.0",
+    "npm:pi-intercom@0.19.0",
+    "npm:pi-ask-user@0.17.2",
+    "npm:pi-btw@0.11.0",
     "npm:pi-death-loop-guard@0.1.2",
     "npm:pi-prefix-cache-compaction@0.6.0",
     "npm:pi-handoff@1.1.9"
@@ -51,10 +55,6 @@
       "ls": {
         "param": "path",
         "type": "glob"
-      },
-      "interactive_shell": {
-        "param": "command",
-        "type": "bash"
       }
     },
     "denyText": [
@@ -76,6 +76,10 @@
     "rules": {
       "*": "allow",
       "remote_model": "ask",
+      "spawn:worker": "allow",
+      "spawn:scout": "allow",
+      "spawn:answer": "allow",
+      "spawn:general": "ask",
       "bash": {
         "*": "ask",
         "python": "allow",
@@ -120,7 +124,6 @@
         "git config --get": "allow",
         "systemctl --user status": "allow",
         "journalctl --user": "allow",
-        "pi-child": "allow",
         "python -m pip": "ask",
         "python3 -m pip": "ask",
         "uv pip": "ask",
@@ -214,35 +217,43 @@
         "~/.config/fish/**": "ask",
         "./.git/info/exclude": "allow",
         "~/.pi/agent/memory.md": "allow"
-      },
-      "interactive_shell": {
-        "*": "ask",
-        "pi-child": "allow",
-        "tail": "allow",
-        "rg": "allow",
-        "grep": "allow",
-        "spawn:default": "allow",
-        "spawn:answer": "allow",
-        "spawn:general": "ask",
-        "spawn:scout": "allow",
-        "spawn:worker": "allow",
-        "spawn:general.deepseek": "ask",
-        "spawn:general.deepseek-1017": "ask",
-        "spawn:general.deepseek-1214": "ask",
-        "spawn:general.glm": "ask",
-        "spawn:general.glm-flash": "ask",
-        "spawn:scout.deepseek": "ask",
-        "spawn:scout.deepseek-1017": "ask",
-        "spawn:scout.deepseek-1214": "ask",
-        "spawn:scout.glm": "ask",
-        "spawn:scout.glm-flash": "ask",
-        "spawn:worker.deepseek": "ask",
-        "spawn:worker.deepseek-1017": "ask",
-        "spawn:worker.deepseek-1214": "ask",
-        "spawn:worker.glm": "ask",
-        "spawn:worker.glm-flash": "ask"
       }
     }
   },
-  "radiusIntroShown": true
+  "radiusIntroShown": true,
+  "subagents": {
+    "disableBuiltins": true,
+    "agentOverrides": {
+      "scout": {
+        "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+      },
+      "worker": {
+        "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+      },
+      "answer": {
+        "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+      }
+    },
+    "agentOverridesByProvider": {
+      "remote-zdr": {
+        "scout": {
+          "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+        },
+        "worker": {
+          "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+        },
+        "answer": {
+          "model": "remote-zdr/deepseek/deepseek-v4.1-flash-1214"
+        },
+        "general": {
+          "model": "inherit"
+        }
+      },
+      "opencode-go": {
+        "general": {
+          "model": "inherit"
+        }
+      }
+    }
+  }
 }

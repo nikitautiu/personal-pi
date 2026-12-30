@@ -33,15 +33,15 @@ test("/review: one user message with the diff, untracked files and the strict fo
   assert.equal(h.logsOf("commands-harness", "review").length, 1);
 });
 
-test("/review --fresh: a delegate instruction with a self-contained brief, no diff loaded here", async () => {
+test("/review --fresh: a subagent instruction with a self-contained brief, no diff loaded here", async () => {
   const h = await load(["commands-harness"]);
   const d = repo();
   fs.writeFileSync(path.join(d, "a.py"), "def f(x):\n    return x - 1\n");
   fs.writeFileSync(path.join(d, "new.py"), "print(1)\n");
   await h.commands.review.handler("--fresh off-by-one", h.ctx({ cwd: d }));
   const m = user(h)[0];
-  assert.match(m, /delegate\(\{agent: "scout"/);
-  assert.match(m, /not fork/);
+  assert.match(m, /subagent\(\{ agent: "scout"/);
+  assert.match(m, /fresh context/);
   const brief = m.slice(m.indexOf("Brief:\n"));
   assert.ok(brief.includes(d), "the brief names the directory");
   assert.match(brief, /git diff HEAD/);
@@ -132,7 +132,6 @@ test("/harness: one screen of what the harness did this session, from its log en
   log("hooks-harness", "checkpoint", { mode: "note" }); log("hooks-harness", "checkpoint", { mode: "note" });
   log("hooks-harness", "ungrounded-claim", { mode: "shadow", judge: "flag", reason: "DIU=39 not shown in any tool result" });
   log("hooks-harness", "brief-check", { mode: "shadow", judge: "ok" });
-  log("agents-harness", "delegate-started", { agent: "scout" }); log("agents-harness", "delegate-finished", {}); log("agents-harness", "delegate-report-sent", { via: "run" });
   log("compaction-harness", "stub", { freed: 12400 }); log("toolcall-harness", "resend", { cause: "cut-at-limit" }); log("perf-harness", "cache-break", { expected: true });
   await h.commands.harness.handler("", h.ctx());
   assert.equal(h.notes.at(-1), [
@@ -142,7 +141,7 @@ test("/harness: one screen of what the harness did this session, from its log en
     "logged only (shadow or over the cap): ungrounded-claim, brief-check",
     "judge verdicts: flag, ok",
     "  flagged: ungrounded-claim: DIU=39 not shown in any tool result",
-    "helpers: started scout; finished 1; reports delivered run",
+    "helpers: via pi-subagents",
     "context: 1 stub batch(es), ~12K freed; 0 summaries; prefix breaks not caused by those: 0",
     "tool calls: resent cut-at-limit; blocked by guards 0",
   ].join("\n"));

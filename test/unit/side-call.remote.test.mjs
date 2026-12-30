@@ -10,8 +10,8 @@ const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
 const jiti = createJiti(import.meta.url, { moduleCache: false, fsCache: false });
 const SC = await jiti.import(path.join(ROOT, "extensions/_lib/side-call.ts"));
 
-const DEEPSEEK = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
-const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
+const DEEPSEEK = { provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+const GLM = { provider: "remote-zdr", id: "z-ai/glm-5.4", baseUrl: "https://openrouter.ai/api/v1" };
 const registry = (key = "sk-test") => ({
   find: (p, id) => [DEEPSEEK, GLM].find((m) => m.id === id && (m.provider === p || true)),
   getApiKeyAndHeaders: async () => (key ? { ok: true, apiKey: key } : { ok: false, error: "no key" }),
@@ -82,7 +82,7 @@ test("remote session, no key: the call fails with the reason, nothing sent", asy
   const h = new Harness(); const n = net(OK);
   try {
     const r = await SC.sideCall(h.pi, h.ctx({ model: DEEPSEEK, modelRegistry: registry("") }), "submit-check", "m", { fetchImpl: n.impl, fallbackLean: true });
-    assert.equal(r.ok, false); assert.match(r.error, /no key for remote-400k/); assert.equal(n.seen.length, 0);
+    assert.equal(r.ok, false); assert.match(r.error, /no key for remote-zdr/); assert.equal(n.seen.length, 0);
   } finally { forget(); }
 });
 
@@ -128,6 +128,31 @@ test("local session + a card on a remote preset: asked once per session; no = re
     assert.equal(quiet.error, "remote side call not allowed in this local session"); assert.equal(n.seen.length, 0);
   } finally { forget(); }
 }));
+
+test("toGoRemote: model set, no OpenRouter routing or local-only fields, schema as response_format", () => {
+  const b = SC.toGoRemote({ model: "x", provider: { zdr: true }, max_tokens: 120, chat_template_kwargs: { enable_thinking: false },
+    json_schema: {}, max_completion_tokens: 9, reasoning: { effort: "none" }, reasoning_effort: "low" }, "deepseek-v4.1-flash", SCHEMA, "none");
+  assert.equal(b.model, "deepseek-v4.1-flash");
+  assert.equal(b.max_tokens, 120);
+  for (const k of ["provider", "chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning", "reasoning_effort"]) assert.equal(b[k], undefined, k);
+  assert.equal(b.response_format.type, "json_schema");
+  assert.equal(SC.toGoRemote({ max_tokens: 40 }, "m", SCHEMA, "minimal").max_tokens, 1040);
+});
+
+test("opencode-go session: a model-local side card runs on the session model with no OpenRouter routing", async () => {
+  const h = new Harness(); const n = net(OK);
+  const model = { provider: "opencode-go", id: "deepseek-v4.1-flash", baseUrl: "https://opencode.ai/inference/go/v1", contextWindow: 409600 };
+  const reg = { find: () => model, getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", baseUrl: model.baseUrl }) };
+  const ctx = h.ctx({ model, modelRegistry: reg });
+  const r = await SC.sideCall(h.pi, ctx, "recap", "q", { fetchImpl: n.impl, fallbackLean: true });
+  assert.equal(r.ok, true);
+  assert.equal(n.seen[0].url, "https://opencode.ai/inference/go/v1/chat/completions");
+  assert.equal(n.seen[0].body.model, "deepseek-v4.1-flash");
+  assert.equal(n.seen[0].body.provider, undefined);
+  assert.equal(n.seen[0].headers.Authorization, "Bearer k");
+  assert.equal(n.seen[0].headers["x-opencode-session"], h.sessionId);
+  assert.equal(n.seen[0].headers["x-opencode-client"], "pi");
+});
 
 test("local session + a card on a remote preset, allowed: goes to OpenRouter with the preset's model, asked once", () => withRemoteCard(async () => {
   const h = new Harness(); const n = net(OK); let asked = 0;

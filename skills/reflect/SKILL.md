@@ -6,11 +6,11 @@ disable-model-invocation: true
 
 # reflect
 
-Memory is loaded into every later session and has a small budget (~400 tokens per file): a line earns its place
-only if a future session would act differently because of it. Nothing is saved before the user approves.
+Memory is loaded into every later session and has a small budget (~500 tokens / 2,000 chars per file): a line earns
+its place only if a future session would act differently because of it. Nothing is saved before the user approves.
 
 1. Go through this conversation, the user's messages first. Candidates:
-   - corrections: the user redirected how you work ("no, do it this way"), or confirmed an unusual approach
+   - corrections: the user redirected how you work ("no, do it this way"), or quietly confirmed an approach
    - decisions and constraints: a choice made with its reason, a limit, a deadline (as an absolute date)
    - who the user is: role, expertise, standing preferences
    - references: URLs, tools, dashboards, ticket systems they pointed at
@@ -20,13 +20,15 @@ only if a future session would act differently because of it. Nothing is saved b
    - it is task progress or only matters to this session
    - you can't point to the message it comes from. Never propose something the user didn't say or decide.
 3. Reply with a numbered list and stop. Per item:
-   - the line as it would be saved, one line: `- <fact>`; for a correction `- <rule> - why: <reason>`
+   - the line as it would be saved (the tool adds the date and session id), one line: `<fact or rule>`; for a
+     correction `<rule> — why: <reason>`
    - where: project (`.agent/memory.md`) or shared (`~/.pi/agent/memory.md`: preferences that hold in every project)
    - new, or update of `<the existing line>`
    Nothing worth keeping: say so in one line. That is a good outcome, not a failure.
-4. Ask which numbers to save. Save only those: read the file, append the line with `(YYYY-MM-DD)` from `<today>`,
-   or replace the line it updates. Creating `.agent/memory.md` for the first time: ask first.
-5. If a file would pass ~400 tokens (~1600 characters), say so and propose which lines to merge or move to
+4. Ask which numbers to save. Save only those with `save_memory({scope, text, why?})` (new) or
+   `update_memory({scope, old, text, why?})` (update) — do not edit memory files directly. Creating
+   `.agent/memory.md` for the first time: ask first.
+5. If a file would pass ~500 tokens (~2,000 chars), say so and propose which lines to merge or move to
    `.agent/notes/<topic>.md` instead of just adding.
 
-Example of a good line: `- Tests need podman compose up db first; pytest alone hangs - why: the fixture connects at import (2026-11-09)`
+Example of a good line: `- Tests need podman compose up db first; pytest alone hangs — why: the fixture connects at import`

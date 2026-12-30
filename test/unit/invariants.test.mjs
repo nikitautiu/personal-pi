@@ -36,7 +36,7 @@ test("payload rewrite is deterministic and append-only (prefix cache): request n
 });
 
 // third-party extensions shipped here with local fixes (their own README/LOCAL-PATCH.md), not harness extensions
-const THIRD_PARTY = new Set(["pi-plan"]);
+const THIRD_PARTY = new Set(["question-tool"]);
 
 test("every extension in the manifest writes harness-log entries (audit trail)", () => {
   for (const e of MANIFEST.filter((x) => !THIRD_PARTY.has(x.split("/")[2]))) {
@@ -85,8 +85,9 @@ const SWITCHES = [
   ["compaction-harness", ["COMPACTION", "COMPACT_MANAGER"]], ["perf-harness", ["PERF"]],
   ["perf-harness/cache", ["PERF_CACHE", "CACHE", "PREFIX_AUDIT"]], ["perf-harness/turns", ["PERF_TURNS"]],
   ["memory-harness", ["MEMORY"]], ["plate-harness", ["PLATE"]], ["model-prompt-harness", ["MODEL_PROMPT"]], ["skills-harness", ["SKILLS", "SKILL_JUDGE"]],
-  ["commands-harness", ["COMMANDS", "CODING"]], ["shell-archive-harness", ["SHELL_ARCHIVE"]],
-  ["recap-harness", ["RECAP"]], ["tabby-harness", ["TABBY"]],
+  ["commands-harness", ["COMMANDS", "CODING"]],
+  ["recap-harness", ["RECAP"]], ["tabby-harness", ["TABBY"]], ["opencode-quota-harness", ["OPENCODE_QUOTA"]],
+  ["attention-harness", ["ATTENTION"]],
 ];
 const registered = (h) => [...h.handlers.values()].reduce((n, a) => n + a.length, 0) + Object.keys(h.tools).length + Object.keys(h.commands).length;
 
@@ -114,7 +115,7 @@ test("reproducible installs: every npm package, the pi version and every contain
 });
 
 test("machine templates: only keys some installer reads, no secrets", () => {
-  const known = ["TABBY_URL", "TABBY_KEY_FILE", "OPENROUTER_KEY_FILE", "WEB_SEARCH_URL", "CRAWL4AI_URL", "CRAWL4AI_TOKEN_FILE",
+  const known = ["TABBY_URL", "TABBY_KEY_FILE", "OPENROUTER_KEY_FILE", "FEATHERLESS_KEY_FILE", "WEB_SEARCH_URL", "CRAWL4AI_URL", "CRAWL4AI_TOKEN_FILE",
     "DEFAULT_MODEL", "WEB_LISTEN", "SEARXNG_IDLE", "CRAWL4AI_IDLE", "LLM_LISTEN"];
   const dir = path.join(ROOT, "machines");
   const files = fs.readdirSync(dir).filter((f) => f.endsWith(".env"));
@@ -130,7 +131,8 @@ test("machine templates: only keys some installer reads, no secrets", () => {
 });
 
 const tracked = () => spawnSync("git", ["ls-files"], { cwd: ROOT, encoding: "utf8" }).stdout.split("\n").filter(Boolean)
-  .filter((f) => !f.startsWith("docs/history/") && !f.startsWith("test/bench/results/") && !/\.(tgz|png|jpg)$/.test(f));
+  .filter((f) => !f.startsWith("docs/history/") && !f.startsWith("test/bench/results/") && !/\.(tgz|png|jpg)$/.test(f))
+  .filter((f) => fs.existsSync(path.join(ROOT, f)));
 
 test("no absolute home paths in tracked files: everything machine-specific is rendered at install time", () => {
   const home = os.homedir();

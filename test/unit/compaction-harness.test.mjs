@@ -163,11 +163,6 @@ test("after a compaction: plan file + edited files as one tagged steer message; 
   assert.equal(h.sent[0].m.content, `${TAG} the context was summarized. Plan (.agent/plan-fix-parser.md):\n- [x] read parser\n- [ ] fix off-by-one\n` +
     `Done when: pytest -q passes\nFiles you edited this session: src/c.py, src/a.py\nRe-read only what the next step needs.`);
   assert.equal(h.logsOf("compaction-harness", "resume-pointers").length, 1);
-  // the plan pi-plan saved on approval comes later in the session: it wins
-  fs.writeFileSync(path.join(h.cwd, ".agent/plan-next-task.md"), "- [ ] step one\nDone when: it works\n");
-  h.entries.push({ type: "custom", customType: "pi-plan", data: { planFile: ".agent/plan-next-task.md" } });
-  await h.emit("session_compact", { reason: "threshold" });
-  assert.match(h.sent[1].m.content, /Plan \(\.agent\/plan-next-task\.md\):\n- \[ \] step one\n/);
 });
 
 test("/compact-stub: stage 1 on demand below the automatic points, pre-warm == next live payload", async () => {
@@ -222,9 +217,9 @@ test("every compaction path gets the summary format (threshold, manual focus kep
   assert.deepEqual(h.logsOf("compaction-harness", "summary-format").map((l) => l.focus), [false, true]);
 });
 
-const REMOTE = (W) => ({ provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
+const REMOTE = (W) => ({ provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1214", contextWindow: W, baseUrl: "https://openrouter.ai/api/v1" });
 
-test("remote: same stubs as local at the same points; remote-400k = a local 400K model, smaller windows at W - 32K", async () => {
+test("remote: same stubs as local at the same points; remote-zdr = a local 400K model, smaller windows at W - 32K", async () => {
   const h = await load(["compaction-harness"], { env: ENV });
   const local = await load(["compaction-harness"], { env: ENV });
   const lctx = local.ctx({ model: { provider: "tabby", id: "qwen3.8-27b", contextWindow: 409600 } });
@@ -237,6 +232,19 @@ test("remote: same stubs as local at the same points; remote-400k = a local 400K
   big.usage = 16100;                                  // far below 0.7 * 0.1 * (1M - 32K) ~ 71K
   const p = payload();
   assert.equal(await big.payload(p, big.ctx({ model: REMOTE(1048576) })), p, "1M window: later point");
+});
+
+const OPENCODE = (W) => ({ provider: "opencode-go", id: "deepseek-v4.1-flash", contextWindow: W, baseUrl: "https://opencode.ai/inference/go/v1" });
+
+test("opencode-go: managed like a local model at the same window", async () => {
+  const h = await load(["compaction-harness"], { env: ENV });
+  h.usage = 27000;
+  const r = await h.payload(payload(), h.ctx({ model: OPENCODE(409600) }));
+  assert.ok(r.messages.some((m) => m.role === "tool" && m.content.startsWith(TAG)));
+  const big = await load(["compaction-harness"], { env: ENV });
+  big.usage = 16100;
+  const p = payload();
+  assert.equal(await big.payload(p, big.ctx({ model: OPENCODE(1048576) })), p, "1M window: later point");
 });
 
 test("remote: no idle timer (pre-warm is Tabby-only), handoff notice still shown", async () => {

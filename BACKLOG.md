@@ -356,6 +356,30 @@ Your decisions (parked)
 
 ## Done (newest first; details in the commits and the README)
 
+- **pi-guard 0022/0023: auto stops block by default, dialog behind ask, saves merge** (2026-12-29, user): a stop
+  blocks silently again (`Auto mode: <reason>` back to the assistant); `/guard auto ask [on|off]` (per project,
+  `guard.autoProjects[root].ask`, default off) makes stops open the classic `ApprovalDialog` (full command, judge
+  reason, Allow once / Always allow this in this project / Keep blocked) instead of `ctx.ui.select`; 3-stop
+  escalation removed. Rule and provision saves re-read settings.json before writing and the judge reloads
+  `guard.autoProjects` from disk, so concurrent sessions in img-gen-loop no longer drop each other's approvals (14
+  provisions logged, 3 left in settings.json before). `guard-check.md`: detached jobs with a log + pid/name inside
+  the project are fine (matches `wait-and-watch`'s nohup).
+
+- **pi 1.12.0** (2026-12-27): bumped from 1.9.1 (`config/pi-version`, `tools/pi-pin.sh`; 1.9.1 release kept for
+  rollback). Checked: `npm test`, npm-patch checks, `pi --list-models`, remote smoke session; local smoke skipped (no
+  Tabby configured on this machine); `install.sh --check` still reports pre-existing drift (`guard.rules`,
+  `notices`/`showCacheMissNotices`, web-search hostname).
+
+- **Memory v1: flat files, per-file budget, constrained tools** (2026-12-27, user: plan approved): shared/project
+  memory are flat dated lines; 2,000 chars (~500 tokens) per file, oldest lines omitted on overflow; `save_memory` /
+  `update_memory` tools validate secrets, duplicates, line length and budget; model `edit`/`write` to memory files
+  blocked; `/remember` shares the save path; `reflect`, `recall`, postmortem prompt and `/memory-init` updated.
+  `/dream` (side card `memory-dream`) writes `.proposed` files; `/dream --apply` backs up and applies; idle timer
+  after a dirty save makes a proposal-only pass (cooldown, GPU-busy/pending skips, abort on input); never edits AGENTS.md.
+  Save-trigger wording in AGENTS.md/promptGuidelines (save without being asked on corrections/preferences/quiet
+  confirmations); manual `/dream --deep [days]` mines recent session excerpts (`recall.py recent`, user messages +
+  summaries only, `memory-mine` side card) into `.proposed`, `lastDeepDreamAt` state; never idle, never AGENTS.md.
+
 - **DeepSeek delegation nudges off; model-switch prompt fix** (2026-12-17): `suggest-delegate` and `delegate-reads`
   are `off` on `deepseek-1214`/`deepseek-1017` (post-mortem: 4 of 15 live suggest-delegate notes led to a delegate,
   most ignores were 1-3-call Q&A; submit-check no longer runs there). `config/AGENTS.md` delegation section now

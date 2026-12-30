@@ -34,11 +34,13 @@ import type {
 } from "./types.ts";
 // LOCAL PATCH 0016: the preset table (config/agents/models.json, through ../_lib) tells which helper start would
 // run on a second endpoint. Binds this copy of pi-guard to this repo (the tarball build would not resolve it).
-import { agentModels, agentsByName, helperPreset, presetOf, remotePresets, splitAgent } from "../../_lib/agents.ts";
+import { agentModels, agentsByName, canonicalPreset, helperPreset, presetOf, remotePresets, splitAgent } from "../../_lib/agents.ts";
 
-// LOCAL PATCH 0015: a model behind OpenRouter, decided by its endpoint (docs/spec.md), never by a provider name
+// LOCAL PATCH 0015/0017/0020: a hosted model behind OpenRouter, Featherless or OpenCode Go, decided by endpoint/provider
 const isRemoteModel = (m: any): boolean =>
-	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai");
+	String(m?.provider ?? "") === "openrouter" || String(m?.baseUrl ?? "").includes("openrouter.ai") ||
+	String(m?.baseUrl ?? "").startsWith("https://api.featherless.ai/") ||
+	String(m?.provider ?? "") === "opencode-go" || String(m?.baseUrl ?? "").includes("opencode.ai");
 
 const block = (reason: string): { block: true; reason: string } => ({
 	block: true,
@@ -70,6 +72,52 @@ function getEffectiveRulesForEvent(
 		profileRules,
 		context.sessionRules,
 	);
+}
+
+// LOCAL PATCH 0019: pi-subagents launches (`subagent` tool with agent + task) are checked as pi-guard rule
+// actions keyed `spawn:<agent>` (or `spawn:<agent>.<preset>` when the helper would run on a remote model other
+// than the parent session's): default allow for worker/scout/answer, ask for general (guard-config.json), and a
+// remote switch always asks unless that exact key was allowed. The dialog offers Allow / this session / project /
+// everywhere, like every other pi-guard action.
+function requestedRemotePreset(input: any, cfg: any): string {
+	const m = input?.model ?? input?.options?.model;
+	if (typeof m !== "string" || !m) return "";
+	if (cfg.models?.[m]) return canonicalPreset(m, cfg);
+	for (const [name, p] of Object.entries(cfg.models ?? {}) as [string, any][]) {
+		if (p?.location !== "remote" || p?.aliasOf) continue;
+		if (m === `${p.provider}/${p.model}` || m === `${name}/${p.model}` || m.startsWith(`${name}/`)) return name;
+	}
+	return "";
+}
+
+async function handleSubagentLaunch(
+	pi: ExtensionAPI,
+	input: any,
+	effectiveRules: Rules,
+	ctx: ExtensionContext,
+	context: GuardContext,
+): Promise<{ block: true; reason: string } | undefined> {
+	const cfg = agentModels();
+	const agent = splitAgent(String(input.agent ?? "default")).name.replace(/[^A-Za-z0-9._-]/g, "_") || "default";
+	const parent = presetOf(ctx.model, cfg);
+	const parentRemote = remotePresets(cfg).includes(parent) ? parent : "";
+	const type = agentsByName().get(agent);
+	const requested = requestedRemotePreset(input, cfg);
+	const helper = type ? helperPreset(type, requested, parentRemote, cfg) : (requested || "");
+	const remoteSwitch = !!helper && canonicalPreset(helper, cfg) !== canonicalPreset(parentRemote, cfg);
+	const baseKey = `spawn:${agent}`;
+	const key = remoteSwitch ? `${baseKey}.${canonicalPreset(helper, cfg)}` : baseKey;
+	let action: Action = "ask";
+	if (typeof effectiveRules === "string") {
+		action = effectiveRules === "deny" ? "deny" : remoteSwitch ? "ask" : effectiveRules;
+	} else if (effectiveRules && typeof effectiveRules === "object") {
+		const rule = remoteSwitch ? (effectiveRules as any)[key] : ((effectiveRules as any)[key] ?? (effectiveRules as any)["*"]);
+		if (typeof rule === "string") action = rule;
+		else if (rule && typeof rule === "object") action = (rule as any)["*"] ?? "ask";
+		else action = "ask";
+	}
+	const onSave = (scope: SaveScope) => saveToolRule(key, context, scope, ctx.cwd);
+	return applyToolAction(pi, key, input, action, ctx, context.sessionRules, onSave);
 }
 
 async function handleToolCall(
@@ -223,23 +271,27 @@ async function saveRules(
 	cwd: string,
 	update: (rules: Record<string, ToolRules>) => void,
 ) {
+	// LOCAL PATCH 0022: read the file again before saving, so rules and provisions saved by other sessions are
+	// kept instead of being overwritten with this session's startup copy.
+	const fresh = loadConfig().config;
 	if (scope === "project") {
 		const root = projectRoot(cwd);
-		const projects = { ...(context.config.projects ?? {}) };
+		const projects = { ...(fresh.projects ?? {}) };
 		const cur = projects[root];
 		const rules: Record<string, ToolRules> =
 			cur && typeof cur === "object" ? { ...cur } : {};
 		update(rules);
 		projects[root] = rules;
-		context.config.projects = projects;
+		fresh.projects = projects;
 	} else {
-		const cur = context.config.rules;
+		const cur = fresh.rules;
 		const rules: Record<string, ToolRules> =
 			typeof cur === "string" ? {} : { ...cur };
 		update(rules);
-		context.config.rules = rules;
+		fresh.rules = rules;
 	}
-	await saveConfig(context.config);
+	await saveConfig(fresh);
+	Object.assign(context.config, fresh);
 }
 
 async function saveToolRule(
@@ -329,6 +381,7 @@ export default function (pi: ExtensionAPI) {
 				pi.appendEntry("pi-guard-auto", d);
 			} catch {}
 		},
+		publish: () => publishAuto(),
 	});
 	try {
 		(pi as any).registerEntryRenderer?.("pi-guard-auto", (entry: any, _o: unknown, theme: any) => {
@@ -368,7 +421,9 @@ export default function (pi: ExtensionAPI) {
 	// PI_GUARD_INHERIT=<that file>, so every process it spawns inherits the path. A child (PI_GUARD_NO_ASK=1) reads
 	// the file before each call as its session layer, so approvals made after the spawn count too. Global denies
 	// still win (applyUserDenies). A call allowed only thanks to an inherited rule is logged (inherited-allow).
-	const isChild = process.env.PI_GUARD_NO_ASK === "1";
+	// LOCAL PATCH 0018: pi-subagents children (PI_SUBAGENT_CHILD=1) are spawned helpers too: treat them like
+	// PI_GUARD_NO_ASK children (no dialogs, inherit session approvals, skip remote_model input approval).
+	const isChild = process.env.PI_GUARD_NO_ASK === "1" || process.env.PI_SUBAGENT_CHILD === "1";
 	let written = "{}";
 	const publishSessionRules = (force = false) => {
 		const file = process.env.PI_GUARD_INHERIT;
@@ -572,6 +627,16 @@ export default function (pi: ExtensionAPI) {
 			context,
 		);
 
+		// LOCAL PATCH 0019: subagent launches are guard actions with session/project/global scopes.
+		if (event.toolName === "subagent" && (event.input as any)?.agent && (event.input as any)?.task && !(event.input as any)?.action) {
+			const result = await handleSubagentLaunch(pi, event.input, effectiveRules, ctx, context);
+			publishSessionRules();
+			if (result?.block) {
+				const inp = event.input as ToolCallInput;
+				LOG("block", { tool: "subagent", reason: result.reason, what: String(inp.agent ?? "").slice(0, 300) });
+			}
+			return result;
+		}
 		// LOCAL PATCH 0012: the call is in reach of the auto-mode check while it is handled
 		const call: AutoCall = { tool: event.toolName, input: event.input as ToolCallInput };
 		const result = await withAutoCall(call, () =>

@@ -48,10 +48,9 @@ test("shipped config: delegate and lookup hints go out, the skill verdict is onl
 test("suggest-delegate: scout/answer -> 'strongly consider'; the skill hint yields to it; none sends nothing", async () => {
   const h = await load(["hooks-harness"], modes({ "suggest-skill": "note" }));
   const r1 = await ask(h, "how many episodes per season, compare sources", { skills: ["web-research"], delegate: "scout" });
-  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider delegate ` +
-    `with a scout, so the reading stays out of your context; lookups that look like 1-2 calls often grow.`);
+  assert.equal(r1.message.content, `${TAG} Router: this looks like reading across several pages or files. Strongly consider starting a scout with \`subagent\`, so the reading stays out of your context; lookups that look like 1-2 calls often grow.`);
   assert.equal(of(h, "suggest-skill").at(-1).mode, "yielded");
-  assert.match((await ask(h, "what does docs/a.md say about x", { delegate: "answer" })).message.content, /Strongly consider delegate with an answer agent/);
+  assert.match((await ask(h, "what does docs/a.md say about x", { delegate: "answer" })).message.content, /Strongly consider starting an answer helper with `subagent`/);
   const r3 = await ask(h, "compare three web sources", { skills: ["web-research"] });
   assert.equal(r3.message.content, `${TAG} The skill "web-research" likely applies to this request: read /p/skills/web-research/SKILL.md before acting.`);
   const r4 = await ask(h, "x", { skills: ["web-research", "recall"] });
@@ -87,14 +86,14 @@ test("no delegate hint in plan mode (spawning is blocked there); back after plan
   h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-on" } });
   assert.equal(await ask(h, "where is x handled", { delegate: "scout" }), undefined);
   h.entries.push({ type: "custom", customType: "harness-log", data: { ext: "pi-plan", kind: "mode-off" } });
-  assert.match((await ask(h, "where is x handled", { delegate: "scout" })).message.content, /Strongly consider delegate with a scout/);
+  assert.match((await ask(h, "where is x handled", { delegate: "scout" })).message.content, /Strongly consider starting a scout with `subagent`/);
 });
 
 test("said -> did at the run's end: helpers started, skills read, lookups made", async () => {
   const h = await load(["hooks-harness"], modes({ "suggest-delegate": "shadow" }));
   await ask(h, "where is retry handled across the code?", { delegate: "scout", skills: ["recall"] });
-  await h.toolCall("interactive_shell", { spawn: { agent: "scout", prompt: "Goal: ..." }, mode: "dispatch" });
-  await h.toolCall("delegate", { agent: "worker", mode: "fork", brief: "x" });
+  await h.toolCall("subagent", { agent: "scout", task: "Goal: ..." });
+  await h.toolCall("subagent", { agent: "worker", task: "x", options: { context: "fork" } });
   await h.emit("agent_end", { messages: [] });
   await ask(h, "what did we decide?", { skills: ["recall"], lookup: { needed: true, what: "the decision" } });
   await h.toolCall("read", { path: "/p/skills/recall/SKILL.md" });
@@ -251,14 +250,14 @@ test("brief-check writes its note from the call's answer: the subject that chang
   const h = await load(["hooks-harness"], modes({ "brief-check": "note" }));
   await h.emit("before_agent_start", { messageType: "user", prompt: "" });
   const flag = { ok: false, subject: { user: "obelisks", brief: "ostriches" }, guesses: ["Part 5 got a 2023 OVA"] };
-  const r = await withPayload(h, () => withFetch(() => h.toolCall("delegate", { agent: "scout", brief: "Goal: 3 findings about ostriches. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(flag))));
+  const r = await withPayload(h, () => withFetch(() => h.toolCall("subagent", { agent: "scout", task: "Goal: 3 findings about ostriches. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(flag))));
   assert.equal(r.block, true);
   assert.equal(r.reason, `${TAG} before this brief goes out: it is about "ostriches", but the user's message says "obelisks": use the user's own words for the subject; ` +
-    `it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call delegate again.`);
+    `it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call subagent again.`);
   assert.equal(of(h, "brief-check")[0].reason, 'subject "ostriches" instead of "obelisks"; guess as fact: Part 5 got a 2023 OVA');
   await h.emit("before_agent_start", { messageType: "user", prompt: "" });
   const same = { ok: false, subject: { user: "JoJo", brief: "JoJo" }, guesses: ["Part 5 got a 2023 OVA"] };
-  const r2 = await withPayload(h, () => withFetch(() => h.toolCall("delegate", { agent: "scout", brief: "Goal: JoJo. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(same))));
-  assert.equal(r2.reason, `${TAG} before this brief goes out: it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call delegate again.`,
+  const r2 = await withPayload(h, () => withFetch(() => h.toolCall("subagent", { agent: "scout", task: "Goal: JoJo. Known: Part 5 got a 2023 OVA." }), reply(JSON.stringify(same))));
+  assert.equal(r2.reason, `${TAG} before this brief goes out: it states as known: Part 5 got a 2023 OVA: mark that as an unverified guess or leave it out. Then call subagent again.`,
     "the same term on both sides is not a changed subject");
 });

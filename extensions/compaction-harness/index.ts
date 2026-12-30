@@ -25,7 +25,7 @@
 // (pi-handoff). The model-facing version acted as an exit cue (mid-task wrap-up at 65K), so the model gets nothing:
 // compaction handles length on its side.
 // After any compaction: one tagged message (steer) with this session's plan file (.agent/plan-<name>.md, <= 40 lines;
-// the last one it wrote/edited or pi-plan saved) and the files edited this session,
+// the last one it wrote/edited) and the files edited this session,
 // "re-read only what the next step needs" (Claude Code re-attaches plan/files after compacting).
 // Every action and skip is a harness-log entry (ext compaction-harness); the custom "compaction-manager" entries (old name kept)
 // stay as the persisted stub set.
@@ -38,7 +38,7 @@ import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 import { createHash } from "node:crypto";
 import { CONTEXT_LOST, FINALIZE, finalizePayload, HT, LOG, normPath, disabled } from "../_lib/harness.ts";
-import { endpointOf, isOpenRouter, isTabby } from "../_lib/agents.ts";
+import { endpointOf, isOpenCode, isOpenRouter, isTabby } from "../_lib/agents.ts";
 
 const PLAN_FILE = /\/\.agent\/plan[^/]*\.md$/;
 
@@ -73,12 +73,11 @@ const hasImage = (c: any) => Array.isArray(c) && c.some((x: any) => x.type === "
 export function resumePointers(ctx: any): string {
   const parts: string[] = [];
   const cwd = ctx?.cwd ?? ".";
-  // The plan this session worked on: the last .agent/plan*.md it wrote or edited, or the one pi-plan saved on
-  // approval. Plans of other sessions are never attached (one file per task: .agent/plan-<task-name>.md).
+  // The plan this session worked on: the last .agent/plan*.md it wrote or edited.
+  // Plans of other sessions are never attached (one file per task: .agent/plan-<task-name>.md).
   let planPath = "";
   const edited: string[] = [];
   for (const e of ctx?.sessionManager?.getBranch?.() ?? []) {
-    if (e?.type === "custom" && e.customType === "pi-plan" && e.data?.planFile) { planPath = normPath(cwd, e.data.planFile); continue; }
     const m = e?.type === "message" ? e.message : null;
     if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
     for (const c of m.content) {
@@ -116,7 +115,7 @@ export default function (pi: ExtensionAPI) {
   // managed = stubs, summary format, resume pointers, handoff notice: local AND remote (same treatment);
   // isLocal = the Tabby-only parts: idle pre-warm, /v1/status idle check, idle-first stub/summary
   const isLocal = (ctx: any) => isTabby(ctx?.model);
-  const managed = (ctx: any) => isLocal(ctx) || isOpenRouter(ctx?.model);
+  const managed = (ctx: any) => isLocal(ctx) || isOpenRouter(ctx?.model) || isOpenCode(ctx?.model);
 
   // ---- payload transform -------------------------------------------------------------------------------
   function keyOf(m: any): string | null {

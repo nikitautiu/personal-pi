@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Implements a scoped task from a brief (edits, runs the checks, reports). Not for lookups you can do in 1-3 calls or open design questions (decide those yourself or use general).
+description: Implements a scoped task from a brief (edits, runs the checks, reports). Use proactively when a change touches more than three files or needs its own checks and context. Not for lookups you can do in 1-3 calls or open design questions (decide those yourself or use general).
 model: local
 remoteModel: deepseek
 effort: medium

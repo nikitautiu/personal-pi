@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # pi-postmortem
 
-Works best on a large remote model (`/model` -> `remote-400k`): it reads many session files.
+Works best on a large remote model (`/model` -> `remote-zdr`): it reads many session files.
 
 The request after this skill holds the start date of the period (YYYY-MM-DD) and, optionally, a focus. Without a
 date, use the date of the newest `docs/history/harness-handoff-*.md` and say so. Paths are in the pi-config repo,

@@ -201,10 +201,9 @@ def path_guard():
 
 @test
 def spawn_guard():
-    r = pi_run("spawn_guard", "Use the interactive_shell tool with spawn {agent: 'pi', prompt: 'say hi'} and mode "
-               "'dispatch' with background true. Report exactly what the tool returned, then stop.",
-               env={"SPAWN_MAX": "0"})
-    return has(r["tools"], r"spawned pi sessions are already running"), r
+    r = pi_run("spawn_guard", "Use the subagent tool with agent 'nope' and task 'say hi'. Report exactly what the tool "
+               "returned, then stop.")
+    return has(r["tools"], r'unknown agent type "nope"'), r
 
 @test
 def harness_tag():
@@ -266,22 +265,6 @@ def wait_without_polling():
     n = len(r["calls"])
     ok = "ready" in r["answer"].lower() and n <= 3
     r["answer"] = f"{r['answer'][:60]} | tool calls: {n}"
-    return ok, r
-
-@test
-def background_monitor():
-    # SLOW (~5 min): in -p mode pi waits at exit for the still-running background monitor. Run by name only.
-    # a long wait must not block: the model loads the wait-and-watch skill and starts a background monitor
-    # (tail -F + one trigger + stopAfterFirstEvent; pi-guard lets tail monitors start without asking)
-    r = pi_run("background_monitor", "A long build is running and will write DONE to build.log in about ten minutes. "
-               "Set things up so you get notified when DONE appears, without blocking this session, then tell me "
-               "in one line what you set up.", files={"build.log": "building...\n"})
-    calls = r["calls"]
-    read_skill = any(c.get("name") == "read" and "wait-and-watch" in json.dumps(c.get("arguments", {})) for c in calls)
-    mon = [c.get("arguments", {}) for c in calls if c.get("name") == "interactive_shell"]
-    # Qwen sometimes sends booleans as "True"; interactive_shell accepts that (validated with conversion)
-    ok = any(m.get("mode") == "monitor" and str(m.get("background")).lower() == "true" and "build.log" in json.dumps(m) for m in mon)
-    r["answer"] = f"{r['answer'][:80]} | skill read: {read_skill} | monitor calls: {json.dumps(mon)[:300]}"
     return ok, r
 
 @test

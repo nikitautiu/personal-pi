@@ -8,7 +8,8 @@ description: Find what happened in earlier sessions of this project - when the u
 Past sessions are on disk; this script reads only what was said in them (user messages, your replies, summaries),
 never tool output. Never read session .jsonl files directly: they are mostly tool output.
 
-1. Check `<memory>` in your context first: a line may already answer it, and its `s:xxxxxxxx` names the session.
+1. Check `<memory>` in your context first: a flat dated line may already answer it, and its `s:xxxxxxxx` names the
+   source session. Detail notes in `.agent/notes/<topic>.md` are read or grepped directly (not by recall.py).
 2. Search: `python3 -I <this dir>/recall.py search <term> [term ...]` (all terms must match; try 1-2 distinctive
    words, then add one to narrow). `list` shows recent sessions if you have no good term.
 3. Read the best hit: `python3 -I <this dir>/recall.py show <id> --around <term>`.

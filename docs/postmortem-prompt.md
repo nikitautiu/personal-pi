@@ -1,7 +1,7 @@
 # Post-mortem prompt (reusable; run by hand, never on a schedule)
 
 Two ways to start one, in any agent session that can read this repo and `~/.pi/agent/sessions` (best on a large
-remote model, e.g. pi on `remote-400k`):
+remote model, e.g. pi on `remote-zdr`):
 - in pi, `/skill:pi-postmortem <YYYY-MM-DD> [focus]` (`skills/pi-postmortem`, which runs the block below), or
 - paste the block with the period filled in.
 It reads what the harness did over a period, finds what went wrong or was wasted, and proposes changes. It proposes;
@@ -43,6 +43,9 @@ Then, without changing any file (in ~/Documents/local_llm/pi-config):
 5. Dead weight (optional, needs the GPU; ask first). Run test/bench/run.py with one piece off per arm
    (`--env HOOKS_MODE=<id>=off`, or an extension's *_DISABLE switch) against a baseline in the same server
    session; report what moved beyond the noise. The `hard` tasks only catch regressions.
+6. Memory. Read ~/.pi/agent/memory.md and .agent/memory.md (if present): stale or contradicted lines, repeated
+   corrections/preferences, and promotion candidates for AGENTS.md/model-prompts. Proposals only; memory tidy is
+   `/dream`.
 
 Report as: findings first (each with its count and where it was seen), then proposals ranked by time or context
 saved, each with its prior art, its always-on token cost, and its form (a mechanism, a hook, a command, a skill or

@@ -1,0 +1,46 @@
+--- a/src/index.ts	2026-12-20 21:42:56.598208563 +0100
++++ b/src/index.ts	2026-12-20 21:43:40.672649021 +0100
+@@ -369,7 +369,9 @@
+ 	// PI_GUARD_INHERIT=<that file>, so every process it spawns inherits the path. A child (PI_GUARD_NO_ASK=1) reads
+ 	// the file before each call as its session layer, so approvals made after the spawn count too. Global denies
+ 	// still win (applyUserDenies). A call allowed only thanks to an inherited rule is logged (inherited-allow).
+-	const isChild = process.env.PI_GUARD_NO_ASK === "1";
++	// LOCAL PATCH 0018: pi-subagents children (PI_SUBAGENT_CHILD=1) are spawned helpers too: treat them like
++	// PI_GUARD_NO_ASK children (no dialogs, inherit session approvals, skip remote_model input approval).
++	const isChild = process.env.PI_GUARD_NO_ASK === "1" || process.env.PI_SUBAGENT_CHILD === "1";
+ 	let written = "{}";
+ 	const publishSessionRules = (force = false) => {
+ 		const file = process.env.PI_GUARD_INHERIT;
+--- a/src/handlers.ts	2026-12-20 21:42:56.594696393 +0100
++++ b/src/handlers.ts	2026-12-20 21:43:40.672897824 +0100
+@@ -44,7 +44,7 @@
+ // LOCAL PATCH 0006: PI_GUARD_NO_ASK=1 (background/spawned agents): "ask" is blocked like in non-interactive
+ // mode instead of opening a dialog nobody sees.
+ export function canAsk(ctx: ExtensionContext): boolean {
+-	return ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1";
++	return ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1" && process.env.PI_SUBAGENT_CHILD !== "1";
+ }
+ 
+ // LOCAL PATCH 0005: approval decisions go to the session log (set by index.ts; harness-log entries).
+--- a/src/auto.ts	2026-12-20 21:42:56.597463309 +0100
++++ b/src/auto.ts	2026-12-20 21:43:40.673092417 +0100
+@@ -77,7 +77,7 @@
+ 	return auto.on && !!c && !c.suspended;
+ }
+ 
+-const canAsk = (ctx: ExtensionContext) => ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1";
++const canAsk = (ctx: ExtensionContext) => ctx.hasUI && process.env.PI_GUARD_NO_ASK !== "1" && process.env.PI_SUBAGENT_CHILD !== "1";
+ const one = (s: unknown, max: number) => {
+ 	const t = String(s ?? "").replace(/\s+/g, " ").trim();
+ 	return t.length > max ? `${t.slice(0, max)}…` : t;
+--- a/src/commands.ts	2026-12-20 21:42:56.594613801 +0100
++++ b/src/commands.ts	2026-12-20 21:43:40.673268331 +0100
+@@ -194,7 +194,7 @@
+ 	// LOCAL PATCH 0009: a background agent (PI_GUARD_NO_ASK=1) can't change guard settings; "/guard disable"
+ 	// typed into a /spawn child would otherwise switch the guard off for every session (it saves globally).
+ 	if (
+-		process.env.PI_GUARD_NO_ASK === "1" &&
++		(process.env.PI_GUARD_NO_ASK === "1" || process.env.PI_SUBAGENT_CHILD === "1") &&
+ 		["toggle", "enable", "disable", "profile", "auto", "allow-last"].includes(action)
+ 	) {
+ 		return {

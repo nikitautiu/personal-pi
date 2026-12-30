@@ -41,12 +41,6 @@ async function run(file, env = {}, setup = () => {}) {
 }
 
 test("base rules", async () => { await run("base.json"); });
-test("structured spawns are checked as spawn:<agent> (patch 0010)", async () => { await run("spawn.json"); });
-test("structured spawn approval saved per project", async () => {
-  const { S } = await run("spawn-inter.json");
-  const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
-  assert.deepEqual(g.guard.projects[S + "proj"], { interactive_shell: { "spawn:general": "allow" } });
-});
 test("repo .pi/settings.json counts only when trusted; global denies always win", async () => {
   await run("proj.json", {}, (S) => { fs.mkdirSync(S + "proj/.pi"); fs.writeFileSync(S + "proj/.pi/settings.json", '{"guard":{"rules":"allow"}}'); });
 });
@@ -59,6 +53,25 @@ test("interactive choices: session / project / everywhere saved to the global se
   assert.deepEqual(g.guard.projects[S + "proj"], { bash: { "rm -rf build": "allow" } });
   assert.equal(g.guard.rules.bash.mv, "allow");
   assert.ok(h.logsOf("pi-guard", "decision").length >= 3);
+});
+
+test("patch 0022: rules saved by another session are kept when this session saves an approval", async () => {
+  const S = fakeHome();
+  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+  const prev = process.env.HOME; process.env.HOME = S + "home";
+  try {
+    const file = S + "home/.pi/agent/settings.json";
+    // another session saves a project rule while this one is running
+    const g = JSON.parse(fs.readFileSync(file, "utf8"));
+    g.guard.projects = { [S + "proj"]: { bash: { "rm -rf other": "allow" } } };
+    fs.writeFileSync(file, JSON.stringify(g));
+    const ctx = h.ctx({ cwd: S + "proj", hasUI: true, ui: { custom: async () => "Always allow rm in this project", editor: async (_t, pre) => pre, notify() {} } });
+    const r = await h.toolCall("bash", { command: "rm -rf build" }, ctx);
+    assert.equal(r.block, undefined, "allowed once the user approves");
+    const out = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.equal(out.guard.projects[S + "proj"].bash["rm -rf other"], "allow", "the other session's rule kept");
+    assert.equal(out.guard.projects[S + "proj"].bash["rm -rf build"], "allow");
+  } finally { process.env.HOME = prev; }
 });
 
 test("regression: in a background agent (PI_GUARD_NO_ASK) typed !commands and /guard changes are refused", async () => {
@@ -81,7 +94,7 @@ test("regression (patch 0013): settings that list only extra matchers keep the b
   const S = fakeHome();
   const file = S + "home/.pi/agent/settings.json";
   const g = JSON.parse(fs.readFileSync(file, "utf8"));
-  g.guard.matchers = { interactive_shell: g.guard.matchers.interactive_shell };   // what saveConfig writes
+  g.guard.matchers = { bash: g.guard.matchers.bash };   // what saveConfig writes
   fs.writeFileSync(file, JSON.stringify(g));
   const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
   const prev = process.env.HOME; process.env.HOME = S + "home";
@@ -100,7 +113,8 @@ test("regression (patch 0013): settings that list only extra matchers keep the b
 // LOCAL PATCH 0015: prompts to a remote model need an approval (pseudo-tool remote_model, default ask, not "*")
 test("remote model: asked before the run (input), saved per project; stopped without a UI; local and children pass", async () => {
   const S = fakeHome();
-  const REMOTE = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+  const REMOTE = { provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+  const FEATHERLESS = { provider: "featherless", id: "huihui-ai/Huihui-Qwen3.5-4B-abliterated", baseUrl: "https://api.featherless.ai/v1" };
   const LOCAL = { provider: "tabby", id: "qwen3.8-27b" };
   const vars = { HOME: S + "home" }, prev = { HOME: process.env.HOME };
   Object.assign(process.env, vars);
@@ -111,6 +125,7 @@ test("remote model: asked before the run (input), saved per project; stopped wit
       ui: { custom: async () => { dialogs++; return ui; }, confirm: async () => false, notify() {} } });
     const input = (c) => h.emit("input", { text: "hi", source: "interactive" }, c);
     assert.equal(await input(ctx(LOCAL)), undefined, "local model: nothing to check");
+    assert.deepEqual(await input(ctx(FEATHERLESS)), { action: "handled" }, "Featherless also needs remote_model approval before sending");
     assert.deepEqual(await input(ctx(REMOTE)), { action: "handled" }, "no UI, no rule: stopped although \"*\" is allow");
     assert.deepEqual(await input(ctx(REMOTE, "Reject")), { action: "handled" });
     assert.equal(await input(ctx(REMOTE, "Always allow remote_model in this project")), undefined);
@@ -128,25 +143,75 @@ test("remote model: asked before the run (input), saved per project; stopped wit
   try {
     assert.equal(await child.emit("input", { text: "brief" }, child.ctx({ cwd: S + "home", model: REMOTE, hasUI: false })), undefined, "children are not asked");
   } finally { delete process.env.PI_GUARD_NO_ASK; }
+  const sub = await load(["pi-guard"], { env: { HOME: S + "home", PI_SUBAGENT_CHILD: "1" } });
+  process.env.PI_SUBAGENT_CHILD = "1";
+  try {
+    assert.equal(await sub.emit("input", { text: "brief" }, sub.ctx({ cwd: S + "home", model: REMOTE, hasUI: true,
+      ui: { custom: async () => { throw new Error("dialog opened in a pi-subagents child"); }, confirm: async () => false, notify() {} } })),
+      undefined, "pi-subagents children skip remote_model approval");
+  } finally { delete process.env.PI_SUBAGENT_CHILD; }
 });
 
-// LOCAL PATCH 0016: from a remote session, a helper is skipped only when it would run locally or on the same
-// OpenRouter model (helperPreset, from the card and the key); a different remote preset asks.
-test("OpenRouter session: a helper on the same model or local passes; another preset asks; local session always asks", async () => {
-  const S = fakeHome();
-  const DEEPSEEK = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
-  const GLM = { provider: "remote-400k", id: "z-ai/glm-5.3", baseUrl: "https://openrouter.ai/api/v1" };
-  const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
-  const call = (model, agent) => h.toolCall("interactive_shell", { spawn: { agent, prompt: "x" } }, h.ctx({ cwd: S + "proj", model, hasUI: false }));
-  assert.equal((await call(DEEPSEEK, "scout.deepseek")).block, undefined, "same endpoint via the alias: nothing new leaves");
-  assert.equal((await call(DEEPSEEK, "scout")).block, undefined, "the card's remoteModel is the session's model too");
-  assert.equal((await call(DEEPSEEK, "answer")).block, undefined, "a local helper from a remote session brings data back");
-  assert.match((await call(DEEPSEEK, "scout.glm")).reason ?? "", /No interactive session/, "a different remote preset: a second endpoint");
-  assert.match((await call(DEEPSEEK, "scout.bogus")).reason ?? "", /No interactive session/, "an unknown preset asks");
-  assert.match((await call(GLM, "scout.deepseek")).reason ?? "", /No interactive session/, "same from a GLM session");
-  assert.match((await call({ provider: "tabby", id: "q" }, "scout.deepseek")).reason ?? "", /No interactive session/, "a local session asks for every remote preset");
-  assert.match((await call({ provider: "tabby", id: "q", baseUrl: "http://10.0.0.5:8183/v1" }, "scout.deepseek")).reason ?? "", /No interactive session/,
-    "a Tabby on another machine is not OpenRouter");
-  assert.match((await call({ provider: "openrouter", id: "other/lab-model", baseUrl: "https://openrouter.ai/api/v1" }, "scout.deepseek")).reason ?? "",
-    /No interactive session/, "an OpenRouter model outside models.json asks (conservative)");
+
+test("subagent launches: default rules, scoped approvals, and remote switches", async () => {
+  const prev = { HOME: process.env.HOME };
+  const DEEPSEEK = { provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1214", baseUrl: "https://openrouter.ai/api/v1" };
+  const LOCAL = { provider: "tabby", id: "qwen3.8-27b", baseUrl: "http://localhost:8080/v1" };
+  const launch = (agent, extra = {}) => ({ agent, task: "do the thing", ...extra });
+  const mk = async () => {
+    const S = fakeHome();
+    process.env.HOME = S + "home";
+    const h = await load(["pi-guard"], { env: { HOME: S + "home" } });
+    const ctxFor = (model, choices = []) => {
+      let dialogs = 0;
+      return {
+        dialogs: () => dialogs,
+        ctx: h.ctx({ cwd: S + "proj", model, hasUI: true, ui: {
+          custom: async (_t, _d, opts) => { dialogs++; return choices.shift(); },
+          confirm: async () => false, notify() {},
+        } }),
+      };
+    };
+    return { S, h, ctxFor };
+  };
+  try {
+    // defaults + session scope
+    {
+      const { h, ctxFor } = await mk();
+      const c1 = ctxFor(LOCAL);
+      assert.equal((await h.toolCall("subagent", launch("scout"), c1.ctx)).block, undefined);
+      assert.equal(c1.dialogs(), 0);
+      const c2 = ctxFor(LOCAL, ["Temporarily allow spawn:general (this session only)"]);
+      assert.equal((await h.toolCall("subagent", launch("general"), c2.ctx)).block, undefined);
+      assert.equal(c2.dialogs(), 1);
+      assert.equal((await h.toolCall("subagent", launch("general"), c2.ctx)).block, undefined);
+      assert.equal(c2.dialogs(), 1);
+    }
+    // project scope
+    {
+      const { S, h, ctxFor } = await mk();
+      const c = ctxFor(LOCAL, ["Always allow spawn:general in this project"]);
+      assert.equal((await h.toolCall("subagent", launch("general"), c.ctx)).block, undefined);
+      const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+      assert.equal(g.guard.projects[S + "proj"]["spawn:general"], "allow");
+    }
+    // remote switches + global scope + no-UI block
+    {
+      const { S, h, ctxFor } = await mk();
+      const c4 = ctxFor(LOCAL, ["Allow"]);
+      assert.equal((await h.toolCall("subagent", launch("scout", { model: "deepseek" }), c4.ctx)).block, undefined);
+      assert.equal(c4.dialogs(), 1);
+      const c5 = ctxFor(DEEPSEEK);
+      assert.equal((await h.toolCall("subagent", launch("scout", { model: "deepseek" }), c5.ctx)).block, undefined);
+      assert.equal(c5.dialogs(), 0);
+      const c6 = ctxFor(DEEPSEEK, ["Permanently allow spawn:scout.glm everywhere (save to settings.json)"]);
+      assert.equal((await h.toolCall("subagent", launch("scout", { model: "glm" }), c6.ctx)).block, undefined);
+      const g = JSON.parse(fs.readFileSync(S + "home/.pi/agent/settings.json", "utf8"));
+      assert.equal(g.guard.rules["spawn:scout.glm"], "allow");
+      const c7 = h.ctx({ cwd: S + "proj", model: LOCAL, hasUI: false });
+      const r = await h.toolCall("subagent", launch("worker", { model: "deepseek" }), c7);
+      assert.equal(r.block, true);
+      assert.match(r.reason, /No interactive session/);
+    }
+  } finally { process.env.HOME = prev.HOME; }
 });

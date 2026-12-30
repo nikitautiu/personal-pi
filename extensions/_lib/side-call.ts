@@ -32,7 +32,7 @@
 // opts.schema: TabbyAPI's `json_schema` (constrained sampling, not part of the prompt: the prefix cache is
 // unaffected). In parent mode the model sees the conversation and the tools and sometimes slips back into being the
 // assistant (prose, a tool call); the schema leaves it only the JSON (live 2026-11-09: 2 of 7 failed without, 0 with).
-import { agentModels, agentsByName, endpointOf, isOpenRouter, isTabby, withRouting, type AgentType } from "./agents.ts";
+import { agentModels, agentsByName, endpointOf, isOpenCode, isOpenRouter, isTabby, withRouting, type AgentType } from "./agents.ts";
 import { LOG } from "./harness.ts";
 
 const LAST = Symbol.for("pi-config.side-call.last-payload");
@@ -108,6 +108,15 @@ export function toRemote(body: any, model: string, schema?: any, effort: "none" 
   return b;
 }
 
+/** A side-call body for OpenCode Go (exported for tests): local-only fields out, model set, no OpenRouter routing. */
+export function toGoRemote(body: any, model: string, schema?: any, effort: "none" | "minimal" = "none"): any {
+  const b: any = { ...body, model };
+  for (const k of ["provider", "chat_template_kwargs", "json_schema", "max_completion_tokens", "reasoning", "reasoning_effort"]) delete b[k];
+  if (effort !== "none") b.max_tokens = (b.max_tokens ?? 200) + 1000;
+  if (schema) b.response_format = { type: "json_schema", json_schema: { name: "answer", strict: true, schema } };
+  return b;
+}
+
 const ALLOWED = Symbol.for("pi-config.side-call.remote-allowed");     // session id -> the user's answer
 const MINIMAL = Symbol.for("pi-config.side-call.reasoning-mandatory"); // model ids that refuse effort "none"
 const store = <T>(sym: symbol, make: () => T): T => ((globalThis as any)[sym] ??= make());
@@ -118,7 +127,7 @@ interface Target { where: "local" | "remote"; base: string; model: string; heade
 async function target(ctx: any, card: AgentType, parentMode: boolean): Promise<Target | { error: string }> {
   const provider = String(ctx?.model?.provider ?? "");
   const sessionLocal = isTabby(ctx?.model);
-  if (!sessionLocal && !isOpenRouter(ctx?.model)) return { error: `session on an unsupported provider (${provider || "none"})` };
+  if (!sessionLocal && !isOpenRouter(ctx?.model) && !isOpenCode(ctx?.model)) return { error: `session on an unsupported provider (${provider || "none"})` };
   let model = ctx.model;
   if (card.location !== "local") {
     const preset = agentModels().models?.[card.model] ?? {};
@@ -181,13 +190,20 @@ export async function sideCall(pi: any, ctx: any, cardName: string, input: strin
   if ("error" in t) return done({ ok: false, text: "", error: t.error }, mode);
   to = t;
   const plain = buildBody(card, input, ctx, parent, mode === "lean");
+  // OpenCode (Go/Zen) requires the conversation's session header on every request (400 MissingSessionID otherwise):
+  // pi-ai adds it at stream dispatch (withOpenCodeSessionHeader), but this raw fetch bypasses that.
+  const ocSession = sessionOf(ctx);
+  const ocHeaders = ocSession && (isOpenCode(ctx?.model) || isOpenCode({ baseUrl: t.base }))
+    ? { "x-opencode-session": ocSession, "x-opencode-client": "pi" }
+    : {};
   const stop = indicator(ctx, opts.label ?? "Judging…", opts.preview, opts.widget);
   try {
     const mandatory: Set<string> = store(MINIMAL, () => new Set());
     const send = (effort: "none" | "minimal") => (opts.fetchImpl ?? fetch)(`${t.base}/chat/completions`, {
       method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
-      headers: { "content-type": "application/json", ...t.headers },
-      body: JSON.stringify(t.where === "remote" ? toRemote(plain, t.model, opts.schema, effort)
+      headers: { "content-type": "application/json", ...ocHeaders, ...t.headers },
+      body: JSON.stringify(t.where === "remote"
+        ? (String(t.base).includes("openrouter.ai") ? toRemote(plain, t.model, opts.schema, effort) : toGoRemote(plain, t.model, opts.schema, effort))
         : { ...plain, ...(opts.schema ? { json_schema: opts.schema } : {}) }),
     });
     let r = await send(mandatory.has(t.model) ? "minimal" : "none");

@@ -33,9 +33,10 @@ async function session(fn, { env = {}, S = fakeHome(), answers = [{ ok: true, re
   };
   try {
     const h = await load(["pi-guard"]);
-    let dialogs = 0, status;
+    let dialogs = 0, status; const selects = [];
     const ctx = (over = {}) => h.ctx({ cwd: S + "proj", hasUI: true, ...over,
-      ui: { custom: async () => { dialogs++; return over.choice ?? "Reject"; }, editor: async (_t, pre) => pre, confirm: async () => false,
+      ui: { custom: async () => { dialogs++; return "choice" in over ? over.choice : "Reject"; }, editor: async (_t, pre) => pre, confirm: async () => false,
+            select: async (title, choices) => { selects.push({ title, choices }); return over.selectChoice ?? "Keep blocked"; },
             notify: (m) => h.notes.push(m), setStatus: (_k, v) => { status = v; }, setWidget() {} } });
     if (start) await h.emit("session_start", {}, ctx());
     const call = async (input, over = {}, tool = "bash") => {
@@ -43,7 +44,7 @@ async function session(fn, { env = {}, S = fakeHome(), answers = [{ ok: true, re
       return r.block ? r.reason.replace(/^\[Blocked by pi-guard: |\]$/g, "") : "ALLOW";
     };
     const guard = (args, over = {}) => h.commands.guard.handler(args, ctx(over));
-    return await fn({ h, S, call, guard, seen, dialogs: () => dialogs, status: () => status });
+    return await fn({ h, S, call, guard, seen, selects, dialogs: () => dialogs, status: () => status });
   } finally {
     globalThis.fetch = savedFetch;
     for (const k of KEYS) { if (prev[k] === undefined) delete process.env[k]; else process.env[k] = prev[k]; }
@@ -89,19 +90,40 @@ test("on: a call that would ask is judged; allowed -> runs, no dialog, no rule s
   });
 });
 
-test("on: stopped -> blocked with the reason (one line, no brackets); the 3rd stop in a row opens the dialog", async () => {
+test("default: a stop blocks silently (no dialog); /guard auto ask [on|off] switches stops to the approval dialog", async () => {
+  const S = fakeHome();
+  await session(async ({ h, call, guard, dialogs }) => {
+    await guard("auto on");
+    assert.equal(await call({ command: "git push origin main" }), "Auto mode: not asked");   // default: block, no prompt
+    assert.equal(dialogs(), 0);
+    assert.equal(h.logsOf("pi-guard", "auto-block").length, 1);
+    await guard("auto ask");
+    assert.match(h.notes.at(-1), /ask in the approval dialog/);
+    await guard("auto show");
+    assert.match(h.notes.at(-1), /Stops: approval dialog \(ask\)/);
+    assert.equal(await call({ command: "git push origin main" }, { choice: "Keep blocked" }), "Auto mode: not asked");
+    assert.equal(dialogs(), 1);
+    await guard("auto ask off");
+    assert.equal(settings(S).guard.autoProjects[S + "proj"].ask, false);
+    assert.equal(await call({ command: "git push origin main" }), "Auto mode: not asked");
+    assert.equal(dialogs(), 1);
+  }, { S, answers: [{ ok: false, reason: "not asked" }] });
+});
+
+test("on: with ask on, a stop opens the classic approval dialog; Keep blocked blocks with the reason (one line, no brackets)", async () => {
   await session(async ({ h, call, guard, seen, dialogs }) => {
     await guard("auto on");
-    assert.equal(await call({ command: "git push origin main" }), "Auto mode: not asked to publish x");
-    assert.equal(await call({ command: "git push -f origin main" }), "Auto mode: not asked to publish x");
-    assert.equal(dialogs(), 0);
-    assert.equal(await call({ command: "git push origin HEAD" }), "User rejected this invocation");   // dialog, answered Reject
-    assert.equal(dialogs(), 1);
+    await guard("auto ask on");
+    assert.equal(await call({ command: "git push origin main" }, { choice: "Keep blocked" }), "Auto mode: not asked to publish x");
+    assert.equal(await call({ command: "git push -f origin main" }, { choice: undefined }), "Auto mode: not asked to publish x");  // cancelled
+    assert.equal(dialogs(), 2);
+    const d = h.logsOf("pi-guard", "decision").at(-1);
+    assert.equal(d.title, "⚠️ Auto mode stopped");
+    assert.match(d.what, /git push -f origin main/);                                              // full command shown
     assert.equal(h.logsOf("pi-guard", "auto-block").length, 2);
-    assert.equal(h.logsOf("pi-guard", "auto-escalate").length, 1);
-    assert.match(h.logsOf("pi-guard", "decision").at(-1).title, /auto mode stopped this: not asked to publish/);
-    assert.equal(await call({ command: "git push origin x" }), "Auto mode: not asked to publish x");  // the count starts again
-    assert.equal(seen.length, 4);
+    assert.equal(await call({ command: "git push origin x" }, { hasUI: false }), "Auto mode: not asked to publish x");  // headless: no dialog
+    assert.equal(dialogs(), 2);
+    assert.equal(seen.length, 3);
   }, { answers: [{ ok: false, reason: "not asked\nto publish ]x" }] });
 });
 
@@ -133,7 +155,8 @@ test("on: sudo, PI_GUARD_ variables and .pi paths keep the dialog and are never 
 test("on: allowed interpreters are judged; deny rules and protected text still win without a model call", async () => {
   await session(async ({ call, guard, seen, dialogs }) => {
     await guard("auto on");
-    assert.equal(await call({ command: "python -m http.server --bind 0.0.0.0" }), "Auto mode: serves on all interfaces");
+    await guard("auto ask on");
+    assert.equal(await call({ command: "python -m http.server --bind 0.0.0.0" }, { choice: "Keep blocked" }), "Auto mode: serves on all interfaces");
     assert.match(seen[0].messages[1].content, /runs code through: python/);
     assert.equal(await call({ command: "ls -la" }), "ALLOW");                   // plainly allowed: no check
     assert.equal(seen.length, 1);
@@ -141,7 +164,7 @@ test("on: allowed interpreters are judged; deny rules and protected text still w
     assert.equal(await call({ command: "cat ~/.ssh/id_rsa" }), "Protected path");
     assert.equal(await call({ command: "echo $(" }), "Failed to parse command safely");
     assert.equal(seen.length, 1);
-    assert.equal(dialogs(), 0);
+    assert.equal(dialogs(), 1);
   }, { answers: [{ ok: false, reason: "serves on all interfaces" }] });
 });
 
@@ -167,6 +190,68 @@ test("/guard allow-last lets the stopped call through once; /guard auto log list
     await guard("auto maybe");
     assert.match(h.notes.at(-1), /Usage: \/guard auto/);
   }, { answers: [{ ok: false, reason: "not asked" }] });
+});
+
+test("auto stops use the classic approval dialog: Allow once runs the call; Always allow saves an Also fine here provision", async () => {
+  const S = fakeHome();
+  await session(async ({ h, call, guard, dialogs }) => {
+    await guard("auto on");
+    await guard("auto ask on");
+    assert.equal(await call({ command: "git push origin main" }, { choice: "Allow once" }), "ALLOW");
+    assert.equal(dialogs(), 1);
+    const d = h.logsOf("pi-guard", "decision").at(-1);
+    assert.equal(d.title, "⚠️ Auto mode stopped");
+    assert.match(d.what, /git push origin main/);
+    assert.equal(h.logsOf("pi-guard", "auto-allow").at(-1).by, "user-once");
+  }, { S, answers: [{ ok: false, reason: "not asked" }] });
+  await session(async ({ call, guard, dialogs, seen }) => {
+    await guard("auto on");
+    await guard("auto ask on");
+    assert.equal(await call({ command: "tailscale serve --bg 3000" }, { choice: "Always allow this in this project" }), "ALLOW");
+    assert.equal(dialogs(), 1);
+    const proj = settings(S).guard.autoProjects[S + "proj"];
+    assert.deepEqual(proj.alsoAllow, ["allow: tailscale serve --bg 3000"]);
+    assert.equal(await call({ command: "tailscale serve --bg 3000" }), "ALLOW");
+    assert.match(seen[1].messages[1].content, /Also fine here: allow: tailscale serve --bg 3000/);
+  }, { S, answers: [{ ok: false, reason: "tailnet not allowed" }, { ok: true, reason: "" }] });
+});
+
+test("provisions saved by another session are kept and seen without a restart", async () => {
+  const S = fakeHome();
+  await session(async ({ call, guard, seen }) => {
+    await guard("auto on");
+    // another session writes a provision to settings.json while this one is running
+    const g = settings(S); g.guard.autoProjects[S + "proj"].alsoAllow = ["broad line from another session"];
+    fs.writeFileSync(S + "home/.pi/agent/settings.json", JSON.stringify(g));
+    // this session's save must keep it (read-modify-write, not its startup copy)
+    await guard("auto allow line A");
+    assert.deepEqual(settings(S).guard.autoProjects[S + "proj"].alsoAllow, ["broad line from another session", "line A"]);
+    // and the judge sees it without a restart (refresh from disk before judging)
+    assert.equal(await call({ command: "rm -rf build" }), "ALLOW");
+    assert.match(seen[0].messages[1].content, /Also fine here: broad line from another session; line A/);
+  }, { S, answers: [{ ok: true, reason: "" }] });
+});
+
+test("/guard auto allow|block|trust|remove|show edit the project provisions saved in the global settings", async () => {
+  const S = fakeHome();
+  await session(async ({ h, S: s, guard, seen }) => {
+    await guard("auto allow tailnet: annotator tool may listen on 100.x with token auth");
+    await guard("auto block never touch data/");
+    await guard("auto trust 100.64.0.2 (annotator)");
+    const proj = settings(S).guard.autoProjects[S + "proj"];
+    assert.deepEqual(proj.alsoAllow, ["tailnet: annotator tool may listen on 100.x with token auth"]);
+    assert.deepEqual(proj.alsoBlock, ["never touch data/"]);
+    assert.deepEqual(proj.trusted, ["100.64.0.2 (annotator)"]);
+    assert.equal(h.logsOf("pi-guard", "auto-provision").length, 3);
+    await guard("auto show");
+    assert.match(h.notes.at(-1), /Trusted hosts and paths: 100\.64\.0\.2[\s\S]*Also fine here: tailnet: annotator/);
+    await guard("auto allow tailnet: annotator tool may listen on 100.x with token auth");   // duplicate ignored
+    assert.equal(settings(S).guard.autoProjects[S + "proj"].alsoAllow.length, 1);
+    await guard("auto remove never touch data/");
+    assert.deepEqual(settings(S).guard.autoProjects[S + "proj"].alsoBlock, []);
+    await guard("auto allow");
+    assert.match(h.notes.at(-1), /Usage: \/guard auto/);
+  }, { S, answers: [{ ok: false, reason: "tailnet" }], selectChoice: "Keep blocked" });
 });
 
 test("the state is saved per project in the global settings and a new session starts in it", async () => {

@@ -6,7 +6,7 @@ import path from "node:path";
 import { load, NM, ROOT } from "../harness.mjs";
 const { createJiti } = await import(path.join(NM, "jiti/lib/jiti.mjs"));
 
-const OR = { provider: "remote-400k", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
+const OR = { provider: "remote-zdr", id: "deepseek/deepseek-v4.1-flash-1017", contextWindow: 409600, baseUrl: "https://openrouter.ai/api/v1" };
 const P = (extra = {}) => ({ model: "x", messages: [{ role: "system", content: "s" }, { role: "user", content: "hi" }], ...extra });
 
 test("openrouter-bound requests always carry ZDR routing, overriding a weaker block", async () => {
@@ -65,8 +65,8 @@ test("every remote reply is logged with tokens and billed cost", async () => {
   fs.writeFileSync(path.join(dir, "models.json"), JSON.stringify({
     routing: { zdr: false, data_collection: "allow", quantizations: ["fp8", "bf16"], order: ["A", "B"], allow_fallbacks: true, _order: "note" },
     models: {
-      flash: { location: "remote", provider: "remote-400k", model: "z-ai/glm-5.3-flash", routing: { quantizations: ["fp8", "fp4", "nvfp4"] } },
-      glm: { location: "remote", provider: "remote-400k", model: "z-ai/glm-5.3" },
+      flash: { location: "remote", provider: "remote-zdr", model: "z-ai/glm-5.3-flash", routing: { quantizations: ["fp8", "fp4", "nvfp4"] } },
+      glm: { location: "remote", provider: "remote-zdr", model: "z-ai/glm-5.3" },
     },
   }));
 

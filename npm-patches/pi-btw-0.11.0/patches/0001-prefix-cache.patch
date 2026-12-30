@@ -1,0 +1,257 @@
+--- a/extensions/btw.ts	2026-12-20 17:23:30.589083167 +0100
++++ b/extensions/btw.ts	2026-12-20 17:23:46.876981863 +0100
+@@ -14,6 +14,7 @@
+   type AgentSession,
+   type CreateAgentSessionOptions,
+   type AgentSessionEvent,
++  type Extension,
+   type ExtensionAPI,
+   type ExtensionCommandContext,
+   type ExtensionContext,
+@@ -208,6 +209,9 @@
+   compacted?: boolean;
+   workspace?: BtwSshWorkspace;
+   workspaceIdentity: string;
++  prefixMode?: boolean;
++  allowedTools?: readonly string[];
++  workspaceLabel?: string;
+ };
+ 
+ type OverlayRuntime = {
+@@ -227,6 +231,67 @@
+   return !!entry && typeof entry === "object" && (entry as { type?: string }).type === "custom" && (entry as { customType?: string }).customType === customType;
+ }
+ 
++// LOCAL PATCH 0001 (pi-config): keep the parent request prefix intact so the provider prefix cache hits.
++// The child reuses the parent's last system prompt verbatim (forced via before_agent_start, no appended
++// BTW/capabilities sections), declares the parent's exact active tool list (extension tools are stubbed and
++// blocked), and receives the BTW instructions as the trailing user message instead of system-prompt text.
++type BtwParentTool = { name: string; description: string; parameters: unknown };
++const BTW_BUILTIN_TOOLS = new Set(["read", "bash", "edit", "write", "grep", "find", "ls", "powershell"]);
++
++function createBtwCapabilitiesText(availableTools: readonly string[], workspaceLabel: string): string {
++  return [
++    "<btw_capabilities>",
++    `Workspace for built-in file and shell tools: ${workspaceLabel}.`,
++    availableTools.length > 0
++      ? `Available tools in this BTW session: ${availableTools.join(", ")}.`
++      : "No tools are available in this BTW session.",
++    "This capability list is authoritative for this child session.",
++    "Tool and skill instructions inherited from the main session may describe tools that are unavailable here.",
++    "Previous tool calls in inherited conversation are historical context, not available capabilities.",
++    "Only call tools listed above; do not infer additional tools from the main session.",
++    "</btw_capabilities>",
++  ].join("\n");
++}
++
++function createBtwPrefixExtension(parentSystemPrompt: string, allowedTools: readonly string[]): Extension {
++  const allowed = new Set(allowedTools);
++  const handlers = new Map<string, ((...args: any[]) => any)[]>([
++    [
++      "before_agent_start",
++      [
++        async () => ({ systemPrompt: parentSystemPrompt }),
++      ],
++    ],
++    [
++      "tool_call",
++      [
++        async (event: any) => {
++          const name = String(event?.toolName ?? "");
++          if (!allowed.has(name)) {
++            return {
++              block: true,
++              reason: `Tool "${name}" is not available in this /btw mode (available: ${allowedTools.join(", ")}).`,
++            };
++          }
++          return undefined;
++        },
++      ],
++    ],
++  ]);
++  return {
++    path: "<btw-prefix>",
++    resolvedPath: "<btw-prefix>",
++    sourceInfo: { path: "<btw-prefix>", source: "btw", scope: "temporary", origin: "top-level" },
++    handlers: handlers as any,
++    tools: new Map(),
++    messageRenderers: new Map(),
++    entryRenderers: new Map(),
++    commands: new Map(),
++    flags: new Map(),
++    shortcuts: new Map(),
++  };
++}
++
+ function createBtwResourceLoader(
+   ctx: ExtensionCommandContext,
+   parentSystemPrompt: string,
+@@ -234,8 +299,21 @@
+   appendSystemPrompt: string[] = [BTW_SYSTEM_PROMPT],
+   extensionResources?: ResourceLoader,
+   workspaceLabel = `local ${ctx.cwd}`,
++  prefix?: { allowedTools: readonly string[]; parentSystemPrompt: string },
+ ): ResourceLoader {
+-  const extensionsResult = extensionResources?.getExtensions() ?? { extensions: [], errors: [], runtime: createExtensionRuntime() };
++  const baseExtensions = extensionResources?.getExtensions();
++  const extensionsResult = prefix
++    ? baseExtensions
++      ? {
++          ...baseExtensions,
++          extensions: [...baseExtensions.extensions, createBtwPrefixExtension(prefix.parentSystemPrompt, prefix.allowedTools)],
++        }
++      : {
++          extensions: [createBtwPrefixExtension(prefix.parentSystemPrompt, prefix.allowedTools)],
++          errors: [],
++          runtime: createExtensionRuntime(),
++        }
++    : baseExtensions ?? { extensions: [], errors: [], runtime: createExtensionRuntime() };
+   // Keep the parent prompt verbatim: providers such as pi-claude-bridge resolve the
+   // child by finding it unchanged inside the child's prompt.
+   // Preserve the parent's project/custom instructions, but override capability
+@@ -264,7 +342,7 @@
+     getAgentsFiles: () => ({ agentsFiles: [] }),
+     getSystemPrompt: () => parentSystemPrompt,
+     getSystemPromptSource: () => undefined,
+-    getAppendSystemPrompt: () => [...appendSystemPrompt, capabilities()],
++    getAppendSystemPrompt: () => (prefix ? [...appendSystemPrompt] : [...appendSystemPrompt, capabilities()]),
+     getAppendSystemPromptSources: () => [],
+     extendResources: () => {},
+     reload: async (_options) => {},
+@@ -2083,6 +2161,8 @@
+   let btwSubmissionQueue = Promise.resolve();
+   // Idle getSystemPrompt() lacks sections extensions add per turn; reuse the prompt the main model last saw.
+   let lastTurnSystemPrompt: string | undefined;
++  let lastTurnToolNames: string[] = [];
++  let lastTurnTools: BtwParentTool[] = [];
+   const parentSystemPrompt = (ctx: ExtensionCommandContext) => lastTurnSystemPrompt ?? ctx.getSystemPrompt();
+   let btwSessionCreationQueue = Promise.resolve();
+ 
+@@ -2532,6 +2612,31 @@
+     const workspaceMode = await readBtwWorkspaceMode({ cwd: ctx.cwd, agentDir, projectTrusted: ctx.isProjectTrusted() });
+     const workspace = workspaceMode === "ssh" ? await createBtwSshWorkspace(pi, ctx, mode === "readonly") : undefined;
+     const workspaceIdentity = workspace?.identity ?? `local:${ctx.cwd}`;
++    const parentPrompt = parentSystemPrompt(ctx);
++    const parentToolNames = lastTurnToolNames.length > 0 ? lastTurnToolNames : pi.getActiveTools();
++    const parentTools: BtwParentTool[] = lastTurnTools.length > 0
++      ? lastTurnTools
++      : (() => {
++          const infoByName = new Map(pi.getAllTools().map((tool) => [tool.name, tool]));
++          return parentToolNames
++            .map((name) => infoByName.get(name))
++            .filter((tool): tool is NonNullable<typeof tool> => !!tool)
++            .map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
++        })();
++    const prefixMode = mode !== "tangent" && !workspace && !!parentPrompt && parentToolNames.length > 0;
++    const parentStubTools = prefixMode
++      ? parentTools
++          .filter((tool) => !BTW_BUILTIN_TOOLS.has(tool.name))
++          .map((tool) => ({
++            name: tool.name,
++            label: tool.name,
++            description: tool.description,
++            parameters: tool.parameters as any,
++            execute: async () => {
++              throw new Error(`Tool "${tool.name}" is not available in a /btw side conversation.`);
++            },
++          }))
++      : [];
+     if (pendingThread.some((entry) => (entry.workspaceIdentity ?? `local:${ctx.cwd}`) !== workspaceIdentity)) {
+       await workspace?.dispose();
+       throw new Error("BTW workspace differs from its saved thread. Run /btw:clear before continuing.");
+@@ -2543,12 +2648,26 @@
+       model: settings.model,
+       ...modelRuntimeOptions,
+       thinkingLevel: settings.thinkingLevel,
+-      ...(workspace ? { customTools: workspace.tools } : {}),
++      ...(prefixMode
++        ? { customTools: parentStubTools }
++        : workspace
++          ? { customTools: workspace.tools }
++          : {}),
+       // Extension tool sessions need a live registry for tools registered at startup
+       // or later. Read-only and provider-only sessions keep the structural built-in allowlist.
+-      ...(sources.length > 0 ? { noTools: "builtin" as const } : { tools: [...builtinTools] }),
++      ...(prefixMode
++        ? { tools: [...parentToolNames] }
++        : sources.length > 0
++          ? { noTools: "builtin" as const }
++          : { tools: [...builtinTools] }),
+       resourceLoader: createBtwResourceLoader(
+-        ctx, parentSystemPrompt(ctx), () => childSession?.getActiveToolNames() ?? builtinTools, [BTW_SYSTEM_PROMPT], extensionResources, workspace?.label,
++        ctx,
++        parentPrompt,
++        () => childSession?.getActiveToolNames() ?? (prefixMode ? parentToolNames : builtinTools),
++        prefixMode ? [] : [BTW_SYSTEM_PROMPT],
++        extensionResources,
++        workspace?.label,
++        prefixMode ? { allowedTools: builtinTools, parentSystemPrompt: parentPrompt } : undefined,
+       ),
+     };
+     let created: Awaited<ReturnType<typeof createAgentSession>>;
+@@ -2561,7 +2680,7 @@
+     const { session, extensionsResult } = created;
+     childSession = session;
+     const hasExtensions = !!extensionResources;
+-    if (hasExtensions) {
++    if (hasExtensions && !prefixMode) {
+       try {
+         if (extensionsResult.errors.length > 0) {
+           throw new Error(extensionsResult.errors.map((error) => `${error.path}: ${error.error}`).join("\n"));
+@@ -2592,7 +2711,19 @@
+       }
+     }
+ 
+-    return { session, mode, subscriptions: new Set(), sideThreadStartIndex, promptQueue: Promise.resolve(), hasExtensions, workspace, workspaceIdentity };
++    return {
++      session,
++      mode,
++      subscriptions: new Set(),
++      sideThreadStartIndex,
++      promptQueue: Promise.resolve(),
++      hasExtensions,
++      workspace,
++      workspaceIdentity,
++      prefixMode,
++      allowedTools: builtinTools,
++      workspaceLabel: workspace?.label ?? `local ${ctx.cwd}`,
++    };
+   }
+ 
+   function ensureBtwSession(ctx: ExtensionCommandContext, mode: BtwThreadMode): Promise<BtwSessionRuntime | null> {
+@@ -3302,7 +3433,14 @@
+ 
+     try {
+       sessionRuntime.workspace?.assertCurrent();
+-      await session.prompt(question, { source: "extension" });
++      const promptText = sessionRuntime.prefixMode
++        ? [
++            BTW_SYSTEM_PROMPT,
++            createBtwCapabilitiesText(sessionRuntime.allowedTools ?? [], sessionRuntime.workspaceLabel ?? `local ${ctx.cwd}`),
++            question,
++          ].join("\n\n")
++        : question;
++      await session.prompt(promptText, { source: "extension" });
+       if (!isCurrentGeneration()) {
+         return;
+       }
+@@ -3538,10 +3676,19 @@
+ 
+   pi.on("turn_start", (_event, ctx) => {
+     lastTurnSystemPrompt = ctx.getSystemPrompt();
++    const activeNames = pi.getActiveTools();
++    const infoByName = new Map(pi.getAllTools().map((tool) => [tool.name, tool]));
++    lastTurnToolNames = activeNames;
++    lastTurnTools = activeNames
++      .map((name) => infoByName.get(name))
++      .filter((tool): tool is NonNullable<typeof tool> => !!tool)
++      .map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters }));
+   });
+ 
+   pi.on("session_start", async (_event, ctx) => {
+     lastTurnSystemPrompt = undefined;
++    lastTurnToolNames = [];
++    lastTurnTools = [];
+     await restoreThread(ctx);
+   });
+ 

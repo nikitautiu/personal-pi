@@ -1,0 +1,163 @@
+Auto mode: per-project provisions edited through /guard auto and an interactive prompt when the judge blocks a call.
+`/guard auto allow|block|trust <text>` appends a line to guard.autoProjects[<root>] (alsoAllow/alsoBlock/trusted),
+`/guard auto remove <text>` removes one, `/guard auto show` lists them; saved in the global settings.json and
+published to children. When the judge blocks and a UI is available, ctx.ui.select asks Keep blocked / Allow once /
+Always allow this in this project (saves an "allow: <call>" provision and runs the call). Headless and child
+sessions still block as before.
+
+diff -ru a/src/auto.ts b/src/auto.ts
+--- a/src/auto.ts
++++ b/src/auto.ts
+@@ -56,9 +56,11 @@
+ 	project: {} as AutoProject,
+ };
+ const current = new AsyncLocalStorage<AutoCall>();
++let configRef: GuardConfig | undefined;
+ let hooks: {
+ 	log: (kind: string, data: Record<string, unknown>) => void;
+ 	show: (data: { verdict: string; what: string; reason: string }) => void;
++	publish?: () => void;
+ } = { log: () => {}, show: () => {} };
+ 
+ export function setAutoHooks(h: typeof hooks) {
+@@ -88,6 +90,7 @@
+ 	return config.autoProjects?.[projectRoot(cwd)] ?? {};
+ }
+ export function loadAuto(config: GuardConfig, cwd: string) {
++	configRef = config;
+ 	if (config.auto?.judge) auto.judge = config.auto.judge;
+ 	if (config.auto?.hardStop) auto.hardStop = config.auto.hardStop;
+ 	auto.project = projectAuto(config, cwd);
+@@ -211,13 +214,49 @@
+ 		hooks.log("auto-escalate", { tool: call.tool, what, reason, ms: v.ms });
+ 		return { dialog: `auto mode stopped this: ${reason}`, escalated: true };
+ 	}
++	// LOCAL PATCH 0021: like the approval dialog, an auto-mode stop asks the user (interactive sessions only):
++	// allow this once, always allow this in this project (saved as an "Also fine here" provision), or keep blocked.
++	if (canAsk(ctx) && typeof (ctx.ui as any)?.select === "function") {
++		let choice: string | undefined;
++		try {
++			choice = await (ctx.ui as any).select(`Auto mode stopped: ${one(what, 60)}\n${reason}`,
++				["Keep blocked", "Allow once", "Always allow this in this project"],
++				{ ...(ctx.signal ? { signal: ctx.signal } : {}), blockedKind: "permission" });
++		} catch {
++			choice = undefined;
++		}
++		if (choice === "Allow once") {
++			auto.consecutive = 0;
++			record("allow", call, what, "", { by: "user-once" });
++			return "allow";
++		}
++		if (choice === "Always allow this in this project") {
++			const root = projectRoot(ctx.cwd);
++			const line = `allow: ${one(what, 240)}`;
++			const cur = configRef?.autoProjects?.[root] ?? auto.project;
++			const alsoAllow = Array.from(new Set([...(cur.alsoAllow ?? []), line]));
++			if (configRef) {
++				configRef.autoProjects = { ...(configRef.autoProjects ?? {}), [root]: { ...cur, alsoAllow } };
++				auto.project = configRef.autoProjects[root];
++				await saveConfig(configRef);
++			} else {
++				auto.project = { ...cur, alsoAllow };
++			}
++			hooks.log("auto-provision", { root, field: "alsoAllow", text: line, by: "prompt" });
++			hooks.publish?.();
++			auto.consecutive = 0;
++			record("allow", call, what, "", { by: "user-project" });
++			return "allow";
++		}
++	}
+ 	auto.consecutive++;
+ 	auto.last = { key, what };
+ 	record("block", call, what, reason, { ms: v.ms });
+ 	return { block: true, reason: `[Blocked by pi-guard: Auto mode: ${reason}]` };
+ }
+ 
+-/** /guard auto [on|off|log] and /guard allow-last. `on` is saved for the project (global settings.json). */
++/** /guard auto [on|off|log|show|allow|block|trust|remove <text>] and /guard allow-last. Saved per project in the
++ *  global settings.json (guard.autoProjects[root]); the allow/block/trust lines are the judge's project provisions. */
+ export async function handleAutoCommand(
+ 	action: string,
+ 	target: string | undefined,
+@@ -231,6 +270,13 @@
+ 		return { message: `The same call passes once when the assistant runs it again:\n${auto.last.what}`, type: "info" };
+ 	}
+ 	const t = (target ?? "").trim();
++	const root = projectRoot(cwd);
++	const proj = () => config.autoProjects?.[root] ?? {};
++	const saveProject = async (next: AutoProject) => {
++		config.autoProjects = { ...(config.autoProjects ?? {}), [root]: next };
++		auto.project = next;
++		await saveConfig(config);
++	};
+ 	if (t === "log") {
+ 		const rows = auto.history.slice(-30).map(
+ 			(h) => `${h.verdict === "allow" ? "✓" : "⛔"} ${h.what}${h.reason ? `  — ${h.reason}` : ""}`,
+@@ -240,14 +286,39 @@
+ 			type: "info",
+ 		};
+ 	}
++	if (t === "show") {
++		const cur = proj();
++		const lines = (label: string, xs?: string[]) => `${label}: ${xs?.length ? xs.join("; ") : "(none)"}`;
++		return {
++			message: `Auto mode for ${root}: ${cur.on ? "on" : "off"}\n${lines("Trusted hosts and paths", cur.trusted)}\n${lines("Also stop here", cur.alsoBlock)}\n${lines("Also fine here", cur.alsoAllow)}`,
++			type: "info",
++		};
++	}
++	const m = /^(allow|block|trust|remove)\s+([\s\S]+)$/.exec(t);
++	if (m) {
++		const text = m[2].trim().slice(0, 300);
++		if (!text) return { message: "Usage: /guard auto [on|off|log|show|allow <text>|block <text>|trust <text>|remove <text>]", type: "warning" };
++		const cur = proj();
++		if (m[1] === "remove") {
++			let removed = 0;
++			const strip = (xs?: string[]) => (xs ?? []).filter((x) => { const hit = x.trim() === text; if (hit) removed++; return !hit; });
++			await saveProject({ ...cur, trusted: strip(cur.trusted), alsoBlock: strip(cur.alsoBlock), alsoAllow: strip(cur.alsoAllow) });
++			hooks.log("auto-provision", { root, field: "remove", text, removed });
++			hooks.publish?.();
++			return { message: removed ? `Removed from the auto-mode provisions for ${root}: ${text}` : `No matching provision for ${root}: ${text}`, type: removed ? "info" : "warning" };
++		}
++		const field = m[1] === "allow" ? "alsoAllow" : m[1] === "block" ? "alsoBlock" : "trusted";
++		const list = Array.from(new Set([...(cur[field] ?? []), text]));
++		await saveProject({ ...cur, [field]: list } as AutoProject);
++		hooks.log("auto-provision", { root, field, text });
++		hooks.publish?.();
++		return { message: `Auto-mode provision saved for ${root} (${field}): ${text}`, type: "info" };
++	}
+ 	if (t !== "" && t !== "on" && t !== "off") {
+-		return { message: "Usage: /guard auto [on|off|log]", type: "warning" };
++		return { message: "Usage: /guard auto [on|off|log|show|allow <text>|block <text>|trust <text>|remove <text>]", type: "warning" };
+ 	}
+ 	auto.on = t === "" ? !auto.on : t === "on";
+-	const root = projectRoot(cwd);
+-	config.autoProjects = { ...(config.autoProjects ?? {}), [root]: { ...(config.autoProjects?.[root] ?? {}), on: auto.on } };
+-	auto.project = config.autoProjects[root] ?? {};
+-	await saveConfig(config);
++	await saveProject({ ...proj(), on: auto.on });
+ 	if (auto.on && !config.enabled) {
+ 		return {
+ 			message: `Auto mode is saved as on for ${root}, but the guard itself is disabled, so nothing is checked. /guard enable switches it on.`,
+diff -ru a/src/commands.ts b/src/commands.ts
+--- a/src/commands.ts
++++ b/src/commands.ts
+@@ -228,7 +228,7 @@
+ 	}
+ 
+ 	return {
+-		message: "Usage: /guard <toggle|enable|disable|profile|list|auto [on|off|log]|allow-last>",
++		message: "Usage: /guard <toggle|enable|disable|profile|list|auto [on|off|log|show|allow <text>|block <text>|trust <text>|remove <text>]|allow-last>",
+ 		type: "warning",
+ 	};
+ }
+diff -ru a/src/index.ts b/src/index.ts
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -377,6 +377,7 @@
+ 				pi.appendEntry("pi-guard-auto", d);
+ 			} catch {}
+ 		},
++		publish: () => publishAuto(),
+ 	});
+ 	try {
+ 		(pi as any).registerEntryRenderer?.("pi-guard-auto", (entry: any, _o: unknown, theme: any) => {

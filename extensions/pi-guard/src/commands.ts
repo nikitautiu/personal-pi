@@ -1,5 +1,6 @@
 import {
 	DEFAULT_CONFIG,
+	loadConfig,
 	loadProjectConfig,
 	projectRoot,
 	saveConfig,
@@ -67,21 +68,27 @@ function handleProfileCommand(
 	return { message: `Profile activated: ${target}`, type: "info" as const };
 }
 
+// LOCAL PATCH 0022: toggle/enable/disable read the file again before saving, so rules and provisions saved by
+// other sessions are kept.
+async function setEnabled(context: GuardContext, enabled: boolean): Promise<void> {
+	const fresh = loadConfig().config;
+	fresh.enabled = enabled;
+	await saveConfig(fresh);
+	Object.assign(context.config, fresh);
+}
+
 async function handleToggleCommand(context: GuardContext): Promise<string> {
-	context.config.enabled = !context.config.enabled;
-	await saveConfig(context.config);
+	await setEnabled(context, !context.config.enabled);
 	return `pi-guard is now ${context.config.enabled ? "ENABLED" : "DISABLED"}`;
 }
 
 async function handleEnableCommand(context: GuardContext): Promise<string> {
-	context.config.enabled = true;
-	await saveConfig(context.config);
+	await setEnabled(context, true);
 	return "pi-guard is now ENABLED";
 }
 
 async function handleDisableCommand(context: GuardContext): Promise<string> {
-	context.config.enabled = false;
-	await saveConfig(context.config);
+	await setEnabled(context, false);
 	return "pi-guard is now DISABLED";
 }
 
@@ -194,7 +201,7 @@ export async function handleGuardCommand(
 	// LOCAL PATCH 0009: a background agent (PI_GUARD_NO_ASK=1) can't change guard settings; "/guard disable"
 	// typed into a /spawn child would otherwise switch the guard off for every session (it saves globally).
 	if (
-		process.env.PI_GUARD_NO_ASK === "1" &&
+		(process.env.PI_GUARD_NO_ASK === "1" || process.env.PI_SUBAGENT_CHILD === "1") &&
 		["toggle", "enable", "disable", "profile", "auto", "allow-last"].includes(action)
 	) {
 		return {
@@ -228,7 +235,7 @@ export async function handleGuardCommand(
 	}
 
 	return {
-		message: "Usage: /guard <toggle|enable|disable|profile|list|auto [on|off|log]|allow-last>",
+		message: "Usage: /guard <toggle|enable|disable|profile|list|auto [on|off|log|show|ask [on|off]|allow <text>|block <text>|trust <text>|remove <text>]|allow-last>",
 		type: "warning",
 	};
 }

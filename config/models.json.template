@@ -51,13 +51,65 @@
         }
       ]
     },
-    "anthropic": {
-      "name": "Anthropic (Claude, API key)",
-      "baseUrl": "https://api.anthropic.com",
-      "apiKey": "__ANTHROPIC_KEY_COMMAND__"
+    "featherless": {
+      "name": "Featherless (PAYG)",
+      "baseUrl": "https://api.featherless.ai/v1",
+      "api": "openai-completions",
+      "apiKey": "__FEATHERLESS_KEY_COMMAND__",
+      "authHeader": true,
+      "models": [
+        {
+          "id": "huihui-ai/Huihui-Qwen3.5-4B-abliterated",
+          "name": "Huihui Qwen3.5 4B Abliterated (Featherless)",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 32768,
+          "cost": {
+            "input": 0.4,
+            "output": 0.8,
+            "cacheRead": 0.08,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "huihui-ai/Huihui-Qwen3.5-27B-abliterated",
+          "name": "Huihui Qwen3.5 27B Abliterated (Featherless)",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 32768,
+          "cost": {
+            "input": 0.3,
+            "output": 2.4,
+            "cacheRead": 0.3,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "llmfan46/G4-MeroMero-26B-A4B-it-uncensored-heretic",
+          "name": "G4-MeroMero 26B A4B Uncensored Heretic (Featherless)",
+          "reasoning": false,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 32768,
+          "cost": {
+            "input": 0.4,
+            "output": 0.8,
+            "cacheRead": 0.08,
+            "cacheWrite": 0
+          }
+        }
+      ]
     },
-    "remote-400k": {
-      "name": "OpenRouter, ZDR only (400k)",
+    "remote-zdr": {
+      "name": "OpenRouter, ZDR only",
       "baseUrl": "https://openrouter.ai/api/v1",
       "api": "openai-completions",
       "apiKey": "__OPENROUTER_KEY_COMMAND__",
@@ -84,57 +136,101 @@
       "models": [
         {
           "id": "deepseek/deepseek-v4.1-flash-1214",
-          "name": "DeepSeek V4.1 Flash 1214 (remote-400k, preset deepseek-1214)",
+          "name": "DeepSeek V4.1 Flash 1214 (remote-zdr, preset deepseek-1214)",
           "reasoning": true,
           "input": [
             "text",
             "image"
           ],
-          "contextWindow": 409600,
-          "maxTokens": 32768,
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
           "cost": {
             "input": 0.08,
             "output": 0.24,
             "cacheRead": 0.002,
             "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "max"
+          },
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 1.0
           }
         },
         {
           "id": "deepseek/deepseek-v4.1-flash-1017",
-          "name": "DeepSeek V4.1 Flash 1017 (remote-400k, preset deepseek-1017)",
+          "name": "DeepSeek V4.1 Flash 1017 (remote-zdr, preset deepseek-1017)",
           "reasoning": true,
           "input": [
             "text",
             "image"
           ],
-          "contextWindow": 409600,
-          "maxTokens": 32768,
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
           "cost": {
             "input": 0.08,
             "output": 0.24,
             "cacheRead": 0.002,
             "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "off": "none",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "high",
+            "max": "max"
+          },
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 1.0
           }
         },
         {
-          "id": "z-ai/glm-5.3",
-          "name": "GLM-5.3 (remote-400k, preset glm)",
+          "id": "z-ai/glm-5.4",
+          "name": "GLM-5.4 (remote-zdr, preset glm)",
           "reasoning": true,
           "input": [
-            "text"
+            "text",
+            "image"
           ],
-          "contextWindow": 409600,
-          "maxTokens": 32768,
+          "contextWindow": 1000000,
+          "maxTokens": 262144,
           "cost": {
-            "input": 0.0697,
-            "output": 1.4,
-            "cacheRead": 0.0689,
+            "input": 1.0,
+            "output": 3.5,
+            "cacheRead": 0.22,
+            "cacheWrite": 0
+          }
+        },
+        {
+          "id": "moonshotai/kimi-k3.1-pro",
+          "name": "Kimi K3.1 Pro (remote-zdr, preset kimi)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "cost": {
+            "input": 0.863,
+            "output": 5.517,
+            "cacheRead": 0.105,
             "cacheWrite": 0
           }
         },
         {
           "id": "z-ai/glm-5.3-flash",
-          "name": "GLM-5.3 Flash (remote-400k, preset glm-flash)",
+          "name": "GLM-5.3 Flash (remote-zdr, preset glm-flash)",
           "reasoning": true,
           "input": [
             "text",
@@ -148,8 +244,186 @@
             "cacheRead": 0.02,
             "cacheWrite": 0
           }
+        },
+        {
+          "id": "mistralai/mistral-5-flash",
+          "name": "Mistral 5 Flash (remote-zdr, preset mistral-flash)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.084,
+            "output": 0.24,
+            "cacheRead": 0.01,
+            "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "off": "low",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "max",
+            "max": "max"
+          },
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "min_p": 0.005
+          }
+        },
+        {
+          "id": "mistralai/mistral-5-nano",
+          "name": "Mistral 5 Nano (remote-zdr, preset mistral-nano)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "cost": {
+            "input": 0.042,
+            "output": 0.12,
+            "cacheRead": 0.005,
+            "cacheWrite": 0
+          },
+          "thinkingLevelMap": {
+            "off": "low",
+            "minimal": "low",
+            "low": "low",
+            "medium": "high",
+            "high": "high",
+            "xhigh": "max",
+            "max": "max"
+          },
+          "samplingParams": {
+            "temperature": 1.0,
+            "top_p": 1.0,
+            "min_p": 0.005
+          }
         }
       ]
+    },
+    "opencode-go": {
+      "apiKey": "__OPENCODE_KEY_COMMAND__",
+      "modelOverrides": {
+        "deepseek-v4.1-flash": {
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.6,
+            "cacheRead": 0.003,
+            "cacheWrite": 0
+          }
+        },
+        "deepseek-v4.1-flash-fast": {
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0.006,
+            "cacheWrite": 0
+          }
+        },
+        "deepseek-v4-pro": {
+          "contextWindow": 1000000,
+          "maxTokens": 262144,
+          "input": [
+            "text"
+          ],
+          "cost": {
+            "input": 0.66,
+            "output": 1.98,
+            "cacheRead": 0.022,
+            "cacheWrite": 0
+          }
+        },
+        "glm-5.4": {
+          "contextWindow": 1000000,
+          "maxTokens": 131072,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 1.4,
+            "output": 4.4,
+            "cacheRead": 0.26,
+            "cacheWrite": 0
+          }
+        },
+        "glm-5.3-flash": {
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.15,
+            "output": 0.5,
+            "cacheRead": 0.03,
+            "cacheWrite": 0
+          }
+        },
+        "kimi-k3.1-pro": {
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 2.0,
+            "output": 10.0,
+            "cacheRead": 0.2,
+            "cacheWrite": 2.0
+          }
+        },
+        "kimi-k3.1-pro-fast": {
+          "contextWindow": 1048576,
+          "maxTokens": 262144,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 4.0,
+            "output": 20.0,
+            "cacheRead": 0.4,
+            "cacheWrite": 4.0
+          }
+        },
+        "kimi-k3.2-flash": {
+          "contextWindow": 409600,
+          "maxTokens": 32768,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0.3,
+            "output": 1.2,
+            "cacheRead": 0.006,
+            "cacheWrite": 0.3
+          }
+        }
+      }
     }
   }
 }

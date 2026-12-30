@@ -13,7 +13,7 @@
 // Second layer: the OpenRouter workspace guardrail (ZDR, model allowlist, budget). Env: REMOTE_DISABLE=1 (alias REMOTE_GUARD_DISABLE).
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { LOG, disabled } from "../_lib/harness.ts";
-import { isOpenRouter, remoteRouting, withRouting } from "../_lib/agents.ts";
+import { isOpenCode, isOpenRouter, remoteRouting, withRouting } from "../_lib/agents.ts";
 
 export const routing = (modelId = ""): Record<string, unknown> => remoteRouting(modelId);
 
@@ -35,7 +35,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("message_end", async (event: any, ctx: any) => {
     const m = event?.message;
-    if (m?.role !== "assistant" || !m.usage || !isOpenRouter(ctx?.model)) return;
+    if (m?.role !== "assistant" || !m.usage || !(isOpenRouter(ctx?.model) || isOpenCode(ctx?.model))) return;
     const u = m.usage;
     LOG(pi, "remote-harness", "call", {
       provider: ctx.model.provider, model: ctx.model.id, input: u.input ?? 0, cacheRead: u.cacheRead ?? 0,
